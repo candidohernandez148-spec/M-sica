@@ -153,7 +153,7 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
-    LaunchedEffect(Unit) { library.savedTreeUri()?.let(::scan) }
+    LaunchedEffect(Unit) {\n        tracks = library.cachedTracks()\n        library.savedTreeUri()?.let(::scan)\n    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
