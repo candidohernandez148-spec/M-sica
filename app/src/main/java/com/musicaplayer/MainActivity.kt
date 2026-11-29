@@ -783,7 +783,7 @@ class MainActivity : ComponentActivity() {
                         Text("‹  Biblioteca", color = Color(0xFFD7B77A))
                     }
                 }
-                if (filteredTracks.isEmpty() && libraryTab != "Playlists") {
+                if (filteredTracks.isEmpty() && libraryTab != "Playlists" && libraryTab != "Inicio") {
                     Column(Modifier.fillMaxWidth().padding(top = 38.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("♫", color = Color(0xFFD7B77A), fontSize = 46.sp)
                         Text(if (librarySearch.isBlank()) "Tu biblioteca está vacía" else "No encontramos coincidencias",
@@ -896,7 +896,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(18.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            itemsIndexed(albumGroups) { _, (album, tracks) ->
+                            gridItems(albumGroups) { (album, tracks) ->
                                 Column(Modifier.fillMaxWidth().clickable { lifecycleScope.launch { playLibraryTracks(tracks) } }) {
                                     val artwork = tracks.firstNotNullOfOrNull { it.artwork }
                                     val cover = remember(artwork) { artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
