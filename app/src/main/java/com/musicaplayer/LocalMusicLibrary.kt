@@ -32,14 +32,54 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6)
             .build()
     }
 
     val collections by lazy { LibraryCollectionsRepository(database) }
 
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        database.localTrackDao().getAll().map(::toLocalTrack)
+        val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
+        database.localTrackDao().getAll().map { row ->
+            toLocalTrack(row).withOverride(overrides[row.uri])
+        }
+    }
+
+    suspend fun saveMetadata(
+        track: LocalMusicTrack,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String?
+    ): LocalMusicTrack = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim().ifBlank { track.title }
+        val cleanArtist = artist.trim().ifBlank { track.artist }
+        val cleanAlbum = album.trim().ifBlank { track.album }
+        val cleanGenre = genre?.trim()?.takeIf { it.isNotEmpty() }
+        val override = TrackMetadataOverrideEntity(
+            track.uri.toString(), cleanTitle, cleanArtist, cleanAlbum, cleanGenre
+        )
+        database.metadataOverrideDao().upsert(override)
+        track.withOverride(override)
+    }
+
+    private fun LocalMusicTrack.withOverride(override: TrackMetadataOverrideEntity?): LocalMusicTrack {
+        if (override == null) return this
+        val metadata = MediaMetadata.Builder()
+            .setTitle(override.title)
+            .setArtist(override.artist)
+            .setAlbumTitle(override.album)
+            .setGenre(override.genre)
+            .apply { artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }
+            .build()
+        val updatedItem = mediaItem.buildUpon().setMediaMetadata(metadata).build()
+        return copy(
+            title = override.title,
+            artist = override.artist,
+            album = override.album,
+            genre = override.genre,
+            mediaItem = updatedItem
+        )
     }
 
     private fun toLocalTrack(row: LocalTrackEntity): LocalMusicTrack {
@@ -81,10 +121,12 @@ class LocalMusicLibrary(private val context: Context) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val files = mutableListOf<Pair<DocumentFile, String>>()
         collectAudioFiles(root, files, "")
-        val found = files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) }.sortedBy { it.title.lowercase() }
+        val scanned = files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) }
+        val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
+        val found = scanned.map { it.withOverride(overrides[it.uri.toString()]) }.sortedBy { it.title.lowercase() }
         database.withTransaction {
             database.localTrackDao().deleteAll()
-            database.localTrackDao().insertAll(found.map {
+            database.localTrackDao().insertAll(scanned.map {
                 LocalTrackEntity(
                     it.uri.toString(), it.title, it.artist, it.album,
                     it.durationMs, it.artworkBytes, it.lyrics, it.genre, it.folderPath

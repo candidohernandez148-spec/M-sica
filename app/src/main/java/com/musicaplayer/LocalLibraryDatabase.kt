@@ -25,6 +25,15 @@ data class LocalTrackEntity(
     val folderPath: String? = null
 )
 
+@Entity(tableName = "track_metadata_overrides")
+data class TrackMetadataOverrideEntity(
+    @PrimaryKey val trackUri: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val genre: String?
+)
+
 @Entity(tableName = "favorite_tracks")
 data class FavoriteTrackEntity(
     @PrimaryKey val trackUri: String,
@@ -61,6 +70,15 @@ interface LocalTrackDao {
 
     @Query("DELETE FROM local_tracks")
     suspend fun deleteAll()
+}
+
+@Dao
+interface TrackMetadataOverrideDao {
+    @Query("SELECT * FROM track_metadata_overrides")
+    suspend fun getAll(): List<TrackMetadataOverrideEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(override: TrackMetadataOverrideEntity)
 }
 
 @Dao
@@ -106,15 +124,35 @@ interface LibraryCollectionsDao {
 }
 
 @Database(
-    entities = [LocalTrackEntity::class, FavoriteTrackEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class],
-    version = 5,
+    entities = [
+        LocalTrackEntity::class,
+        TrackMetadataOverrideEntity::class,
+        FavoriteTrackEntity::class,
+        PlaylistEntity::class,
+        PlaylistTrackEntity::class
+    ],
+    version = 6,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun localTrackDao(): LocalTrackDao
+    abstract fun metadataOverrideDao(): TrackMetadataOverrideDao
     abstract fun collectionsDao(): LibraryCollectionsDao
 
     companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS track_metadata_overrides (" +
+                        "trackUri TEXT NOT NULL PRIMARY KEY, " +
+                        "title TEXT NOT NULL, " +
+                        "artist TEXT NOT NULL, " +
+                        "album TEXT NOT NULL, " +
+                        "genre TEXT)"
+                )
+            }
+        }
+
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN folderPath TEXT")
