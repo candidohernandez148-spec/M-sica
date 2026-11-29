@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.net.Uri
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
+import androidx.palette.graphics.Palette
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
         }
         val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
+        var coverAccent by remember { mutableStateOf(coverAccent) }
         LaunchedEffect(playbackPrefs, qualityMode) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
@@ -217,6 +219,16 @@ class MainActivity : ComponentActivity() {
         }
         val currentUri = songs.getOrNull(player.currentMediaItemIndex)
         val currentTags = currentUri?.let { tagsByUri[it] }
+        LaunchedEffect(currentTags?.artwork) {
+            val artwork = currentTags?.artwork
+            coverAccent = if (artwork == null) {
+                coverAccent
+            } else {
+                withContext(Dispatchers.Default) {
+                    Color(Palette.from(artwork).generate().getVibrantColor(android.graphics.Color.rgb(185, 165, 255)))
+                }
+            }
+        }
         LaunchedEffect(currentUri, playbackPrefs.replayGainEnabled, qualityMode, currentTags?.replayGainTrackDb, userVolume) {
             val replayGainAllowed = playbackPrefs.replayGainEnabled && AudioQualityPolicy.effectsAllowed(qualityMode)
             val gainDb = if (replayGainAllowed) currentTags?.replayGainTrackDb else null
@@ -231,7 +243,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("MÚSICA", color = Color(0xFFB9A5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        Text("MÚSICA", color = coverAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                         Text("Tu música, sin pérdidas", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
                     IconButton(onClick = { folderPicker.launch(null) }) {
@@ -250,7 +262,7 @@ class MainActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("CALIDAD DE AUDIO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(qualityMode.label, color = Color(0xFFB9A5FF), fontSize = 13.sp)
+                            Text(qualityMode.label, color = coverAccent, fontSize = 13.sp)
                         }
                         Box {
                             TextButton(onClick = { qualityMenuExpanded = true }) {
@@ -292,7 +304,7 @@ class MainActivity : ComponentActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text("REPRODUCIENDO AHORA", color = Color(0xFFB9A5FF), fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text("REPRODUCIENDO AHORA", color = coverAccent, fontSize = 10.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier.size(116.dp).background(
@@ -307,7 +319,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(currentTags?.title?.ifBlank { null } ?: currentTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(currentTags?.artist?.ifBlank { null } ?: "Artista desconocido", color = Color(0xFFB9A5FF), fontSize = 14.sp)
+                    Text(currentTags?.artist?.ifBlank { null } ?: "Artista desconocido", color = coverAccent, fontSize = 14.sp)
                     Text(listOfNotNull(currentTags?.album?.takeIf { it.isNotBlank() }, currentTags?.year?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, ALAC, WAV, OGG u OPUS" }, color = Color.LightGray, fontSize = 12.sp)
                     val technicalInfo = listOfNotNull(
                         currentTags?.genre?.takeIf { it.isNotBlank() },
@@ -324,7 +336,7 @@ class MainActivity : ComponentActivity() {
                         onValueChange = { position = it.toLong() },
                         onValueChangeFinished = { player.seekTo(position) },
                         valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()),
-                        colors = SliderDefaults.colors(thumbColor = Color(0xFFB9A5FF), activeTrackColor = Color(0xFFB9A5FF))
+                        colors = SliderDefaults.colors(thumbColor = coverAccent, activeTrackColor = coverAccent)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatTime(position), color = Color.LightGray, fontSize = 11.sp)
@@ -342,14 +354,14 @@ class MainActivity : ComponentActivity() {
                             val updated = playbackPrefs.copy(shuffle = !playbackPrefs.shuffle)
                             settingsScope.launch { PlaybackSettings.save(context, updated) }
                         }) {
-                            Icon(Icons.Default.Shuffle, null, tint = if (playbackPrefs.shuffle) Color(0xFFB9A5FF) else Color.LightGray)
-                            Text("Aleatorio", color = if (playbackPrefs.shuffle) Color(0xFFB9A5FF) else Color.LightGray, fontSize = 11.sp)
+                            Icon(Icons.Default.Shuffle, null, tint = if (playbackPrefs.shuffle) coverAccent else Color.LightGray)
+                            Text("Aleatorio", color = if (playbackPrefs.shuffle) coverAccent else Color.LightGray, fontSize = 11.sp)
                         }
                         TextButton(onClick = {
                             val updated = playbackPrefs.copy(repeatMode = (playbackPrefs.repeatMode + 1) % 3)
                             settingsScope.launch { PlaybackSettings.save(context, updated) }
                         }) {
-                            Icon(Icons.Default.Repeat, null, tint = if (playbackPrefs.repeatMode != Player.REPEAT_MODE_OFF) Color(0xFFB9A5FF) else Color.LightGray)
+                            Icon(Icons.Default.Repeat, null, tint = if (playbackPrefs.repeatMode != Player.REPEAT_MODE_OFF) coverAccent else Color.LightGray)
                             Text(when (playbackPrefs.repeatMode) { Player.REPEAT_MODE_ONE -> "Una pista"; Player.REPEAT_MODE_ALL -> "Todo"; else -> "Repetir" }, color = Color.LightGray, fontSize = 11.sp)
                         }
                         TextButton(onClick = {
@@ -360,7 +372,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }) {
-                            Icon(Icons.Default.Bedtime, null, tint = if (sleepTimerActive) Color(0xFFB9A5FF) else Color.LightGray)
+                            Icon(Icons.Default.Bedtime, null, tint = if (sleepTimerActive) coverAccent else Color.LightGray)
                             Text(if (sleepTimerActive) "Timer 30 min" else "Dormir 30 min", color = Color.LightGray, fontSize = 11.sp)
                         }
                     }
@@ -614,7 +626,7 @@ class MainActivity : ComponentActivity() {
                                 Modifier.fillMaxWidth().clickable { lifecycleScope.launch { playLibraryTracks(listOf(track)) } }.padding(vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("♫", color = Color(0xFFB9A5FF), fontSize = 20.sp, modifier = Modifier.padding(end = 12.dp))
+                                Text("♫", color = coverAccent, fontSize = 20.sp, modifier = Modifier.padding(end = 12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(track.title.ifBlank { track.displayName }, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Metadatos no disponibles" }, color = Color.LightGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
