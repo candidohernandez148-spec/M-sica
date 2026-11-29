@@ -35,9 +35,14 @@ class PlaybackService : MediaSessionService() {
                 true
             )
             setHandleAudioBecomingNoisy(true)
+            setPauseAtEndOfMediaItems(false)
         }
         player.addAudioListener(object : AudioListener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (this@PlaybackService.audioSessionId != audioSessionId) {
+                    runCatching { equalizer?.release() }
+                    equalizer = null
+                }
                 this@PlaybackService.audioSessionId = audioSessionId
                 applyEqualizer()
             }
