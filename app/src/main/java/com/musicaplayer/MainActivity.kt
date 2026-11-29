@@ -54,7 +54,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
 
 data class AudioTags(
     val title: String, val artist: String, val album: String, val albumArtist: String,
@@ -116,8 +115,7 @@ class MainActivity : ComponentActivity() {
         var qualityMenuExpanded by remember { mutableStateOf(false) }
         val settingsScope = rememberCoroutineScope()
         val playbackPrefs by PlaybackSettings.observe(context).collectAsState(initial = PlaybackPreferences())
-        var sleepJob by remember { mutableStateOf<Job?>(null) }
-        var sleepTimerActive by remember { mutableStateOf(false) }
+        val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
         LaunchedEffect(playbackPrefs) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
@@ -342,17 +340,11 @@ class MainActivity : ComponentActivity() {
                             Text(when (playbackPrefs.repeatMode) { Player.REPEAT_MODE_ONE -> "Una pista"; Player.REPEAT_MODE_ALL -> "Todo"; else -> "Repetir" }, color = Color.LightGray, fontSize = 11.sp)
                         }
                         TextButton(onClick = {
-                            if (sleepTimerActive) {
-                                sleepJob?.cancel()
-                                sleepJob = null
-                                sleepTimerActive = false
-                            } else {
-                                sleepTimerActive = true
-                                sleepJob = settingsScope.launch {
-                                    delay(30 * 60 * 1000L)
-                                    player.pause()
-                                    sleepTimerActive = false
-                                }
+                            settingsScope.launch {
+                                PlaybackSettings.setSleepTimerEndAt(
+                                    context,
+                                    if (sleepTimerActive) null else System.currentTimeMillis() + 30 * 60 * 1000L
+                                )
                             }
                         }) {
                             Icon(Icons.Default.Bedtime, null, tint = if (sleepTimerActive) Color(0xFFB9A5FF) else Color.LightGray)
