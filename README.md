@@ -4,6 +4,8 @@ Reproductor de música local para Android, desarrollado con Kotlin, Jetpack Comp
 
 ## Base actual
 
+**Formatos admitidos:** FLAC, ALAC/M4A, WAV, OGG y OPUS. MP3 no forma parte del reproductor.
+
 - Reproducción local mediante URI del Storage Access Framework.
 - Sesión multimedia Media3 para notificación y controles del sistema.
 - Audio en segundo plano mediante `MediaSessionService`.
@@ -45,5 +47,5 @@ GitHub Actions compila la APK de depuración, ejecuta las pruebas unitarias y pu
 - Escaneo recursivo de carpetas SAF y biblioteca persistente Room.
 - Organización por álbum, artista y pista.
 - Controles completos de Now Playing, repetición y aleatorio.
-- Ecualizador, ReplayGain, temporizador de sueño y velocidad.
+- Ecualizador de 10 bandas y presets; ReplayGain para FLAC; temporizador de sueño y velocidad.
 - Verificación de gapless y rutas de salida de alta resolución en hardware real.
