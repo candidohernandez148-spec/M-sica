@@ -330,10 +330,58 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             containerColor = Color(0xFF090B0F),
             bottomBar = {
-                NavigationBar(
-                    containerColor = Color(0xFF11151A),
-                    contentColor = Color.White
-                ) {
+                Column {
+                    if (player.mediaItemCount > 0) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(Color(0xFF171C23))
+                                .clickable { bottomDestination = 0 }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(42.dp).background(Color(0xFF252D38), RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (currentTags?.artwork != null) {
+                                    Image(
+                                        currentTags.artwork.asImageBitmap(),
+                                        contentDescription = "Carátula actual",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text("♫", color = Color.White, fontSize = 22.sp)
+                                }
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                Text(
+                                    currentTags?.title?.ifBlank { null } ?: currentTitle,
+                                    color = Color.White, fontSize = 12.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    currentTags?.artist?.ifBlank { null } ?: "Reproducción local",
+                                    color = Color.LightGray, fontSize = 10.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                                Icon(
+                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                                    tint = Color.White
+                                )
+                            }
+                            IconButton(onClick = { player.seekToNextMediaItem() }) {
+                                Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = Color.White)
+                            }
+                        }
+                    }
+                    NavigationBar(
+                        containerColor = Color(0xFF11151A),
+                        contentColor = Color.White
+                    ) {
                     NavigationBarItem(
                         selected = bottomDestination == 0,
                         onClick = { bottomDestination = 0; libraryTab = "Álbumes" },
@@ -352,6 +400,7 @@ class MainActivity : ComponentActivity() {
                         icon = { Icon(Icons.Default.Tune, contentDescription = "Sonido") },
                         label = { Text("Sonido") }
                     )
+                }
                 }
             }
         ) { padding ->
