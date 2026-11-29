@@ -1,6 +1,8 @@
 package com.musicaplayer
 
+import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.AudioListener
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -17,6 +19,9 @@ import kotlinx.coroutines.launch
 
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var equalizer: Equalizer? = null
+    private var audioSessionId: Int = 0
+    private var equalizerPreferences = EqualizerPreferences()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -31,7 +36,19 @@ class PlaybackService : MediaSessionService() {
             )
             setHandleAudioBecomingNoisy(true)
         }
+        player.addAudioListener(object : AudioListener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                this@PlaybackService.audioSessionId = audioSessionId
+                applyEqualizer()
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
+        serviceScope.launch {
+            EqualizerSettings.observe(this@PlaybackService).collectLatest {
+                equalizerPreferences = it
+                applyEqualizer()
+            }
+        }
         serviceScope.launch {
             PlaybackSettings.observe(this@PlaybackService)
                 .map { it.sleepTimerEndAt }
@@ -46,10 +63,40 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun applyEqualizer() {
+        if (!equalizerPreferences.enabled || audioSessionId <= 0) {
+            runCatching { equalizer?.enabled = false }
+            runCatching { equalizer?.release() }
+            equalizer = null
+            return
+        }
+        runCatching {
+            if (equalizer == null) equalizer = Equalizer(0, audioSessionId)
+            val effect = equalizer ?: return
+            effect.enabled = true
+            val bandCount = effect.numberOfBands.toInt()
+            val frequencies = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+            val range = effect.bandLevelRange
+            for (band in 0 until bandCount) {
+                val centerHz = effect.getCenterFreq(band.toShort()).toInt() / 1000
+                val virtualIndex = frequencies.indices.minByOrNull { kotlin.math.abs(frequencies[it] - centerHz) } ?: 0
+                val targetMillibels = equalizerPreferences.levels[virtualIndex] * 100
+                val clamped = targetMillibels.coerceIn(range[0].toInt(), range[1].toInt())
+                effect.setBandLevel(band.toShort(), clamped.toShort())
+            }
+        }.onFailure {
+            runCatching { equalizer?.release() }
+            equalizer = null
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
         serviceScope.cancel()
+        runCatching { equalizer?.enabled = false }
+        runCatching { equalizer?.release() }
+        equalizer = null
         mediaSession?.run {
             player.release()
             release()
