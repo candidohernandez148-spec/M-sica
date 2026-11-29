@@ -16,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Local playback service with a restorable queue and persistent audio preferences. */
 class MornyePlaybackService : MediaSessionService() {
@@ -83,10 +84,18 @@ class MornyePlaybackService : MediaSessionService() {
 
     private suspend fun restoreSession(player: ExoPlayer) {
         val canRestoreQueue = player.mediaItemCount == 0
-        val saved = PlaybackSessionStore.read(this)
+        val saved = runCatching { PlaybackSessionStore.read(this) }
+            .getOrDefault(PlaybackSessionSnapshot())
         val libraryTracks = runCatching { LocalMusicLibrary(this).cachedTracks() }
             .getOrDefault(emptyList())
-        val tracksByUri = libraryTracks.associateBy { it.uri.toString() }
+        val accessibleTracks = withContext(Dispatchers.IO) {
+            libraryTracks.filter { track ->
+                runCatching {
+                    contentResolver.openFileDescriptor(track.uri, "r")?.use { true } ?: false
+                }.getOrDefault(false)
+            }
+        }
+        val tracksByUri = accessibleTracks.associateBy { it.uri.toString() }
         val plan = PlaybackSessionRestorePlanner.create(
             savedQueue = saved.queueUris,
             savedIndex = saved.currentIndex,
