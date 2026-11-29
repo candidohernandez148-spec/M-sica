@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -37,12 +38,10 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
-import java.util.concurrent.Executor
 
 class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var playerController: MediaController? = null
-    private val mainExecutor: Executor by lazy { mainExecutor }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +81,7 @@ class MainActivity : ComponentActivity() {
         var position by remember { mutableLongStateOf(0L) }
         var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
         var lyricOffset by remember { mutableLongStateOf(0L) }
+        val lyricListState = rememberLazyListState()
         val activeLine = remember(lyricLines, position, lyricOffset) {
             LrcParser.activeIndex(lyricLines, position - lyricOffset)
         }
@@ -123,6 +123,9 @@ class MainActivity : ComponentActivity() {
             }
             player.addListener(listener)
             onDispose { player.removeListener(listener) }
+        }
+        LaunchedEffect(activeLine) {
+            if (activeLine >= 0) lyricListState.animateScrollToItem(activeLine)
         }
         LaunchedEffect(player) {
             while (true) {
@@ -200,7 +203,7 @@ class MainActivity : ComponentActivity() {
                         Text("Abre un archivo .lrc para ver las letras avanzar al ritmo de la canción.", color = Color.LightGray, fontSize = 13.sp)
                     }
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(12.dp)) {
+                    LazyColumn(state = lyricListState, modifier = Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(12.dp)) {
                         itemsIndexed(lyricLines) { index, line ->
                             Text(
                                 line.text.ifBlank { "♪" },
