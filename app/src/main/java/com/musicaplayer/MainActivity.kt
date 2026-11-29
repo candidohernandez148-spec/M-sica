@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -30,12 +33,14 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,15 +98,13 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(MornyeColors.background), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MornyeColors.accent)
                     }
-                } else {
-                    MornyeMusicApp(player)
-                }
+                } else MornyeMusicApp(player)
             }
         }
     }
 
     override fun onDestroy() {
-        controllerFuture?.let(MediaController::releaseFuture)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
         connectedController = null
         super.onDestroy()
     }
@@ -123,6 +125,9 @@ private fun MornyeMusicApp(player: MediaController) {
     var currentArtist by remember { mutableStateOf(player.mediaMetadata.artist?.toString() ?: "Tu música local") }
     var position by remember { mutableFloatStateOf(0f) }
     var duration by remember { mutableFloatStateOf(0f) }
+    var section by remember { mutableStateOf("Pistas") }
+    var query by remember { mutableStateOf("") }
+    var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun scan(uri: Uri) {
         scope.launch {
@@ -148,9 +153,7 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        library.savedTreeUri()?.let(::scan)
-    }
+    LaunchedEffect(Unit) { library.savedTreeUri()?.let(::scan) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -168,7 +171,7 @@ private fun MornyeMusicApp(player: MediaController) {
         onDispose { player.removeListener(listener) }
     }
 
-    LaunchedEffect(player, isPlaying, showPlayer) {
+    LaunchedEffect(player) {
         while (true) {
             if (player.isPlaying) position = player.currentPosition.coerceAtLeast(0).toFloat()
             duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
@@ -190,22 +193,52 @@ private fun MornyeMusicApp(player: MediaController) {
         return
     }
 
-    Column(
-        Modifier.fillMaxSize().background(MornyeColors.background).padding(horizontal = 20.dp)
-    ) {
+    val visibleTracks = tracks.filter {
+        query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
+    }
+    val albums = visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
+    val artists = visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
+
+    Column(Modifier.fillMaxSize().background(MornyeColors.background).padding(horizontal = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Mornye", color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                Text("Biblioteca", color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 Text("Tu música, en tu dispositivo", color = MornyeColors.secondary, fontSize = 13.sp)
             }
             IconButton(onClick = { folderPicker.launch(library.savedTreeUri()) }) {
                 Icon(Icons.Default.FolderOpen, contentDescription = "Seleccionar carpeta", tint = MornyeColors.accent)
             }
         }
-        MornyeSectionHeader("Biblioteca", action = if (tracks.isNotEmpty()) "${tracks.size} pistas" else null)
+        if (tracks.isNotEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Buscar en tu música") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                shape = RoundedCornerShape(16.dp)
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Pistas", "Álbumes", "Artistas").forEach { item ->
+                    val selected = section == item
+                    Surface(
+                        color = if (selected) MornyeColors.elevated else MornyeColors.surface,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable { section = item; selectedAlbum = null }
+                    ) {
+                        Text(item, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                    }
+                }
+            }
+        }
+        MornyeSectionHeader(
+            title = selectedAlbum?.first ?: section,
+            action = if (selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
+        )
         if (scanning) {
             Surface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -225,28 +258,61 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             }
-        } else {
-            Text(scanMessage, color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+        } else if (selectedAlbum != null) {
+            Row(Modifier.fillMaxWidth().clickable { selectedAlbum = null }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a álbumes", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
+                Text("Todos los álbumes", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+            }
+            val albumTracks = tracks.filter { it.album == selectedAlbum!!.first && it.artist == selectedAlbum!!.second }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(tracks, key = { it.uri.toString() }) { track ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                val index = tracks.indexOf(track)
-                                player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                                player.prepare()
-                                player.play()
-                            }.padding(horizontal = 8.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)).background(MornyeColors.elevated), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.secondary)
+                items(albumTracks, key = { it.uri.toString() }) { track ->
+                    MornyeTrackRow(track) {
+                        val index = tracks.indexOf(track)
+                        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+                        player.prepare(); player.play()
+                    }
+                }
+            }
+        } else when (section) {
+            "Álbumes" -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    gridItems(albums, key = { it.key.toString() }) { album ->
+                        val first = album.value.first()
+                        Column(Modifier.clickable { selectedAlbum = album.key }) {
+                            MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(160.dp))
+                            Text(album.key.first, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                            Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(track.title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${track.artist} · ${track.album}", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            "Artistas" -> {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(artists, key = { it.key }) { artist ->
+                        val first = artist.value.first()
+                        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MornyeArtwork(first.artworkBytes, Modifier.size(54.dp), RoundedCornerShape(50))
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(artist.key, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${artist.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
+                            }
                         }
-                        Text(track.uri.lastPathSegment?.substringAfterLast('.', "")?.uppercase() ?: "AUDIO", color = MornyeColors.secondary, fontSize = 10.sp)
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(visibleTracks, key = { it.uri.toString() }) { track ->
+                        MornyeTrackRow(track) {
+                            val index = tracks.indexOf(track)
+                            player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+                            player.prepare(); player.play()
+                        }
                     }
                 }
             }
@@ -258,9 +324,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).clickable { showPlayer = true }
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)).background(MornyeColors.surface), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent)
-                    }
+                    MornyeArtwork(player.mediaMetadata.artworkData, Modifier.size(44.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(currentTitle, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(currentArtist, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1)
@@ -274,6 +338,21 @@ private fun MornyeMusicApp(player: MediaController) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MornyeTrackRow(track: LocalMusicTrack, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MornyeArtwork(track.artworkBytes, Modifier.size(50.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(track.title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${track.artist} · ${track.album}", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(track.uri.lastPathSegment?.substringAfterLast('.', "")?.uppercase() ?: "AUDIO", color = MornyeColors.secondary, fontSize = 10.sp)
     }
 }
 
@@ -312,9 +391,11 @@ private fun MornyeNowPlaying(
             }
         } else {
             Spacer(Modifier.weight(1f))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(300.dp).clip(RoundedCornerShape(24.dp)).background(MornyeColors.elevated), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(92.dp))
-            }
+            MornyeArtwork(
+                player.mediaMetadata.artworkData,
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(300.dp),
+                RoundedCornerShape(24.dp)
+            )
             Spacer(Modifier.height(30.dp))
             Text(title, color = MornyeColors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(artist, color = MornyeColors.secondary, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
@@ -322,7 +403,7 @@ private fun MornyeNowPlaying(
             Slider(
                 value = if (duration > 0) position.coerceIn(0f, duration) else 0f,
                 onValueChange = { player.seekTo(it.toLong()) },
-                valueRange = 0f..(duration.coerceAtLeast(1f)),
+                valueRange = 0f..duration.coerceAtLeast(1f),
                 colors = androidx.compose.material3.SliderDefaults.colors(
                     thumbColor = MornyeColors.text,
                     activeTrackColor = MornyeColors.text,
