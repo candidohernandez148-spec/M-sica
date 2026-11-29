@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
         val audioManager = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
         var audioOutputSnapshot by remember(audioManager) { mutableStateOf(AudioOutputDiagnostics.read(audioManager)) }
+        var audioDetailsExpanded by remember { mutableStateOf(false) }
         DisposableEffect(audioManager) {
             val callback = object : AudioDeviceCallback() {
                 override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -372,35 +373,50 @@ class MainActivity : ComponentActivity() {
                 Column(
                     Modifier.fillMaxWidth()
                         .background(Color(0xFF141A20), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Text("SALIDA DE AUDIO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (audioOutputSnapshot.isAndroidPredictedRoute) "Ruta prevista por Android para música"
-                        else "Dispositivos de salida conectados",
-                        color = Color(0xFF55DCCB), fontSize = 11.sp
-                    )
-                    if (audioOutputSnapshot.devices.isEmpty()) {
-                        Text("Android no informa dispositivos de salida.", color = Color.LightGray, fontSize = 10.sp)
-                    } else {
-                        audioOutputSnapshot.devices.take(3).forEach { device ->
-                            Text("${device.name} · ${device.type}", color = Color.White, fontSize = 11.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("SALIDA DE AUDIO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "Frecuencias admitidas: " + (device.sampleRates.takeIf { it.isNotEmpty() }
-                                    ?.joinToString(" / ") { rate -> "${(rate / 1000f).let { String.format("%.1f", it) }} kHz" }
-                                    ?: "no especificadas") +
-                                    if (device.encodings.isNotEmpty()) " · " + device.encodings.joinToString() else "",
-                                color = Color.LightGray, fontSize = 9.sp
+                                audioOutputSnapshot.devices.firstOrNull()?.let { "${it.name} · ${it.type}" }
+                                    ?: "No se detecta una salida",
+                                color = Color(0xFF55DCCB), fontSize = 11.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        TextButton(onClick = { audioDetailsExpanded = !audioDetailsExpanded }) {
+                            Text(if (audioDetailsExpanded) "Ocultar" else "Detalles")
+                        }
                     }
-                    audioOutputSnapshot.systemDefaultSampleRateHz?.let { rate ->
-                        Text("Frecuencia predeterminada del sistema: ${rate} Hz", color = Color.LightGray, fontSize = 9.sp)
+                    if (audioDetailsExpanded) {
+                        Text(
+                            if (audioOutputSnapshot.isAndroidPredictedRoute) "Ruta prevista por Android para música"
+                            else "Dispositivos de salida conectados; ruta activa no confirmada",
+                            color = Color.LightGray, fontSize = 10.sp
+                        )
+                        if (audioOutputSnapshot.devices.isEmpty()) {
+                            Text("Android no informa dispositivos de salida.", color = Color.LightGray, fontSize = 10.sp)
+                        } else {
+                            audioOutputSnapshot.devices.take(3).forEach { device ->
+                                Text("${device.name} · ${device.type}", color = Color.White, fontSize = 11.sp)
+                                Text(
+                                    "Frecuencias admitidas: " + (device.sampleRates.takeIf { it.isNotEmpty() }
+                                        ?.joinToString(" / ") { rate -> "${(rate / 1000f).let { String.format("%.1f", it) }} kHz" }
+                                        ?: "no especificadas") +
+                                        if (device.encodings.isNotEmpty()) " · " + device.encodings.joinToString() else "",
+                                    color = Color.LightGray, fontSize = 9.sp
+                                )
+                            }
+                        }
+                        audioOutputSnapshot.systemDefaultSampleRateHz?.let { rate ->
+                            Text("Frecuencia predeterminada del sistema: ${rate} Hz", color = Color.LightGray, fontSize = 9.sp)
+                        }
+                        Text(
+                            "Son capacidades declaradas, no la frecuencia real de reproducción. No certifica bit-perfect.",
+                            color = Color.Gray, fontSize = 9.sp, lineHeight = 12.sp
+                        )
                     }
-                    Text(
-                        "Son capacidades declaradas, no la frecuencia real de reproducción. Esta pantalla no puede certificar bit-perfect.",
-                        color = Color.Gray, fontSize = 9.sp, lineHeight = 12.sp
-                    )
                 }
 
                 Column(
