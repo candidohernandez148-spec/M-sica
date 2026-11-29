@@ -162,6 +162,8 @@ class MainActivity : ComponentActivity() {
                 delay(250)
             }
         }
+        val currentUri = songs.getOrNull(player.currentMediaItemIndex)
+        val currentTags = currentUri?.let { tagsByUri[it] }
 
         Scaffold(containerColor = Color(0xFF101018)) { padding ->
             Column(
@@ -193,10 +195,16 @@ class MainActivity : ComponentActivity() {
                             Brush.linearGradient(listOf(Color(0xFF7660B8), Color(0xFF3A8E91))),
                             RoundedCornerShape(22.dp)
                         ), contentAlignment = Alignment.Center
-                    ) { Text("♫", color = Color.White, fontSize = 64.sp) }
+                    ) {
+                        if (currentTags?.artwork != null) {
+                            Image(currentTags.artwork.asImageBitmap(), contentDescription = "Portada incrustada",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else { Text("♫", color = Color.White, fontSize = 64.sp) }
+                    }
                     Spacer(Modifier.height(14.dp))
-                    Text(currentTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, MP3, WAV…", color = Color.LightGray, fontSize = 12.sp)
+                    Text(currentTags?.title?.ifBlank { null } ?: currentTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(currentTags?.artist?.ifBlank { null } ?: "Artista desconocido", color = Color(0xFFB9A5FF), fontSize = 14.sp)
+                    Text(listOfNotNull(currentTags?.album?.takeIf { it.isNotBlank() }, currentTags?.year?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, MP3, WAV…" }, color = Color.LightGray, fontSize = 12.sp)
                     Spacer(Modifier.height(12.dp))
                     Slider(
                         value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
