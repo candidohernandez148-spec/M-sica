@@ -2,12 +2,15 @@ package com.musicaplayer
 
 import android.content.ComponentName
 import android.net.Uri
+import android.media.MediaMetadataRetriever
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +43,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class AudioTags(
+    val title: String, val artist: String, val album: String, val albumArtist: String,
+    val year: String, val track: String, val disc: String, val composer: String,
+    val duration: String, val artwork: android.graphics.Bitmap?
+)
 
 class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -80,6 +93,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MusicPlayerScreen(player: MediaController) {
         var songs by remember { mutableStateOf(emptyList<Uri>()) }
+        var tagsByUri by remember { mutableStateOf<Map<Uri, AudioTags>>(emptyMap()) }
         var currentTitle by remember { mutableStateOf("Nada reproduciéndose") }
         var isPlaying by remember { mutableStateOf(player.isPlaying) }
         var duration by remember { mutableLongStateOf(0L) }
@@ -98,9 +112,17 @@ class MainActivity : ComponentActivity() {
                 }
                 songs = (songs + uris).distinct()
                 val items = uris.map { uri ->
-                    val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Audio"
+                    val tags = readAudioTags(uri)
+                    tagsByUri = tagsByUri + (uri to tags)
+                    val artworkBytes = tags.artwork?.let { bitmap ->
+                        val stream = java.io.ByteArrayOutputStream()
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
+                        stream.toByteArray()
+                    }
                     MediaItem.Builder().setUri(uri).setMediaMetadata(
-                        MediaMetadata.Builder().setTitle(name.substringAfterLast('/')).build()
+                        MediaMetadata.Builder().setTitle(tags.title).setArtist(tags.artist)
+                            .setAlbumTitle(tags.album).setAlbumArtist(tags.albumArtist)
+                            .setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
                     ).build()
                 }
                 player.addMediaItems(items)
@@ -112,7 +134,7 @@ class MainActivity : ComponentActivity() {
             if (uri != null) {
                 runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }
-                    .onSuccess { lyricLines = LrcParser.parse(it) }
+                    .onSuccess { text -> lyricLines = LrcParser.parse(text.orEmpty()) }
             }
         }
 
@@ -241,13 +263,39 @@ class MainActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("♫", color = Color(0xFFB9A5FF), fontSize = 20.sp, modifier = Modifier.padding(end = 12.dp))
-                                Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(Modifier.weight(1f)) {
+                                    Text(tagsByUri[uri]?.title?.takeIf { it.isNotBlank() } ?: name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(listOfNotNull(tagsByUri[uri]?.artist?.takeIf { it.isNotBlank() }, tagsByUri[uri]?.album?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { "Metadatos no disponibles" }, color = Color.LightGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private suspend fun readAudioTags(uri: Uri): AudioTags = withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(this@MainActivity, uri)
+            fun value(key: Int): String = retriever.extractMetadata(key).orEmpty()
+            val picture = retriever.embeddedPicture
+            AudioTags(
+                title = value(MediaMetadataRetriever.METADATA_KEY_TITLE).ifBlank { queryDisplayName(uri) ?: "Audio" },
+                artist = value(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                album = value(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                albumArtist = value(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
+                year = value(MediaMetadataRetriever.METADATA_KEY_YEAR).ifBlank { value(MediaMetadataRetriever.METADATA_KEY_DATE).take(4) },
+                track = value(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
+                disc = value(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER),
+                composer = value(MediaMetadataRetriever.METADATA_KEY_COMPOSER),
+                duration = value(MediaMetadataRetriever.METADATA_KEY_DURATION),
+                artwork = picture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            )
+        } catch (_: Exception) {
+            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", null)
+        } finally { retriever.release() }
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
