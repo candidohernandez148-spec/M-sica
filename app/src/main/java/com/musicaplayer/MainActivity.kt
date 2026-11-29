@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material3.*
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -68,25 +69,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val appColors = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            dynamicDarkColorScheme(this)
+        } else {
+            darkColorScheme(
+                primary = Color(0xFFB9A5FF), secondary = Color(0xFF8EDBD0),
+                background = Color(0xFF101018), surface = Color(0xFF1B1B27)
+            )
+        }
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
             future.addListener({
                 runCatching { future.get() }.onSuccess { controller ->
                     playerController = controller
                     setContent {
-                        MaterialTheme(colorScheme = darkColorScheme(
-                            primary = Color(0xFFB9A5FF), secondary = Color(0xFF8EDBD0),
-                            background = Color(0xFF101018), surface = Color(0xFF1B1B27)
-                        )) { MusicPlayerScreen(controller) }
+                        MaterialTheme(colorScheme = appColors) { MusicPlayerScreen(controller) }
                     }
                 }
             }, mainExecutor)
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFB9A5FF), secondary = Color(0xFF8EDBD0),
-                background = Color(0xFF101018), surface = Color(0xFF1B1B27)
-            )) {
+            MaterialTheme(colorScheme = appColors) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF101018)), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
