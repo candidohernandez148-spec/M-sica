@@ -126,7 +126,7 @@ class LocalMusicLibrary(private val context: Context) {
         val found = scanned.map { it.withOverride(overrides[it.uri.toString()]) }.sortedBy { it.title.lowercase() }
         database.withTransaction {
             database.localTrackDao().deleteAll()
-            database.localTrackDao().insertAll(found.map {
+            database.localTrackDao().insertAll(scanned.map {
                 LocalTrackEntity(
                     it.uri.toString(), it.title, it.artist, it.album,
                     it.durationMs, it.artworkBytes, it.lyrics, it.genre, it.folderPath
