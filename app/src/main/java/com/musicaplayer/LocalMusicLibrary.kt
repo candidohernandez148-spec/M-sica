@@ -19,7 +19,8 @@ data class LocalMusicTrack(
     val durationMs: Long,
     val artworkBytes: ByteArray?,
     val mediaItem: MediaItem,
-    val lyrics: String? = null
+    val lyrics: String? = null,
+    val genre: String? = null
 )
 
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
@@ -30,7 +31,7 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4)
             .build()
     }
 
@@ -45,6 +46,7 @@ class LocalMusicLibrary(private val context: Context) {
             .setTitle(row.title)
             .setArtist(row.artist)
             .setAlbumTitle(row.album)
+            .setGenre(row.genre)
             .apply {
                 row.artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             }
@@ -56,7 +58,7 @@ class LocalMusicLibrary(private val context: Context) {
             .build()
         return LocalMusicTrack(
             Uri.parse(row.uri), row.title, row.artist, row.album,
-            row.durationMs, row.artworkBytes, item, row.lyrics
+            row.durationMs, row.artworkBytes, item, row.lyrics, row.genre
         )
     }
 
@@ -84,7 +86,7 @@ class LocalMusicLibrary(private val context: Context) {
             database.localTrackDao().insertAll(found.map {
                 LocalTrackEntity(
                     it.uri.toString(), it.title, it.artist, it.album,
-                    it.durationMs, it.artworkBytes, it.lyrics
+                    it.durationMs, it.artworkBytes, it.lyrics, it.genre
                 )
             })
         }
@@ -135,12 +137,15 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                ?.trim()?.takeIf { it.isNotEmpty() }
             val artwork = retriever.embeddedPicture
             val lyrics = readSidecarLyrics(file)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
+                .setGenre(genre)
                 .apply {
                     if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                 }
@@ -150,7 +155,7 @@ class LocalMusicLibrary(private val context: Context) {
                 .setUri(uri)
                 .setMediaMetadata(metadata)
                 .build()
-            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, lyrics)
+            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, lyrics, genre)
         } catch (_: Exception) {
             null
         } finally {
