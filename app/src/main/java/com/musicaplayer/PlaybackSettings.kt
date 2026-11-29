@@ -16,7 +16,8 @@ data class PlaybackPreferences(
     val repeatMode: Int = 0,
     val speed: Float = 1f,
     val replayGainEnabled: Boolean = false,
-    val sleepTimerEndAt: Long? = null
+    val sleepTimerEndAt: Long? = null,
+    val lyricsOffsetMs: Int = 0
 )
 
 object PlaybackSettings {
@@ -25,6 +26,7 @@ object PlaybackSettings {
     private val speedKey = floatPreferencesKey("speed")
     private val replayGainKey = booleanPreferencesKey("replay_gain")
     private val sleepTimerKey = longPreferencesKey("sleep_timer_end_at")
+    private val lyricsOffsetKey = intPreferencesKey("lyrics_offset_ms")
 
     fun observe(context: Context) = context.playbackStore.data.map { p ->
         PlaybackPreferences(
@@ -32,7 +34,8 @@ object PlaybackSettings {
             repeatMode = (p[repeatKey] ?: 0).coerceIn(0, 2),
             speed = (p[speedKey] ?: 1f).coerceIn(0.5f, 2f),
             replayGainEnabled = p[replayGainKey] ?: false,
-            sleepTimerEndAt = p[sleepTimerKey]
+            sleepTimerEndAt = p[sleepTimerKey],
+            lyricsOffsetMs = (p[lyricsOffsetKey] ?: 0).coerceIn(-5000, 5000)
         )
     }
 
@@ -43,6 +46,7 @@ object PlaybackSettings {
             p[speedKey] = value.speed.coerceIn(0.5f, 2f)
             p[replayGainKey] = value.replayGainEnabled
             if (value.sleepTimerEndAt == null) p.remove(sleepTimerKey) else p[sleepTimerKey] = value.sleepTimerEndAt
+            p[lyricsOffsetKey] = value.lyricsOffsetMs.coerceIn(-5000, 5000)
         }
     }
 

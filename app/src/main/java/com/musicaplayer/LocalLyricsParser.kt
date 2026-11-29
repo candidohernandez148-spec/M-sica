@@ -33,9 +33,11 @@ object LocalLyricsParser {
         return result.sortedWith(compareBy<LyricLine> { it.timeMs ?: Long.MAX_VALUE })
     }
 
-    fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
+    /** Positive offsets delay the displayed lyric; negative offsets advance it. */
+    fun activeLineIndex(lines: List<LyricLine>, positionMs: Long, offsetMs: Long = 0L): Int {
         val timed = lines.indices.filter { lines[it].timeMs != null }
         if (timed.isEmpty()) return -1
-        return timed.lastOrNull { lines[it].timeMs!! <= positionMs } ?: timed.first()
+        val adjustedPosition = positionMs - offsetMs
+        return timed.lastOrNull { lines[it].timeMs!! <= adjustedPosition } ?: timed.first()
     }
 }
