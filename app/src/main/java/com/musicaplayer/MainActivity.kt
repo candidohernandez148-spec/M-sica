@@ -45,6 +45,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 data class AudioTags(
     val title: String, val artist: String, val album: String, val albumArtist: String,
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            if (uris.isNotEmpty()) {
+            if (uris.isNotEmpty()) lifecycleScope.launch {
                 uris.forEach { uri ->
                     runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 }
