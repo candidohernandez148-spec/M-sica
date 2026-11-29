@@ -16,11 +16,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -52,7 +50,7 @@ data class AudioTags(
     val title: String, val artist: String, val album: String, val albumArtist: String,
     val year: String, val track: String, val disc: String, val composer: String,
     val genre: String, val bitrate: String, val sampleRate: String, val bitsPerSample: String,
-    val duration: String, val artwork: android.graphics.Bitmap?
+    val duration: String, val lyrics: String, val artwork: android.graphics.Bitmap?
 )
 
 class MainActivity : ComponentActivity() {
@@ -101,12 +99,6 @@ class MainActivity : ComponentActivity() {
         var isPlaying by remember { mutableStateOf(player.isPlaying) }
         var duration by remember { mutableLongStateOf(0L) }
         var position by remember { mutableLongStateOf(0L) }
-        var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
-        var lyricOffset by remember { mutableLongStateOf(0L) }
-        val lyricListState = rememberLazyListState()
-        val activeLine = remember(lyricLines, position, lyricOffset) {
-            LrcParser.activeIndex(lyricLines, position - lyricOffset)
-        }
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) lifecycleScope.launch {
@@ -133,14 +125,6 @@ class MainActivity : ComponentActivity() {
                 if (!player.isPlaying) player.play()
             }
         }
-        val lyricPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }
-                    .onSuccess { text -> lyricLines = LrcParser.parse(text.orEmpty()) }
-            }
-        }
-
         DisposableEffect(player) {
             val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -153,9 +137,6 @@ class MainActivity : ComponentActivity() {
             }
             player.addListener(listener)
             onDispose { player.removeListener(listener) }
-        }
-        LaunchedEffect(activeLine) {
-            if (activeLine >= 0) lyricListState.animateScrollToItem(activeLine)
         }
         LaunchedEffect(player) {
             while (true) {
@@ -237,34 +218,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Letras sincronizadas", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) }) {
-                        Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Abrir LRC")
-                    }
-                }
-                if (lyricLines.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(18.dp), contentAlignment = Alignment.Center) {
-                        Text("Abre un archivo .lrc para ver las letras avanzar al ritmo de la canción.", color = Color.LightGray, fontSize = 13.sp)
-                    }
-                } else {
-                    LazyColumn(state = lyricListState, modifier = Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(12.dp)) {
-                        itemsIndexed(lyricLines) { index, line ->
-                            Text(
-                                line.text.ifBlank { "♪" },
-                                Modifier.fillMaxWidth().clickable { lyricOffset = position - line.timeMs }.padding(vertical = 8.dp),
-                                color = if (index == activeLine) Color(0xFFB9A5FF) else Color(0xFF888895),
-                                fontSize = if (index == activeLine) 17.sp else 14.sp,
-                                fontWeight = if (index == activeLine) FontWeight.Bold else FontWeight.Normal
-                            )
+                Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(16.dp)
+                ) {
+                    val embeddedLyrics = currentTags?.lyrics?.takeIf { it.isNotBlank() }
+                    if (embeddedLyrics != null) {
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            item {
+                                Text(embeddedLyrics, color = Color(0xFFE5E2F0), fontSize = 14.sp, lineHeight = 22.sp)
+                            }
                         }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Ajuste de letra", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { lyricOffset -= 250L }) { Text("−0.25 s") }
-                        TextButton(onClick = { lyricOffset += 250L }) { Text("+0.25 s") }
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Esta canción no contiene letras incrustadas en sus metadatos.", color = Color.LightGray, fontSize = 13.sp)
+                        }
                     }
                 }
 
@@ -315,10 +283,13 @@ class MainActivity : ComponentActivity() {
                 sampleRate = if (android.os.Build.VERSION.SDK_INT >= 31) value(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE) else "",
                 bitsPerSample = if (android.os.Build.VERSION.SDK_INT >= 31) value(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE) else "",
                 duration = value(MediaMetadataRetriever.METADATA_KEY_DURATION),
+                lyrics = runCatching {
+                    contentResolver.openInputStream(uri)?.use { FlacVorbisCommentReader.readLyrics(it) }.orEmpty()
+                }.getOrDefault(""),
                 artwork = picture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
             )
         } catch (_: Exception) {
-            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", "", "", "", "", null)
+            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", "", "", "", "", "", null)
         } finally { retriever.release() }
     }
 
