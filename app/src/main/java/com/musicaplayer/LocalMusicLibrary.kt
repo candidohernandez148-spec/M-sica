@@ -15,6 +15,7 @@ data class LocalMusicTrack(
     val artist: String,
     val album: String,
     val durationMs: Long,
+    val artworkBytes: ByteArray?,
     val mediaItem: MediaItem
 )
 
@@ -65,17 +66,21 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            val artwork = retriever.embeddedPicture
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
+                .apply {
+                    if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
                 .build()
             val item = MediaItem.Builder()
                 .setMediaId(uri.toString())
                 .setUri(uri)
                 .setMediaMetadata(metadata)
                 .build()
-            LocalMusicTrack(uri, title, artist, album, duration, item)
+            LocalMusicTrack(uri, title, artist, album, duration, artwork, item)
         } catch (_: Exception) {
             null
         } finally {
