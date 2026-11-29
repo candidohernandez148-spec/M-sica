@@ -27,6 +27,21 @@ class FlacVorbisCommentReaderTest {
         assertEquals("Embedded words", FlacVorbisCommentReader.readLyrics(ByteArrayInputStream(stream.toByteArray())))
     }
 
+    @Test fun readsReplayGainTrackGainFromVorbisComments() {
+        val block = commentBlock("REPLAYGAIN_TRACK_GAIN=-7.25 dB", "TITLE=Song")
+        val stream = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0x66, 0x4C, 0x61, 0x43))
+            write(byteArrayOf(0x84.toByte(), 0, 0, block.size.toByte()))
+            write(block)
+        }
+        val comments = FlacVorbisCommentReader.readComments(ByteArrayInputStream(stream.toByteArray()))
+        assertEquals(-7.25f, FlacVorbisCommentReader.replayGainTrackDb(comments)!!, 0.001f)
+    }
+
+    @Test fun rejectsOutOfRangeReplayGainValues() {
+        assertEquals(null, FlacVorbisCommentReader.replayGainTrackDb(mapOf("REPLAYGAIN_TRACK_GAIN" to "99 dB")))
+    }
+
     @Test fun ignoresNonFlacFiles() {
         assertEquals("", FlacVorbisCommentReader.readLyrics(ByteArrayInputStream("not flac".toByteArray())))
     }
