@@ -644,7 +644,7 @@ class MainActivity : ComponentActivity() {
                 if (bottomDestination == 0) {
                 Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Box(
-                    Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(16.dp)
+                    Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(16.dp)
                 ) {
                     val embeddedLyrics = currentTags?.lyrics?.takeIf { it.isNotBlank() }
                     if (embeddedLyrics != null) {
@@ -691,7 +691,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 when (libraryTab) {
-                    "Playlists" -> Column(Modifier.heightIn(min = 200.dp, max = 420.dp)) {
+                    "Playlists" -> Column(Modifier.height(360.dp)) {
                         OutlinedTextField(
                             value = playlistName,
                             onValueChange = { playlistName = it },
