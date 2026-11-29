@@ -50,7 +50,12 @@ class MainActivity : ComponentActivity() {
             future.addListener({
                 runCatching { future.get() }.onSuccess { controller ->
                     playerController = controller
-                    setContent { MusicPlayerScreen(controller) }
+                    setContent {
+                        MaterialTheme(colorScheme = darkColorScheme(
+                            primary = Color(0xFFB9A5FF), secondary = Color(0xFF8EDBD0),
+                            background = Color(0xFF101018), surface = Color(0xFF1B1B27)
+                        )) { MusicPlayerScreen(controller) }
+                    }
                 }
             }, mainExecutor)
         }
