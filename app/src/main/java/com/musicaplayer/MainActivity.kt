@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -514,6 +515,7 @@ private fun MornyeNowPlaying(
     onBack: () -> Unit
 ) {
     var showLyrics by remember { mutableStateOf(false) }
+    var showAudioSettings by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(player.mediaMetadata.artworkData)).padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text) }
@@ -528,6 +530,7 @@ private fun MornyeNowPlaying(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { showLyrics = !showLyrics }.padding(horizontal = 8.dp, vertical = 12.dp)
             )
+            IconButton(onClick = { showAudioSettings = true }) { Icon(Icons.Default.Settings, contentDescription = "Ajustes de audio", tint = MornyeColors.text) }
             IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, contentDescription = "Cola", tint = MornyeColors.text) }
         }
         if (showQueue) {
@@ -621,6 +624,7 @@ private fun MornyeNowPlaying(
             Spacer(Modifier.weight(1f))
         }
     }
+    if (showAudioSettings) MornyeAudioSettingsDialog(onDismiss = { showAudioSettings = false })
 }
 
 
