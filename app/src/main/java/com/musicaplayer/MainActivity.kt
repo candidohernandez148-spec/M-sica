@@ -82,14 +82,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Consistent premium dark palette across Android versions.
         val appColors = darkColorScheme(
-            primary = Color(0xFF55DCCB),
-            onPrimary = Color(0xFF06201D),
-            secondary = Color(0xFFB9A5FF),
-            background = Color(0xFF090B0F),
-            surface = Color(0xFF15191F),
-            surfaceVariant = Color(0xFF20262E),
-            onSurface = Color(0xFFF4F6F8),
-            onSurfaceVariant = Color(0xFFB5BEC8)
+            primary = Color(0xFFD7B77A),
+            onPrimary = Color(0xFF211B10),
+            secondary = Color(0xFFC9AD78),
+            background = Color(0xFF0B0C0E),
+            surface = Color(0xFF17191C),
+            surfaceVariant = Color(0xFF25282C),
+            onSurface = Color(0xFFF3F0E9),
+            onSurfaceVariant = Color(0xFFAAA69D)
         )
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme(colorScheme = appColors) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF101018)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF0B0C0E)), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
         }
         val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
-        var coverAccent by remember { mutableStateOf(Color(0xFFB9A5FF)) }
+        var coverAccent by remember { mutableStateOf(Color(0xFFC9AD78)) }
         var bottomDestination by remember { mutableIntStateOf(0) }
         var libraryTab by remember { mutableStateOf("Álbumes") }
         LaunchedEffect(playbackPrefs, qualityMode) {
@@ -275,7 +275,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(currentTags?.artwork) {
             val artwork = currentTags?.artwork
             coverAccent = if (artwork == null) {
-                Color(0xFFB9A5FF)
+                Color(0xFFC9AD78)
             } else {
                 withContext(Dispatchers.Default) {
                     Color(Palette.from(artwork).generate().getVibrantColor(android.graphics.Color.rgb(185, 165, 255)))
@@ -328,19 +328,19 @@ class MainActivity : ComponentActivity() {
         }
 
         Scaffold(
-            containerColor = Color(0xFF090B0F),
+            containerColor = Color(0xFF0B0C0E),
             bottomBar = {
                 Column {
                     if (player.mediaItemCount > 0) {
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(Color(0xFF171C23))
+                                .background(Color(0xFF17191C))
                                 .clickable { bottomDestination = 0 }
                                 .padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(42.dp).background(Color(0xFF252D38), RoundedCornerShape(8.dp)),
+                                Modifier.size(42.dp).background(Color(0xFF292B2E), RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (currentTags?.artwork != null) {
@@ -354,7 +354,7 @@ class MainActivity : ComponentActivity() {
                                     Text("♫", color = Color.White, fontSize = 22.sp)
                                 }
                             }
-                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(
                                     currentTags?.title?.ifBlank { null } ?: currentTitle,
                                     color = Color.White, fontSize = 12.sp, maxLines = 1,
@@ -379,7 +379,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     NavigationBar(
-                        containerColor = Color(0xFF11151A),
+                        containerColor = Color(0xFF111315),
                         contentColor = Color.White
                     ) {
                     NavigationBarItem(
@@ -405,15 +405,15 @@ class MainActivity : ComponentActivity() {
             }
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp)
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 18.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("MÚSICA", color = Color(0xFF55DCCB), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                        Text(when (bottomDestination) { 1 -> "Tu biblioteca"; 2 -> "Ajusta tu sonido"; else -> "Tu sonido. Tu colección." }, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Escucha en alta calidad", color = Color(0xFF9AA5B1), fontSize = 12.sp)
+                        Text("MÚSICA", color = Color(0xFFD7B77A), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.5.sp)
+                        Text(when (bottomDestination) { 1 -> "Tu biblioteca"; 2 -> "Ajusta tu sonido"; else -> "Tu sonido. Tu colección." }, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                        Text("Escucha en alta calidad", color = Color(0xFFAAA69D), fontSize = 12.sp)
                     }
                     IconButton(onClick = { folderPicker.launch(null) }) {
                         Icon(Icons.Default.FolderOpen, contentDescription = "Escanear carpeta", tint = Color.White)
@@ -425,9 +425,9 @@ class MainActivity : ComponentActivity() {
 
                 if (bottomDestination == 0) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(min = 480.dp).background(
-                        Brush.linearGradient(listOf(Color(0xFF29243F), Color(0xFF1A2634))),
-                        RoundedCornerShape(24.dp)
+                    Modifier.fillMaxWidth().background(
+                        Brush.linearGradient(listOf(Color(0xFF242323), Color(0xFF17191C))),
+                        RoundedCornerShape(28.dp)
                     ).padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -435,8 +435,8 @@ class MainActivity : ComponentActivity() {
                     Text("REPRODUCIENDO AHORA", color = coverAccent, fontSize = 10.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
                     Box(
-                        Modifier.size(116.dp).background(
-                            Brush.linearGradient(listOf(Color(0xFF7660B8), Color(0xFF3A8E91))),
+                        Modifier.size(184.dp).background(
+                            Brush.linearGradient(listOf(Color(0xFF514A3C), Color(0xFF343638))),
                             RoundedCornerShape(22.dp)
                         ), contentAlignment = Alignment.Center
                     ) {
@@ -527,7 +527,7 @@ class MainActivity : ComponentActivity() {
                 if (bottomDestination == 2) {
                 Column(
                     Modifier.fillMaxWidth()
-                        .background(Color(0xFF1B1B27), RoundedCornerShape(16.dp))
+                        .background(Color(0xFF191B1E), RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -569,7 +569,7 @@ class MainActivity : ComponentActivity() {
 
                 Column(
                     Modifier.fillMaxWidth()
-                        .background(Color(0xFF141A20), RoundedCornerShape(14.dp))
+                        .background(Color(0xFF191B1E), RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -578,7 +578,7 @@ class MainActivity : ComponentActivity() {
                             Text(
                                 audioOutputSnapshot.devices.firstOrNull()?.let { "${it.name} · ${it.type}" }
                                     ?: "No se detecta una salida",
-                                color = Color(0xFF55DCCB), fontSize = 11.sp, maxLines = 1,
+                                color = Color(0xFFD7B77A), fontSize = 11.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -702,13 +702,13 @@ class MainActivity : ComponentActivity() {
                 if (bottomDestination == 0) {
                 Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Box(
-                    Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(16.dp)
+                    Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF191B1E), RoundedCornerShape(20.dp)).padding(16.dp)
                 ) {
                     val embeddedLyrics = currentTags?.lyrics?.takeIf { it.isNotBlank() }
                     if (embeddedLyrics != null) {
                         LazyColumn(Modifier.fillMaxSize()) {
                             item {
-                                Text(embeddedLyrics, color = Color(0xFFE5E2F0), fontSize = 14.sp, lineHeight = 22.sp)
+                                Text(embeddedLyrics, color = Color(0xFFE8E3D9), fontSize = 14.sp, lineHeight = 22.sp)
                             }
                         }
                     } else {
@@ -728,9 +728,9 @@ class MainActivity : ComponentActivity() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Tu biblioteca", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                        Text("Tu música, siempre contigo", color = Color(0xFF9AA5B1), fontSize = 12.sp)
+                        Text("Tu música, siempre contigo", color = Color(0xFFAAA69D), fontSize = 12.sp)
                     }
-                    Text("${indexedTracks.size} pistas", color = Color(0xFF55DCCB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${indexedTracks.size} pistas", color = Color(0xFFD7B77A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedTextField(
                     value = librarySearch,
@@ -802,16 +802,16 @@ class MainActivity : ComponentActivity() {
                             itemsIndexed(albumGroups) { _, (album, tracks) ->
                                 Column(
                                     Modifier.width(164.dp).clickable { lifecycleScope.launch { playLibraryTracks(tracks) } }
-                                        .background(Color(0xFF171C23), RoundedCornerShape(18.dp)).padding(11.dp)
+                                        .background(Color(0xFF17191C), RoundedCornerShape(20.dp)).padding(11.dp)
                                 ) {
                                     val artwork = tracks.firstNotNullOfOrNull { it.artwork }
                                     val cover = remember(artwork) { artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
                                     if (cover != null) Image(cover, contentDescription = "Carátula de $album", modifier = Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
-                                    else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF252D38), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 42.sp) }
+                                    else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF292B2E), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 42.sp) }
                                     Spacer(Modifier.height(8.dp))
                                     Text(album, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${tracks.firstOrNull()?.artist?.ifBlank { "Artista desconocido" } ?: "Artista desconocido"}", color = Color(0xFF9AA5B1), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${tracks.size} pistas", color = Color(0xFF55DCCB), fontSize = 10.sp)
+                                    Text("${tracks.firstOrNull()?.artist?.ifBlank { "Artista desconocido" } ?: "Artista desconocido"}", color = Color(0xFFAAA69D), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${tracks.size} pistas", color = Color(0xFFD7B77A), fontSize = 10.sp)
                                 }
                             }
                         }
