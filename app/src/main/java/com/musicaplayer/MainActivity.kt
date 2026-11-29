@@ -143,6 +143,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var section by remember { mutableStateOf("Pistas") }
     var query by remember { mutableStateOf("") }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var selectedFolder by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     fun scan(uri: Uri) {
@@ -227,6 +228,7 @@ private fun MornyeMusicApp(player: MediaController) {
     }
     val albums = visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
     val artists = visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
+    val folders = visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
 
     Column(Modifier.fillMaxSize().background(MornyeColors.background).padding(horizontal = 20.dp)) {
         Row(
@@ -252,12 +254,12 @@ private fun MornyeMusicApp(player: MediaController) {
                 shape = RoundedCornerShape(16.dp)
             )
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Favoritos", "Listas").forEach { item ->
+                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas").forEach { item ->
                     val selected = section == item
                     Surface(
                         color = if (selected) MornyeColors.elevated else MornyeColors.surface,
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.clickable { section = item; selectedAlbum = null }
+                        modifier = Modifier.clickable { section = item; selectedAlbum = null; selectedFolder = null }
                     ) {
                         Text(item, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
                     }
@@ -265,7 +267,7 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
         MornyeSectionHeader(
-            title = selectedAlbum?.first ?: section,
+            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: section,
             action = if (selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
         )
         if (scanning) {
@@ -308,7 +310,48 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             }
+        } else if (selectedFolder != null) {
+            Row(Modifier.fillMaxWidth().clickable { selectedFolder = null }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
+                Text("Todas las carpetas", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+            }
+            val folderTracks = visibleTracks.filter { it.folderPath == selectedFolder || it.folderPath.startsWith("$selectedFolder/") }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(folderTracks, key = { it.uri.toString() }) { track ->
+                    MornyeTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
+                        scope.launch {
+                            val next = track.uri.toString() !in favoriteUris
+                            library.collections.setFavorite(track.uri.toString(), next)
+                            favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
+                        }
+                    }) {
+                        val index = tracks.indexOf(track)
+                        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+                        player.prepare(); player.play()
+                    }
+                }
+            }
         } else when (section) {
+            "Carpetas" -> {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(folders, key = { it.key }) { folder ->
+                        Surface(
+                            color = MornyeColors.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().clickable { selectedFolder = folder.key }
+                        ) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(24.dp))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(folder.key.ifBlank { "Carpeta raíz" }, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("${folder.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
+                                }
+                                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
             "Favoritos" -> {
                 val favorites = visibleTracks.filter { it.uri.toString() in favoriteUris }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
