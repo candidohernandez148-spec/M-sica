@@ -165,34 +165,41 @@ class MainActivity : ComponentActivity() {
         }
         val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
             if (treeUri != null) lifecycleScope.launch {
-                runCatching {
+                try {
                     contentResolver.takePersistableUriPermission(
                         treeUri,
                         android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
-                }
-                val indexed = withContext(Dispatchers.IO) {
-                    SafAudioScanner(this@MainActivity, LibraryDatabase.get(this@MainActivity).libraryDao()).scan(treeUri)
-                }
-                val newItems = indexed.map { track ->
-                    val uri = Uri.parse(track.uri)
-                    val tags = readAudioTags(uri)
-                    tagsByUri = tagsByUri + (uri to tags)
-                    MediaItem.Builder().setUri(uri).setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle(track.title)
-                            .setArtist(track.artist)
-                            .setAlbumTitle(track.album)
-                            .setAlbumArtist(track.albumArtist)
-                            .setArtworkData(track.artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                            .build()
-                    ).build()
-                }
-                if (newItems.isNotEmpty()) {
-                    songs = (songs + indexed.map { Uri.parse(it.uri) }).distinct()
-                    player.setMediaItems(newItems)
-                    player.prepare()
-                    player.play()
+                    val indexed = withContext(Dispatchers.IO) {
+                        SafAudioScanner(this@MainActivity, LibraryDatabase.get(this@MainActivity).libraryDao()).scan(treeUri)
+                    }
+                    if (indexed.isEmpty()) {
+                        android.widget.Toast.makeText(this@MainActivity, "No se encontraron archivos de audio compatibles.", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        // Reuse metadata already read by the scanner. Do not reopen every file
+                        // a second time or retain every decoded cover in Compose state.
+                        val newItems = indexed.map { track ->
+                            MediaItem.Builder().setUri(Uri.parse(track.uri)).setMediaMetadata(
+                                MediaMetadata.Builder()
+                                    .setTitle(track.title)
+                                    .setArtist(track.artist)
+                                    .setAlbumTitle(track.album)
+                                    .setAlbumArtist(track.albumArtist)
+                                    .build()
+                            ).build()
+                        }
+                        songs = indexed.map { Uri.parse(it.uri) }
+                        tagsByUri = emptyMap()
+                        player.setMediaItems(newItems)
+                        player.prepare()
+                        player.play()
+                    }
+                } catch (error: Exception) {
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "No se pudo cargar la carpeta: ${error.localizedMessage ?: "error de acceso"}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -202,6 +209,15 @@ class MainActivity : ComponentActivity() {
                 override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
                 override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                     currentTitle = mediaMetadata.title?.toString() ?: "Audio"
+                }
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val uri = mediaItem?.localConfiguration?.uri ?: return
+                    lifecycleScope.launch {
+                        val tags = readAudioTags(uri)
+                        if (player.currentMediaItem?.localConfiguration?.uri == uri) {
+                            tagsByUri = mapOf(uri to tags)
+                        }
+                    }
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     duration = player.duration.coerceAtLeast(0L)
