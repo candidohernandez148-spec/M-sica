@@ -77,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -640,6 +641,14 @@ private fun MornyeNowPlaying(
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekPosition by remember { mutableFloatStateOf(position) }
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val artworkHeight = (screenHeight * 0.38f).coerceIn(190.dp, 300.dp)
+
+    LaunchedEffect(position, isSeeking) {
+        if (!isSeeking) seekPosition = position
+    }
     Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(player.mediaMetadata.artworkData)).padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text) }
@@ -700,7 +709,7 @@ private fun MornyeNowPlaying(
             Spacer(Modifier.weight(1f))
             MornyeArtwork(
                 player.mediaMetadata.artworkData,
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(300.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(artworkHeight),
                 RoundedCornerShape(24.dp)
             )
             Spacer(Modifier.height(30.dp))
@@ -708,8 +717,15 @@ private fun MornyeNowPlaying(
             Text(artist, color = MornyeColors.secondary, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(22.dp))
             Slider(
-                value = if (duration > 0) position.coerceIn(0f, duration) else 0f,
-                onValueChange = { player.seekTo(it.toLong()) },
+                value = if (duration > 0) seekPosition.coerceIn(0f, duration) else 0f,
+                onValueChange = {
+                    isSeeking = true
+                    seekPosition = it
+                },
+                onValueChangeFinished = {
+                    player.seekTo(seekPosition.toLong())
+                    isSeeking = false
+                },
                 valueRange = 0f..duration.coerceAtLeast(1f),
                 colors = androidx.compose.material3.SliderDefaults.colors(
                     thumbColor = MornyeColors.text,
@@ -718,8 +734,8 @@ private fun MornyeNowPlaying(
                 )
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(position), color = MornyeColors.secondary, fontSize = 11.sp)
-                Text("-${formatTime((duration - position).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 11.sp)
+                Text(formatTime(if (isSeeking) seekPosition else position), color = MornyeColors.secondary, fontSize = 11.sp)
+                Text("-${formatTime((duration - (if (isSeeking) seekPosition else position)).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 11.sp)
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
