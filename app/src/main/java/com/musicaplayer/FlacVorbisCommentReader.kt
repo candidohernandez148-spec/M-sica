@@ -60,7 +60,7 @@ object FlacVorbisCommentReader {
             if (separator > 0) {
                 val key = comment.substring(0, separator).uppercase()
                 if (key in lyricKeys && values[key].isNullOrBlank()) {
-                    values[key] = comment.substring(separator + 1).replace("\\r\\n", "\\n").trim()
+                    values[key] = comment.substring(separator + 1).replace("\r\n", "\n").trim()
                 }
             }
         }
