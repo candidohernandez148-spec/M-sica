@@ -3,11 +3,14 @@ package com.musicaplayer
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "local_tracks")
 data class LocalTrackEntity(
@@ -16,7 +19,34 @@ data class LocalTrackEntity(
     val artist: String,
     val album: String,
     val durationMs: Long,
-    val artworkBytes: ByteArray?
+    val artworkBytes: ByteArray?,
+    val lyrics: String? = null
+)
+
+@Entity(tableName = "favorite_tracks")
+data class FavoriteTrackEntity(
+    @PrimaryKey val trackUri: String,
+    val addedAt: Long
+)
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "playlist_tracks",
+    primaryKeys = ["playlistId", "trackUri"],
+    indices = [Index(value = ["playlistId", "position"])]
+)
+data class PlaylistTrackEntity(
+    val playlistId: Long,
+    val trackUri: String,
+    val position: Int,
+    val addedAt: Long
 )
 
 @Dao
@@ -31,7 +61,71 @@ interface LocalTrackDao {
     suspend fun deleteAll()
 }
 
-@Database(entities = [LocalTrackEntity::class], version = 1, exportSchema = false)
+@Dao
+interface LibraryCollectionsDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM favorite_tracks WHERE trackUri = :trackUri)")
+    suspend fun isFavorite(trackUri: String): Boolean
+
+    @Query("SELECT trackUri FROM favorite_tracks ORDER BY addedAt DESC")
+    suspend fun getFavoriteUris(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addFavorite(favorite: FavoriteTrackEntity)
+
+    @Query("DELETE FROM favorite_tracks WHERE trackUri = :trackUri")
+    suspend fun removeFavorite(trackUri: String)
+
+    @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE")
+    suspend fun getPlaylists(): List<PlaylistEntity>
+
+    @Insert
+    suspend fun createPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, name: String, updatedAt: Long)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: Long)
+
+    @Query("SELECT trackUri FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY position")
+    suspend fun getPlaylistTrackUris(playlistId: Long): List<String>
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun nextPlaylistPosition(playlistId: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addPlaylistTrack(track: PlaylistTrackEntity)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackUri = :trackUri")
+    suspend fun removePlaylistTrack(playlistId: Long, trackUri: String)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun clearPlaylistTracks(playlistId: Long)
+}
+
+@Database(
+    entities = [LocalTrackEntity::class, FavoriteTrackEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class],
+    version = 3,
+    exportSchema = false
+)
 abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun localTrackDao(): LocalTrackDao
+    abstract fun collectionsDao(): LibraryCollectionsDao
+
+    companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN lyrics TEXT")
+            }
+        }
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS favorite_tracks (trackUri TEXT NOT NULL PRIMARY KEY, addedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS playlist_tracks (playlistId INTEGER NOT NULL, trackUri TEXT NOT NULL, position INTEGER NOT NULL, addedAt INTEGER NOT NULL, PRIMARY KEY(playlistId, trackUri))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_tracks_playlistId_position ON playlist_tracks(playlistId, position)")
+            }
+        }
+    }
 }
