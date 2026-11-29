@@ -146,6 +146,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var playbackPreferences by remember { mutableStateOf(PlaybackPreferences()) }
 
     fun scan(uri: Uri) {
         scope.launch {
@@ -169,6 +170,10 @@ private fun MornyeMusicApp(player: MediaController) {
             library.rememberTree(uri)
             scan(uri)
         }
+    }
+
+    LaunchedEffect(context) {
+        PlaybackSettings.observe(context).collect { playbackPreferences = it }
     }
 
     LaunchedEffect(Unit) {
@@ -212,6 +217,7 @@ private fun MornyeMusicApp(player: MediaController) {
         MornyeNowPlaying(
             player = player,
             lyrics = currentLyrics,
+            lyricsOffsetMs = playbackPreferences.lyricsOffsetMs,
             title = currentTitle,
             artist = currentArtist,
             position = position,
@@ -505,6 +511,7 @@ private fun MornyeTrackRow(
 private fun MornyeNowPlaying(
     player: MediaController,
     lyrics: String?,
+    lyricsOffsetMs: Int,
     title: String,
     artist: String,
     position: Float,
@@ -571,7 +578,7 @@ private fun MornyeNowPlaying(
                 }
             }
         } else if (showLyrics) {
-            MornyeLyricsPanel(lyrics = lyrics, positionMs = position.toLong(), modifier = Modifier.weight(1f))
+            MornyeLyricsPanel(lyrics = lyrics, positionMs = position.toLong(), lyricsOffsetMs = lyricsOffsetMs.toLong(), modifier = Modifier.weight(1f))
         } else {
             Spacer(Modifier.weight(1f))
             MornyeArtwork(
@@ -629,9 +636,11 @@ private fun MornyeNowPlaying(
 
 
 @Composable
-private fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, modifier: Modifier = Modifier) {
+private fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
     val lines = remember(lyrics) { LocalLyricsParser.parse(lyrics) }
-    val activeIndex = remember(lines, positionMs) { LocalLyricsParser.activeLineIndex(lines, positionMs) }
+    val activeIndex = remember(lines, positionMs, lyricsOffsetMs) {
+        LocalLyricsParser.activeLineIndex(lines, positionMs, lyricsOffsetMs)
+    }
     if (lines.isEmpty()) {
         Column(modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("No hay letras locales", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
