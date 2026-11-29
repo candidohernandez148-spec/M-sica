@@ -139,6 +139,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var currentArtist by remember { mutableStateOf(player.mediaMetadata.artist?.toString() ?: "Tu música local") }
     var position by remember { mutableFloatStateOf(0f) }
     var duration by remember { mutableFloatStateOf(0f) }
+    var queueVersion by remember { mutableStateOf(0) }
     var section by remember { mutableStateOf("Pistas") }
     var query by remember { mutableStateOf("") }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -185,6 +186,9 @@ private fun MornyeMusicApp(player: MediaController) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
             }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                queueVersion++
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -211,6 +215,7 @@ private fun MornyeMusicApp(player: MediaController) {
             position = position,
             duration = duration,
             showQueue = showQueue,
+            queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
             onBack = { showPlayer = false }
         )
@@ -461,6 +466,7 @@ private fun MornyeNowPlaying(
     position: Float,
     duration: Float,
     showQueue: Boolean,
+    queueVersion: Int,
     onQueue: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -488,9 +494,11 @@ private fun MornyeNowPlaying(
                     Text("La cola está vacía", color = MornyeColors.secondary, fontSize = 14.sp)
                 }
             } else {
+                val queueItems = remember(queueVersion) {
+                    (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+                }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items((0 until player.mediaItemCount).toList(), key = { index -> player.getMediaItemAt(index).mediaId }) { index ->
-                        val item = player.getMediaItemAt(index)
+                    itemsIndexed(queueItems, key = { _, item -> item.mediaId }) { index, item ->
                         val isCurrent = index == player.currentMediaItemIndex
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
