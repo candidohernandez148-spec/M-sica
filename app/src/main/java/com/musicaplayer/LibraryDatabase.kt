@@ -78,6 +78,12 @@ interface LibraryDao {
     @Query("DELETE FROM audio_tracks WHERE folderUri = :folderUri")
     suspend fun deleteFolderTracks(folderUri: String)
 
+    @Query("DELETE FROM audio_tracks WHERE folderUri = :folderUri AND uri NOT IN (:keepUris)")
+    suspend fun deleteMissingFolderTracks(folderUri: String, keepUris: List<String>)
+
+    @Query("DELETE FROM playlist_tracks WHERE trackUri NOT IN (SELECT uri FROM audio_tracks)")
+    suspend fun deleteOrphanedPlaylistTracks()
+
     @Query("DELETE FROM audio_tracks WHERE lower(displayName) LIKE '%.mp3' OR lower(mimeType) IN ('audio/mpeg', 'audio/mp3')")
     suspend fun deleteMp3Tracks()
 
