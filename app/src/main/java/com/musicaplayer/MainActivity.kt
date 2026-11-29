@@ -415,9 +415,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var libraryTab by remember { mutableStateOf("Álbumes") }
+                var playlistName by remember { mutableStateOf("") }
                 var librarySearch by remember { mutableStateOf("") }
                 val libraryDao = remember(context) { LibraryDatabase.get(context).libraryDao() }
                 val indexedTracks by libraryDao.observeTracks().collectAsState(initial = emptyList())
+                val playlists by libraryDao.observePlaylists().collectAsState(initial = emptyList())
                 val filteredTracks = indexedTracks.filter {
                     val query = librarySearch.trim()
                     query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
@@ -457,7 +459,7 @@ class MainActivity : ComponentActivity() {
                     placeholder = { Text("Buscar álbum, artista o pista") }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Álbumes", "Artistas", "Pistas").forEach { tab ->
+                    listOf("Álbumes", "Artistas", "Pistas", "Playlists").forEach { tab ->
                         FilterChip(
                             selected = libraryTab == tab,
                             onClick = { libraryTab = tab },
@@ -466,6 +468,48 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 when (libraryTab) {
+                    "Playlists" -> Column(Modifier.weight(0.65f)) {
+                        OutlinedTextField(
+                            value = playlistName,
+                            onValueChange = { playlistName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Nombre de playlist") }
+                        )
+                        Button(
+                            enabled = playlistName.isNotBlank() && filteredTracks.isNotEmpty(),
+                            onClick = {
+                                val name = playlistName.trim()
+                                lifecycleScope.launch {
+                                    val id = libraryDao.createPlaylist(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()))
+                                    libraryDao.addPlaylistTracks(filteredTracks.mapIndexed { index, track -> PlaylistTrackEntity(id, track.uri, index) })
+                                    playlistName = ""
+                                }
+                            }
+                        ) { Text("Crear con ${filteredTracks.size} pistas") }
+                        if (playlists.isEmpty()) {
+                            Text("Tus playlists aparecerán aquí.", color = Color.LightGray, fontSize = 12.sp)
+                        } else {
+                            LazyColumn(Modifier.weight(1f)) {
+                                itemsIndexed(playlists) { _, playlist ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f).clickable {
+                                            lifecycleScope.launch { playLibraryTracks(libraryDao.getPlaylistTracks(playlist.id)) }
+                                        }.padding(vertical = 8.dp)) {
+                                            Text(playlist.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                            Text("Tocar para reproducir", color = Color.LightGray, fontSize = 10.sp)
+                                        }
+                                        TextButton(onClick = {
+                                            lifecycleScope.launch {
+                                                val start = libraryDao.getPlaylistTrackCount(playlist.id)
+                                                libraryDao.addPlaylistTracks(filteredTracks.mapIndexed { index, track -> PlaylistTrackEntity(playlist.id, track.uri, start + index) })
+                                            }
+                                        }) { Text("Añadir pistas") }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     "Álbumes" -> if (albumGroups.isEmpty()) {
                         Text("Escanea una carpeta con el botón de carpeta para crear tu biblioteca.", color = Color.LightGray, fontSize = 12.sp)
                     } else {
