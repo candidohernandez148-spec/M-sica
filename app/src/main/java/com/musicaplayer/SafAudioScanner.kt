@@ -5,19 +5,44 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
+import java.util.ArrayDeque
 import java.util.Locale
 
 /**
- * Recursively indexes audio files granted by ACTION_OPEN_DOCUMENT_TREE.
- * No MediaStore query and no broad storage permission are used.
+ * Recursively indexes SAF audio trees without retaining cover images for the
+ * whole library in memory. Database writes are deliberately kept small.
  */
 class SafAudioScanner(private val context: Context, private val dao: LibraryDao) {
 
     suspend fun scan(treeUri: Uri): List<TrackEntity> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
         dao.deleteMp3Tracks()
-        val found = mutableListOf<TrackEntity>()
-        walk(root, treeUri.toString(), found)
+
+        val indexed = ArrayList<TrackEntity>()
+        val pending = ArrayDeque<DocumentFile>()
+        pending.add(root)
+        val batch = ArrayList<TrackEntity>(BATCH_SIZE)
+
+        while (pending.isNotEmpty()) {
+            val directory = pending.removeLast()
+            val children = runCatching { directory.listFiles() }.getOrDefault(emptyArray())
+            for (child in children) {
+                if (child.isDirectory) {
+                    pending.add(child)
+                } else if (child.isFile && AudioFileTypes.isSupportedName(child.name)) {
+                    val track = readTrack(child, treeUri.toString()) ?: continue
+                    batch.add(track)
+                    // Do not keep embedded artwork bytes in the in-memory scan result.
+                    indexed.add(track.copy(artwork = null))
+                    if (batch.size >= BATCH_SIZE) {
+                        dao.upsertTracks(batch.toList())
+                        batch.clear()
+                    }
+                }
+            }
+        }
+
+        if (batch.isNotEmpty()) dao.upsertTracks(batch)
         dao.upsertFolder(
             MusicFolderEntity(
                 treeUri = treeUri.toString(),
@@ -25,18 +50,7 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
                 addedAt = System.currentTimeMillis()
             )
         )
-        if (found.isNotEmpty()) dao.upsertTracks(found)
-        return found
-    }
-
-    private fun walk(directory: DocumentFile, folderUri: String, output: MutableList<TrackEntity>) {
-        directory.listFiles().forEach { child ->
-            if (child.isDirectory) {
-                walk(child, folderUri, output)
-            } else if (child.isFile && AudioFileTypes.isSupportedName(child.name)) {
-                readTrack(child, folderUri)?.let(output::add)
-            }
-        }
+        return indexed
     }
 
     private fun readTrack(file: DocumentFile, folderUri: String): TrackEntity? {
@@ -45,7 +59,8 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
         return try {
             retriever.setDataSource(context, uri)
             fun tag(key: Int) = retriever.extractMetadata(key).orEmpty()
-            val bytes = retriever.embeddedPicture?.takeIf { it.size <= 12 * 1024 * 1024 }
+            // Huge embedded images are a common source of memory pressure on large libraries.
+            val bytes = retriever.embeddedPicture?.takeIf { it.size <= MAX_ARTWORK_BYTES }
             val name = file.name ?: displayName(uri) ?: "Audio"
             TrackEntity(
                 uri = uri.toString(),
@@ -85,5 +100,10 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
         "ogg" -> "audio/ogg"
         "opus" -> "audio/opus"
         else -> "application/octet-stream"
+    }
+
+    private companion object {
+        const val BATCH_SIZE = 40
+        const val MAX_ARTWORK_BYTES = 512 * 1024
     }
 }
