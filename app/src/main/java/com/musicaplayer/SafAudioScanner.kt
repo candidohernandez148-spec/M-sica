@@ -16,6 +16,7 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
 
     suspend fun scan(treeUri: Uri): List<TrackEntity> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
+        val scanStartedAt = System.currentTimeMillis() + 1L
         val indexed = ArrayList<TrackEntity>()
         val pending = ArrayDeque<DocumentFile>()
         pending.add(root)
@@ -35,7 +36,8 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
                     val albumKey = if (track.album.isBlank()) track.uri
                         else "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase(Locale.ROOT)
                     val keepArtwork = track.artwork != null && albumsWithArtwork.add(albumKey)
-                    val storedTrack = if (keepArtwork) track else track.copy(artwork = null)
+                    val storedTrack = (if (keepArtwork) track else track.copy(artwork = null))
+                        .copy(indexedAt = scanStartedAt)
                     batch.add(storedTrack)
                     // Do not keep embedded artwork bytes in the in-memory scan result.
                     indexed.add(storedTrack.copy(artwork = null))
@@ -52,7 +54,7 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
         // This removes deleted files while preserving the previous library on access errors.
         val folderUri = treeUri.toString()
         if (indexed.isEmpty()) dao.deleteFolderTracks(folderUri)
-        else dao.deleteMissingFolderTracks(folderUri, indexed.map { it.uri })
+        else dao.deleteStaleFolderTracks(folderUri, scanStartedAt)
         dao.deleteMp3Tracks()
         dao.deleteOrphanedPlaylistTracks()
         dao.upsertFolder(
