@@ -115,6 +115,15 @@ class MainActivity : ComponentActivity() {
         var qualityMenuExpanded by remember { mutableStateOf(false) }
         val settingsScope = rememberCoroutineScope()
         val playbackPrefs by PlaybackSettings.observe(context).collectAsState(initial = PlaybackPreferences())
+        val equalizerPrefs by EqualizerSettings.observe(context).collectAsState(initial = EqualizerPreferences())
+        var equalizerDialogOpen by remember { mutableStateOf(false) }
+        var presetMenuExpanded by remember { mutableStateOf(false) }
+        var draftPreset by remember { mutableStateOf(equalizerPrefs.preset) }
+        var draftEqLevels by remember { mutableStateOf(equalizerPrefs.levels) }
+        LaunchedEffect(equalizerPrefs) {
+            draftPreset = equalizerPrefs.preset
+            draftEqLevels = equalizerPrefs.levels
+        }
         val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
         LaunchedEffect(playbackPrefs, qualityMode) {
@@ -372,6 +381,64 @@ class MainActivity : ComponentActivity() {
                         Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
                         Slider(value = userVolume, onValueChange = { userVolume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ecualizador de 10 bandas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (equalizerPrefs.enabled) "Activo · efecto de audio del dispositivo" else "Desactivado", color = Color.Gray, fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = equalizerPrefs.enabled,
+                        enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch { EqualizerSettings.save(context, equalizerPrefs.copy(enabled = enabled)) }
+                        }
+                    )
+                    TextButton(enabled = AudioQualityPolicy.effectsAllowed(qualityMode), onClick = { equalizerDialogOpen = true }) { Text("Ajustar") }
+                }
+                if (equalizerDialogOpen) {
+                    AlertDialog(
+                        onDismissRequest = { equalizerDialogOpen = false },
+                        title = { Text("Ecualizador · 10 bandas") },
+                        text = {
+                            Column(Modifier.fillMaxWidth()) {
+                                Box {
+                                    TextButton(onClick = { presetMenuExpanded = true }) { Text("Preset: $draftPreset") }
+                                    DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
+                                        EqualizerPresets.values.keys.forEach { name ->
+                                            DropdownMenuItem(text = { Text(name) }, onClick = {
+                                                draftPreset = name
+                                                draftEqLevels = EqualizerPresets.values.getValue(name)
+                                                presetMenuExpanded = false
+                                            })
+                                        }
+                                    }
+                                }
+                                val bandLabels = listOf("31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz")
+                                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                                    itemsIndexed(bandLabels) { index, label ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(label, modifier = Modifier.width(52.dp), color = Color.White, fontSize = 10.sp)
+                                            Slider(value = draftEqLevels[index].toFloat(), onValueChange = { value ->
+                                                draftEqLevels = draftEqLevels.toMutableList().also { it[index] = value.toInt() }
+                                                draftPreset = "Personalizado"
+                                            }, valueRange = -12f..12f, steps = 23, modifier = Modifier.weight(1f))
+                                            Text("${draftEqLevels[index]} dB", modifier = Modifier.width(44.dp), color = Color.LightGray, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                                Text("La cantidad real de bandas y el rango aplicado dependen del ecualizador del dispositivo. Disponible en modo Compatibilidad.", color = Color.Gray, fontSize = 10.sp)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                settingsScope.launch { EqualizerSettings.save(context, equalizerPrefs.copy(preset = draftPreset, levels = draftEqLevels)) }
+                                equalizerDialogOpen = false
+                            }) { Text("Aplicar") }
+                        },
+                        dismissButton = { TextButton(onClick = { equalizerDialogOpen = false }) { Text("Cancelar") } }
+                    )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
