@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -130,6 +131,40 @@ class MainActivity : ComponentActivity() {
                 if (!player.isPlaying) player.play()
             }
         }
+        val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            if (treeUri != null) lifecycleScope.launch {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        treeUri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val indexed = withContext(Dispatchers.IO) {
+                    SafAudioScanner(this@MainActivity, LibraryDatabase.get(this@MainActivity).libraryDao()).scan(treeUri)
+                }
+                val newItems = indexed.map { track ->
+                    val uri = Uri.parse(track.uri)
+                    val tags = readAudioTags(uri)
+                    tagsByUri = tagsByUri + (uri to tags)
+                    MediaItem.Builder().setUri(uri).setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(track.title)
+                            .setArtist(track.artist)
+                            .setAlbumTitle(track.album)
+                            .setAlbumArtist(track.albumArtist)
+                            .setArtworkData(track.artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                            .build()
+                    ).build()
+                }
+                if (newItems.isNotEmpty()) {
+                    songs = (songs + indexed.map { Uri.parse(it.uri) }).distinct()
+                    player.setMediaItems(newItems)
+                    player.prepare()
+                    player.play()
+                }
+            }
+        }
+
         DisposableEffect(player) {
             val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -163,8 +198,11 @@ class MainActivity : ComponentActivity() {
                         Text("MÚSICA", color = Color(0xFFB9A5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                         Text("Tu música, sin pérdidas", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
+                    IconButton(onClick = { folderPicker.launch(null) }) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Escanear carpeta", tint = Color.White)
+                    }
                     IconButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Añadir música", tint = Color.White)
+                        Icon(Icons.Default.Add, contentDescription = "Añadir archivos", tint = Color.White)
                     }
                 }
 
