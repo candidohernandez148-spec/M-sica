@@ -77,6 +77,27 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
                     },
                     valueRange = 0.5f..2f
                 )
+                Text(
+                    "Sincronización de letras · %+.1f s".format(playback.lyricsOffsetMs / 1000f),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Positivo: retrasa la letra. Negativo: la adelanta.",
+                    fontSize = 12.sp,
+                    color = MornyeColors.secondary
+                )
+                Slider(
+                    value = playback.lyricsOffsetMs.toFloat(),
+                    onValueChange = { value ->
+                        playback = playback.copy(lyricsOffsetMs = value.toInt().coerceIn(-5000, 5000))
+                    },
+                    onValueChangeFinished = {
+                        val updated = playback
+                        scope.launch { PlaybackSettings.save(context, updated) }
+                    },
+                    valueRange = -5000f..5000f,
+                    steps = 99
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Checkbox(checked = equalizer.enabled, onCheckedChange = { enabled ->
