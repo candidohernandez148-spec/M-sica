@@ -16,6 +16,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -321,24 +324,98 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mi biblioteca", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    Text("${songs.size} pistas", color = Color.LightGray, fontSize = 12.sp)
+                var libraryTab by remember { mutableStateOf("Álbumes") }
+                var librarySearch by remember { mutableStateOf("") }
+                val libraryDao = remember(context) { LibraryDatabase.get(context).libraryDao() }
+                val indexedTracks by libraryDao.observeTracks().collectAsState(initial = emptyList())
+                val filteredTracks = indexedTracks.filter {
+                    val query = librarySearch.trim()
+                    query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
                 }
-                if (songs.isEmpty()) {
-                    Text("Añade canciones con el botón +. Los archivos permanecen en tu dispositivo.", color = Color.LightGray, fontSize = 12.sp)
-                } else {
-                    LazyColumn(Modifier.weight(0.65f)) {
-                        itemsIndexed(songs) { index, uri ->
-                            val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Pista ${index + 1}"
+                val albumGroups = filteredTracks.groupBy { it.album.ifBlank { "Sin álbum" } }.toList()
+                val artistGroups = filteredTracks.groupBy { it.artist.ifBlank { "Artista desconocido" } }.toList()
+
+                suspend fun playLibraryTracks(tracks: List<TrackEntity>) {
+                    if (tracks.isEmpty()) return
+                    val metadataByUri = mutableMapOf<Uri, AudioTags>()
+                    val mediaItems = tracks.map { track ->
+                        val uri = Uri.parse(track.uri)
+                        val tags = readAudioTags(uri)
+                        metadataByUri[uri] = tags
+                        MediaItem.Builder().setUri(uri).setMediaMetadata(
+                            MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
+                                .setAlbumTitle(track.album).setAlbumArtist(track.albumArtist)
+                                .setArtworkData(track.artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+                        ).build()
+                    }
+                    tagsByUri = tagsByUri + metadataByUri
+                    songs = tracks.map { Uri.parse(it.uri) }
+                    player.setMediaItems(mediaItems)
+                    player.prepare()
+                    player.play()
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Biblioteca local", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Text("${indexedTracks.size} pistas", color = Color.LightGray, fontSize = 12.sp)
+                }
+                OutlinedTextField(
+                    value = librarySearch,
+                    onValueChange = { librarySearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Buscar álbum, artista o pista") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Álbumes", "Artistas", "Pistas").forEach { tab ->
+                        FilterChip(
+                            selected = libraryTab == tab,
+                            onClick = { libraryTab = tab },
+                            label = { Text(tab) }
+                        )
+                    }
+                }
+                when (libraryTab) {
+                    "Álbumes" -> if (albumGroups.isEmpty()) {
+                        Text("Escanea una carpeta con el botón de carpeta para crear tu biblioteca.", color = Color.LightGray, fontSize = 12.sp)
+                    } else {
+                        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(0.65f), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            gridItems(albumGroups) { (album, tracks) ->
+                                Column(
+                                    Modifier.fillMaxWidth().clickable { lifecycleScope.launch { playLibraryTracks(tracks) } }
+                                        .background(Color(0xFF1B1B27), RoundedCornerShape(14.dp)).padding(10.dp)
+                                ) {
+                                    val artwork = tracks.firstOrNull()?.artwork
+                                    val cover = remember(artwork) { artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                                    if (cover != null) Image(cover, contentDescription = "Carátula de $album", modifier = Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
+                                    else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF29243F), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 42.sp) }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(album, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${tracks.size} pistas", color = Color.LightGray, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    "Artistas" -> LazyColumn(Modifier.weight(0.65f)) {
+                        itemsIndexed(artistGroups) { _, (artist, tracks) ->
+                            TextButton(onClick = { lifecycleScope.launch { playLibraryTracks(tracks) } }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(artist, color = Color.White)
+                                    Text("${tracks.size} pistas", color = Color.LightGray, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    else -> LazyColumn(Modifier.weight(0.65f)) {
+                        itemsIndexed(filteredTracks) { index, track ->
                             Row(
-                                Modifier.fillMaxWidth().clickable { player.seekTo(index, 0L); player.play() }.padding(vertical = 9.dp),
+                                Modifier.fillMaxWidth().clickable { lifecycleScope.launch { playLibraryTracks(listOf(track)) } }.padding(vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("♫", color = Color(0xFFB9A5FF), fontSize = 20.sp, modifier = Modifier.padding(end = 12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(tagsByUri[uri]?.title?.takeIf { it.isNotBlank() } ?: name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(listOfNotNull(tagsByUri[uri]?.artist?.takeIf { it.isNotBlank() }, tagsByUri[uri]?.album?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { "Metadatos no disponibles" }, color = Color.LightGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.title.ifBlank { track.displayName }, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Metadatos no disponibles" }, color = Color.LightGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
