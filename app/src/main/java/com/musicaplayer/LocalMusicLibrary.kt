@@ -24,7 +24,7 @@ data class LocalMusicTrack(
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
     private val database by lazy {
-        Room.databaseBuilder(context.applicationContext, LocalLibraryDatabase::class.java, "mornye-local-library.db").build()
+        Room.databaseBuilder(context.applicationContext, LocalLibraryDatabase::class.java, "mornye-local-library.db")\n            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2)\n            .build()
     }
 
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
