@@ -12,7 +12,6 @@ import java.util.Locale
  * No MediaStore query and no broad storage permission are used.
  */
 class SafAudioScanner(private val context: Context, private val dao: LibraryDao) {
-    private val supported = setOf("flac", "mp3", "m4a", "alac", "wav", "ogg", "opus")
 
     suspend fun scan(treeUri: Uri): List<TrackEntity> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
@@ -33,7 +32,7 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
         directory.listFiles().forEach { child ->
             if (child.isDirectory) {
                 walk(child, folderUri, output)
-            } else if (child.isFile && extension(child.name).lowercase(Locale.ROOT) in supported) {
+            } else if (child.isFile && AudioFileTypes.isSupportedName(child.name)) {
                 readTrack(child, folderUri)?.let(output::add)
             }
         }
@@ -80,7 +79,6 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
 
     private fun mimeFor(name: String): String = when (extension(name)) {
         "flac" -> "audio/flac"
-        "mp3" -> "audio/mpeg"
         "m4a", "alac" -> "audio/mp4"
         "wav" -> "audio/wav"
         "ogg" -> "audio/ogg"
