@@ -33,6 +33,12 @@ MP3 está excluido: no se añade a la biblioteca ni a la cola de reproducción.
 
 En Android 13 o superior se consulta la ruta prevista para atributos de música y se actualiza al conectar o desconectar salidas. En versiones anteriores se muestran los dispositivos de salida conectados. Android no ofrece a esta implementación Media3 una confirmación universal del formato PCM que está llegando físicamente al DAC.
 
+## Nota para Samsung Galaxy A34 5G
+
+La ficha oficial de Samsung México especifica USB Tipo-C (USB 2.0), Bluetooth 5.3 y auriculares USB-C. Para escuchar por cable con un DAC externo, utiliza un DAC USB-C compatible con Android; el soporte de 24-bit y de cada frecuencia debe comprobarse en el DAC concreto. Bluetooth no debe considerarse bit-perfect: la calidad depende del códec y del modo de transmisión negociados con los auriculares.
+
+Referencia del fabricante: https://www.samsung.com/mx/smartphones/galaxy-a/galaxy-a34-5g-awesome-graphite-256gb-sm-a346mzkfltm/
+
 ## Calidad de audio y bit-perfect
 
 La app detecta la profundidad y frecuencia de origen cuando Android expone esos metadatos, incluidos archivos de 16 y 24 bits. Los modos Bit-perfect automático y Calidad original desactivan el ecualizador, ReplayGain y los cambios de velocidad. El modo Compatibilidad permite esos efectos.
