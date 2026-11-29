@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
         }
         val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
-        var coverAccent by remember { mutableStateOf(coverAccent) }
+        var coverAccent by remember { mutableStateOf(Color(0xFFB9A5FF)) }
         LaunchedEffect(playbackPrefs, qualityMode) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(currentTags?.artwork) {
             val artwork = currentTags?.artwork
             coverAccent = if (artwork == null) {
-                coverAccent
+                Color(0xFFB9A5FF)
             } else {
                 withContext(Dispatchers.Default) {
                     Color(Palette.from(artwork).generate().getVibrantColor(android.graphics.Color.rgb(185, 165, 255)))
