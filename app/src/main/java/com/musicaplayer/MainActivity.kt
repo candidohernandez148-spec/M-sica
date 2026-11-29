@@ -117,10 +117,10 @@ class MainActivity : ComponentActivity() {
         val playbackPrefs by PlaybackSettings.observe(context).collectAsState(initial = PlaybackPreferences())
         val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
-        LaunchedEffect(playbackPrefs) {
+        LaunchedEffect(playbackPrefs, qualityMode) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
-            player.setPlaybackSpeed(playbackPrefs.speed)
+            player.setPlaybackSpeed(if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f)
         }
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -354,7 +354,8 @@ class MainActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Velocidad", color = Color.LightGray, fontSize = 11.sp)
                         Slider(
-                            value = playbackPrefs.speed,
+                            value = if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f,
+                            enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
                             onValueChange = { value ->
                                 player.setPlaybackSpeed(value)
                                 settingsScope.launch { PlaybackSettings.save(context, playbackPrefs.copy(speed = value)) }
@@ -362,7 +363,7 @@ class MainActivity : ComponentActivity() {
                             valueRange = 0.5f..2f,
                             modifier = Modifier.weight(1f)
                         )
-                        Text(String.format("%.2fx", playbackPrefs.speed), color = Color.White, fontSize = 11.sp)
+                        Text(String.format("%.2fx", if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f), color = Color.White, fontSize = 11.sp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
