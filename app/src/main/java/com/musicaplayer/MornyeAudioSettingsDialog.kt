@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -67,10 +66,17 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
                     }) { Text("Cancelar temporizador") }
                 }
                 Text("Velocidad · ${"%.2f".format(playback.speed)}×", fontWeight = FontWeight.SemiBold)
-                Slider(value = playback.speed, onValueChange = { value ->
-                    playback = playback.copy(speed = value)
-                    scope.launch { PlaybackSettings.save(context, playback) }
-                }, valueRange = 0.5f..2f)
+                Slider(
+                    value = playback.speed,
+                    onValueChange = { value ->
+                        playback = playback.copy(speed = value)
+                    },
+                    onValueChangeFinished = {
+                        val updated = playback
+                        scope.launch { PlaybackSettings.save(context, updated) }
+                    },
+                    valueRange = 0.5f..2f
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Checkbox(checked = equalizer.enabled, onCheckedChange = { enabled ->
