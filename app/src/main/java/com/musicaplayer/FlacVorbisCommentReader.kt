@@ -29,7 +29,7 @@ object FlacVorbisCommentReader {
     }
 
     fun lyricsFromComments(comments: Map<String, String>): String =
-        lyricKeys.firstNotNullOfOrNull { comments[it]?.replace("\\r\\n", "\\n")?.trim()?.takeIf(String::isNotBlank) }.orEmpty()
+        lyricKeys.firstNotNullOfOrNull { comments[it]?.replace("\r\n", "\n")?.trim()?.takeIf(String::isNotBlank) }.orEmpty()
 
     fun replayGainTrackDb(comments: Map<String, String>): Float? =
         comments["REPLAYGAIN_TRACK_GAIN"]?.trim()?.removeSuffix("dB")?.trim()?.toFloatOrNull()
