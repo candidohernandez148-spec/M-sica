@@ -223,7 +223,7 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     val visibleTracks = tracks.filter {
-        query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
+        query.isBlank() || listOfNotNull(it.title, it.artist, it.album, it.genre).any { value -> value.contains(query, ignoreCase = true) }
     }
     val albums = visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
     val artists = visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
@@ -252,7 +252,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 shape = RoundedCornerShape(16.dp)
             )
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pistas", "Álbumes", "Artistas", "Favoritos", "Listas").forEach { item ->
+                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Favoritos", "Listas").forEach { item ->
                     val selected = section == item
                     Surface(
                         color = if (selected) MornyeColors.elevated else MornyeColors.surface,
