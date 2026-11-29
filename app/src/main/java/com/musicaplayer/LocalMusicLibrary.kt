@@ -20,7 +20,8 @@ data class LocalMusicTrack(
     val artworkBytes: ByteArray?,
     val mediaItem: MediaItem,
     val lyrics: String? = null,
-    val genre: String? = null
+    val genre: String? = null,
+    val folderPath: String = ""
 )
 
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
@@ -31,7 +32,7 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5)
             .build()
     }
 
@@ -58,7 +59,7 @@ class LocalMusicLibrary(private val context: Context) {
             .build()
         return LocalMusicTrack(
             Uri.parse(row.uri), row.title, row.artist, row.album,
-            row.durationMs, row.artworkBytes, item, row.lyrics, row.genre
+            row.durationMs, row.artworkBytes, item, row.lyrics, row.genre, row.folderPath.orEmpty()
         )
     }
 
@@ -79,25 +80,30 @@ class LocalMusicLibrary(private val context: Context) {
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val files = mutableListOf<DocumentFile>()
-        collectAudioFiles(root, files)
-        val found = files.mapNotNull(::readTrack).sortedBy { it.title.lowercase() }
+        collectAudioFiles(root, files, "")
+        val found = files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) }.sortedBy { it.title.lowercase() }
         database.withTransaction {
             database.localTrackDao().deleteAll()
             database.localTrackDao().insertAll(found.map {
                 LocalTrackEntity(
                     it.uri.toString(), it.title, it.artist, it.album,
-                    it.durationMs, it.artworkBytes, it.lyrics, it.genre
+                    it.durationMs, it.artworkBytes, it.lyrics, it.genre, it.folderPath
                 )
             })
         }
         found
     }
 
-    private fun collectAudioFiles(folder: DocumentFile, output: MutableList<DocumentFile>) {
+    private fun collectAudioFiles(folder: DocumentFile, output: MutableList<Pair<DocumentFile, String>>, relativePath: String) {
         val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
         for (child in children) {
-            if (child.isDirectory) collectAudioFiles(child, output)
-            else if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) output += child
+            val childName = child.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Sin nombre"
+            if (child.isDirectory) {
+                val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
+                collectAudioFiles(child, output, nextPath)
+            } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) {
+                output += child to relativePath
+            }
         }
     }
 
@@ -124,7 +130,7 @@ class LocalMusicLibrary(private val context: Context) {
         }.getOrNull()
     }
 
-    private fun readTrack(file: DocumentFile): LocalMusicTrack? {
+    private fun readTrack(file: DocumentFile, folderPath: String): LocalMusicTrack? {
         val uri = file.uri
         val retriever = MediaMetadataRetriever()
         return try {
@@ -155,7 +161,7 @@ class LocalMusicLibrary(private val context: Context) {
                 .setUri(uri)
                 .setMediaMetadata(metadata)
                 .build()
-            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, lyrics, genre)
+            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, lyrics, genre, folderPath)
         } catch (_: Exception) {
             null
         } finally {
