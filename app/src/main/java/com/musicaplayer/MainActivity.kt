@@ -237,6 +237,11 @@ private fun MornyeMusicApp(player: MediaController) {
     val albums = visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
     val artists = visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
     val folders = visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
+    val duplicateGroups = remember(tracks) {
+        DuplicateTrackDetector.findGroups(tracks.map {
+            DuplicateCandidate(it.uri.toString(), it.title, it.artist, it.durationMs)
+        })
+    }
 
     Column(Modifier.fillMaxSize().background(MornyeColors.background).padding(horizontal = 20.dp)) {
         Row(
@@ -262,7 +267,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 shape = RoundedCornerShape(16.dp)
             )
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas").forEach { item ->
+                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas", "Duplicados").forEach { item ->
                     val selected = section == item
                     Surface(
                         color = if (selected) MornyeColors.elevated else MornyeColors.surface,
@@ -373,6 +378,52 @@ private fun MornyeMusicApp(player: MediaController) {
                             val index = tracks.indexOf(track)
                             player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
                             player.prepare(); player.play()
+                        }
+                    }
+                }
+            }
+            "Duplicados" -> {
+                if (duplicateGroups.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(38.dp))
+                            Text("No se encontraron duplicados probables", color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                            Text("La revisión compara título, artista y duración. No elimina archivos.", color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item {
+                            Text("${duplicateGroups.size} grupos para revisar · Sin eliminación automática", color = MornyeColors.secondary, fontSize = 12.sp)
+                        }
+                        items(duplicateGroups, key = { it.key + it.tracks.first().uri }) { group ->
+                            Surface(color = MornyeColors.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text(group.tracks.first().title, color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(group.tracks.first().artist, color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                                    group.tracks.forEach { candidate ->
+                                        val track = tracks.firstOrNull { it.uri.toString() == candidate.uri }
+                                        if (track != null) {
+                                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(track.folderPath.ifBlank { "Carpeta raíz" }, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(formatTime(track.durationMs.toFloat()), color = MornyeColors.text, fontSize = 12.sp)
+                                                }
+                                                IconButton(onClick = {
+                                                    val index = tracks.indexOf(track)
+                                                    if (index >= 0) {
+                                                        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+                                                        player.prepare()
+                                                        player.play()
+                                                    }
+                                                }) {
+                                                    Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir para revisar", tint = MornyeColors.accent)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
