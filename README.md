@@ -17,6 +17,7 @@ MP3 está excluido: no se añade a la biblioteca ni a la cola de reproducción.
 - Selección recursiva de carpetas con Storage Access Framework (SAF), sin MediaStore.
 - Biblioteca local Room con álbumes, artistas, pistas y playlists persistentes.
 - Metadatos y carátulas incrustadas mediante MediaMetadataRetriever.
+- Color de acento de la interfaz extraído de la carátula actual, con fallback Material You del sistema.
 - Letras incrustadas en comentarios Vorbis de FLAC.
 - ReplayGain por pista desde `REPLAYGAIN_TRACK_GAIN` en FLAC.
 - Ecualizador con diez controles, presets Plano/Rock/Pop/Jazz/Clásico/Bass Boost y persistencia local. La cantidad real de bandas aplicables depende del efecto de audio del dispositivo.
