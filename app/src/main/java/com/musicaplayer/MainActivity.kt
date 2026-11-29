@@ -1,0 +1,255 @@
+package com.musicaplayer
+
+import android.content.ComponentName
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.delay
+import java.util.concurrent.Executor
+
+class MainActivity : ComponentActivity() {
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var playerController: MediaController? = null
+    private val mainExecutor: Executor by lazy { mainExecutor }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
+            future.addListener({
+                runCatching { future.get() }.onSuccess { controller ->
+                    playerController = controller
+                    setContent { MusicPlayerScreen(controller) }
+                }
+            }, mainExecutor)
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFB9A5FF), secondary = Color(0xFF8EDBD0),
+                background = Color(0xFF101018), surface = Color(0xFF1B1B27)
+            )) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF101018)), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        playerController = null
+        super.onDestroy()
+    }
+
+    @Composable
+    private fun MusicPlayerScreen(player: MediaController) {
+        var songs by remember { mutableStateOf(emptyList<Uri>()) }
+        var currentTitle by remember { mutableStateOf("Nada reproduciéndose") }
+        var isPlaying by remember { mutableStateOf(player.isPlaying) }
+        var duration by remember { mutableLongStateOf(0L) }
+        var position by remember { mutableLongStateOf(0L) }
+        var lyricLines by remember { mutableStateOf(emptyList<LyricLine>()) }
+        var lyricOffset by remember { mutableLongStateOf(0L) }
+        val activeLine = remember(lyricLines, position, lyricOffset) {
+            LrcParser.activeIndex(lyricLines, position - lyricOffset)
+        }
+
+        val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) {
+                uris.forEach { uri ->
+                    runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
+                songs = (songs + uris).distinct()
+                val items = uris.map { uri ->
+                    val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Audio"
+                    MediaItem.Builder().setUri(uri).setMediaMetadata(
+                        MediaMetadata.Builder().setTitle(name.substringAfterLast('/')).build()
+                    ).build()
+                }
+                player.addMediaItems(items)
+                if (player.mediaItemCount == items.size) player.prepare()
+                if (!player.isPlaying) player.play()
+            }
+        }
+        val lyricPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }
+                    .onSuccess { lyricLines = LrcParser.parse(it) }
+            }
+        }
+
+        DisposableEffect(player) {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                    currentTitle = mediaMetadata.title?.toString() ?: "Audio"
+                }
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    duration = player.duration.coerceAtLeast(0L)
+                }
+            }
+            player.addListener(listener)
+            onDispose { player.removeListener(listener) }
+        }
+        LaunchedEffect(player) {
+            while (true) {
+                position = player.currentPosition.coerceAtLeast(0L)
+                duration = player.duration.coerceAtLeast(0L)
+                delay(250)
+            }
+        }
+
+        Scaffold(containerColor = Color(0xFF101018)) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("MÚSICA", color = Color(0xFFB9A5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        Text("Tu música, sin pérdidas", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Añadir música", tint = Color.White)
+                    }
+                }
+
+                Column(
+                    Modifier.fillMaxWidth().weight(0.9f).background(
+                        Brush.linearGradient(listOf(Color(0xFF29243F), Color(0xFF1A2634))),
+                        RoundedCornerShape(24.dp)
+                    ).padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("REPRODUCIENDO AHORA", color = Color(0xFFB9A5FF), fontSize = 10.sp, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        Modifier.size(116.dp).background(
+                            Brush.linearGradient(listOf(Color(0xFF7660B8), Color(0xFF3A8E91))),
+                            RoundedCornerShape(22.dp)
+                        ), contentAlignment = Alignment.Center
+                    ) { Text("♫", color = Color.White, fontSize = 64.sp) }
+                    Spacer(Modifier.height(14.dp))
+                    Text(currentTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, MP3, WAV…", color = Color.LightGray, fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Slider(
+                        value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
+                        onValueChange = { position = it.toLong() },
+                        onValueChangeFinished = { player.seekTo(position) },
+                        valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()),
+                        colors = SliderDefaults.colors(thumbColor = Color(0xFFB9A5FF), activeTrackColor = Color(0xFFB9A5FF))
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatTime(position), color = Color.LightGray, fontSize = 11.sp)
+                        Text(formatTime(duration), color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        IconButton(onClick = { player.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, null, tint = Color.White) }
+                        FilledIconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }, modifier = Modifier.size(58.dp)) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir")
+                        }
+                        IconButton(onClick = { player.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Letras sincronizadas", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) }) {
+                        Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Abrir LRC")
+                    }
+                }
+                if (lyricLines.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(18.dp), contentAlignment = Alignment.Center) {
+                        Text("Abre un archivo .lrc para ver las letras avanzar al ritmo de la canción.", color = Color.LightGray, fontSize = 13.sp)
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(12.dp)) {
+                        itemsIndexed(lyricLines) { index, line ->
+                            Text(
+                                line.text.ifBlank { "♪" },
+                                Modifier.fillMaxWidth().clickable { lyricOffset = position - line.timeMs }.padding(vertical = 8.dp),
+                                color = if (index == activeLine) Color(0xFFB9A5FF) else Color(0xFF888895),
+                                fontSize = if (index == activeLine) 17.sp else 14.sp,
+                                fontWeight = if (index == activeLine) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ajuste de letra", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { lyricOffset -= 250L }) { Text("−0.25 s") }
+                        TextButton(onClick = { lyricOffset += 250L }) { Text("+0.25 s") }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mi biblioteca", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Text("${songs.size} pistas", color = Color.LightGray, fontSize = 12.sp)
+                }
+                if (songs.isEmpty()) {
+                    Text("Añade canciones con el botón +. Los archivos permanecen en tu dispositivo.", color = Color.LightGray, fontSize = 12.sp)
+                } else {
+                    LazyColumn(Modifier.weight(0.65f)) {
+                        itemsIndexed(songs) { index, uri ->
+                            val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Pista ${index + 1}"
+                            Row(
+                                Modifier.fillMaxWidth().clickable { player.seekTo(index, 0L); player.play() }.padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("♫", color = Color(0xFFB9A5FF), fontSize = 20.sp, modifier = Modifier.padding(end = 12.dp))
+                                Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
+    private fun formatTime(ms: Long): String {
+        val seconds = (ms.coerceAtLeast(0L) / 1000L)
+        return "%d:%02d".format(seconds / 60, seconds % 60)
+    }
+}
