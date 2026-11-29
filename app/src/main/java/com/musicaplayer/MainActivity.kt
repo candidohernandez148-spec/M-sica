@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,9 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -64,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,6 +139,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var currentArtist by remember { mutableStateOf(player.mediaMetadata.artist?.toString() ?: "Tu música local") }
     var position by remember { mutableFloatStateOf(0f) }
     var duration by remember { mutableFloatStateOf(0f) }
+    var queueVersion by remember { mutableStateOf(0) }
     var section by remember { mutableStateOf("Pistas") }
     var query by remember { mutableStateOf("") }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -179,6 +186,9 @@ private fun MornyeMusicApp(player: MediaController) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
             }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                queueVersion++
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -205,6 +215,7 @@ private fun MornyeMusicApp(player: MediaController) {
             position = position,
             duration = duration,
             showQueue = showQueue,
+            queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
             onBack = { showPlayer = false }
         )
@@ -382,19 +393,35 @@ private fun MornyeMusicApp(player: MediaController) {
             Surface(
                 color = MornyeColors.elevated,
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).clickable { showPlayer = true }
+                modifier = Modifier.fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 8.dp)
+                    .pointerInput(showPlayer) {
+                        detectVerticalDragGestures { change, dragAmount ->
+                            if (dragAmount < -12f) {
+                                showPlayer = true
+                                change.consume()
+                            }
+                        }
+                    }
+                    .clickable { showPlayer = true }
             ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MornyeArtwork(player.mediaMetadata.artworkData, Modifier.size(44.dp))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(currentTitle, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(currentArtist, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1)
+                Column {
+                    val miniProgress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(MornyeColors.divider)) {
+                        Box(Modifier.fillMaxWidth(miniProgress).height(2.dp).background(MornyeColors.accent))
                     }
-                    IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
-                        Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Reproducir o pausar", tint = MornyeColors.text)
-                    }
-                    IconButton(onClick = { player.seekToNextMediaItem() }) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text)
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MornyeArtwork(player.mediaMetadata.artworkData, Modifier.size(44.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(currentTitle, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(currentArtist, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1)
+                        }
+                        IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Reproducir o pausar", tint = MornyeColors.text)
+                        }
+                        IconButton(onClick = { player.seekToNextMediaItem() }) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text)
+                        }
                     }
                 }
             }
@@ -439,6 +466,7 @@ private fun MornyeNowPlaying(
     position: Float,
     duration: Float,
     showQueue: Boolean,
+    queueVersion: Int,
     onQueue: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -461,13 +489,37 @@ private fun MornyeNowPlaying(
         }
         if (showQueue) {
             MornyeSectionHeader("A continuación")
-            LazyColumn(Modifier.weight(1f)) {
-                items((0 until player.mediaItemCount).toList()) { index ->
-                    val item = player.getMediaItemAt(index)
-                    Row(Modifier.fillMaxWidth().clickable { player.seekTo(index, 0L); player.play() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (index == player.currentMediaItemIndex) MornyeColors.accent else MornyeColors.text, fontSize = 14.sp)
-                            Text(item.mediaMetadata.artist?.toString() ?: "", color = MornyeColors.secondary, fontSize = 12.sp)
+            if (player.mediaItemCount == 0) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("La cola está vacía", color = MornyeColors.secondary, fontSize = 14.sp)
+                }
+            } else {
+                val queueItems = remember(queueVersion) {
+                    (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+                }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(queueItems, key = { _, item -> item.mediaId }) { index, item ->
+                        val isCurrent = index == player.currentMediaItemIndex
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (isCurrent) MornyeColors.elevated else Color.Transparent)
+                                .clickable { player.seekTo(index, 0L); player.play() }
+                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (isCurrent) MornyeColors.accent else MornyeColors.text, fontSize = 14.sp, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.mediaMetadata.artist?.toString() ?: "", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(enabled = index > 0, onClick = { player.moveMediaItem(index, index - 1) }) {
+                                Icon(Icons.Default.ArrowUpward, contentDescription = "Mover pista hacia arriba", tint = if (index > 0) MornyeColors.secondary else MornyeColors.divider, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(enabled = index < player.mediaItemCount - 1, onClick = { player.moveMediaItem(index, index + 1) }) {
+                                Icon(Icons.Default.ArrowDownward, contentDescription = "Mover pista hacia abajo", tint = if (index < player.mediaItemCount - 1) MornyeColors.secondary else MornyeColors.divider, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { player.removeMediaItem(index) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Quitar de la cola", tint = MornyeColors.secondary, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
