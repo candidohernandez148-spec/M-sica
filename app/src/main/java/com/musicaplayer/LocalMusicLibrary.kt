@@ -22,7 +22,6 @@ data class LocalMusicTrack(
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
     companion object {
-        private val supportedExtensions = setOf("flac", "m4a", "alac", "wav", "ogg", "opus")
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
     }
@@ -44,11 +43,11 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     private fun collectAudioFiles(folder: DocumentFile, output: MutableList<DocumentFile>) {
-        for (child in folder.listFiles()) {
+        val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+        for (child in children) {
             if (child.isDirectory) collectAudioFiles(child, output)
             else {
-                val extension = child.name?.substringAfterLast('.', "")?.lowercase().orEmpty()
-                if (extension in supportedExtensions) output += child
+                if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) output += child
             }
         }
     }
