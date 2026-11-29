@@ -631,19 +631,26 @@ class MainActivity : ComponentActivity() {
 
                 suspend fun playLibraryTracks(tracks: List<TrackEntity>) {
                     if (tracks.isEmpty()) return
-                    val metadataByUri = mutableMapOf<Uri, AudioTags>()
+                    // Build the queue from indexed metadata only. Reading every file's
+                    // tags and decoding every cover before playback caused long delays
+                    // and unnecessary bitmap retention for large albums/playlists.
+                    val artworkByAlbum = tracks.groupBy { track ->
+                        "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase()
+                    }.mapValues { (_, albumTracks) ->
+                        albumTracks.firstNotNullOfOrNull { it.artwork }
+                    }
                     val mediaItems = tracks.map { track ->
                         val uri = Uri.parse(track.uri)
-                        val tags = readAudioTags(uri)
-                        metadataByUri[uri] = tags
+                        val albumKey = "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase()
+                        val artwork = track.artwork ?: artworkByAlbum[albumKey]
                         MediaItem.Builder().setUri(uri).setMediaMetadata(
                             MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
                                 .setAlbumTitle(track.album).setAlbumArtist(track.albumArtist)
-                                .setArtworkData(track.artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+                                .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
                         ).build()
                     }
-                    tagsByUri = tagsByUri + metadataByUri
                     songs = tracks.map { Uri.parse(it.uri) }
+                    tagsByUri = emptyMap()
                     player.setMediaItems(mediaItems)
                     player.prepare()
                     player.play()
@@ -728,7 +735,7 @@ class MainActivity : ComponentActivity() {
                                     Modifier.width(164.dp).clickable { lifecycleScope.launch { playLibraryTracks(tracks) } }
                                         .background(Color(0xFF171C23), RoundedCornerShape(18.dp)).padding(11.dp)
                                 ) {
-                                    val artwork = tracks.firstOrNull()?.artwork
+                                    val artwork = tracks.firstNotNullOfOrNull { it.artwork }
                                     val cover = remember(artwork) { artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
                                     if (cover != null) Image(cover, contentDescription = "Carátula de $album", modifier = Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
                                     else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF252D38), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 42.sp) }
