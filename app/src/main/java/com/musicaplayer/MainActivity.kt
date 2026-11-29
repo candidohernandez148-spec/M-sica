@@ -742,27 +742,24 @@ class MainActivity : ComponentActivity() {
                     Text(if (showLyrics) "Ocultar letras" else "Mostrar letras incrustadas", color = Color(0xFFD7B77A), fontSize = 12.sp)
                 }
                 if (showLyrics) {
-                Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Box(
-                    Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF191B1E), RoundedCornerShape(20.dp)).padding(16.dp)
-                ) {
-                    val embeddedLyrics = currentTags?.lyrics?.takeIf { it.isNotBlank() }
-                    if (embeddedLyrics != null) {
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            item {
-                                Text(embeddedLyrics, color = Color(0xFFE8E3D9), fontSize = 14.sp, lineHeight = 22.sp)
+                    Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF191B1E), RoundedCornerShape(20.dp)).padding(16.dp)
+                    ) {
+                        val embeddedLyrics = currentTags?.lyrics?.takeIf { it.isNotBlank() }
+                        if (embeddedLyrics != null) {
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                item {
+                                    Text(embeddedLyrics, color = Color(0xFFE8E3D9), fontSize = 14.sp, lineHeight = 22.sp)
+                                }
                             }
-                        }
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Esta canción no contiene letras incrustadas en sus metadatos.", color = Color.LightGray, fontSize = 13.sp)
+                        } else {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("Esta canción no contiene letras incrustadas en sus metadatos.", color = Color.LightGray, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
-                }
-
-                }
-
                 }
 
                 if (bottomDestination == 1) {
