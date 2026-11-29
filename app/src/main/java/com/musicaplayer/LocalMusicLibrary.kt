@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,26 @@ data class LocalMusicTrack(
 
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
+    private val database by lazy {
+        Room.databaseBuilder(context.applicationContext, LocalLibraryDatabase::class.java, "mornye-local-library.db").build()
+    }
+
+    suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
+        database.localTrackDao().getAll().map(::toLocalTrack)
+    }
+
+    private fun toLocalTrack(row: LocalTrackEntity): LocalMusicTrack {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(row.title)
+            .setArtist(row.artist)
+            .setAlbumTitle(row.album)
+            .apply {
+                row.artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+            }
+            .build()
+        val item = MediaItem.Builder().setMediaId(row.uri).setUri(Uri.parse(row.uri)).setMediaMetadata(metadata).build()
+        return LocalMusicTrack(Uri.parse(row.uri), row.title, row.artist, row.album, row.durationMs, row.artworkBytes, item)
+    }
     companion object {
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
@@ -39,7 +61,14 @@ class LocalMusicLibrary(private val context: Context) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val files = mutableListOf<DocumentFile>()
         collectAudioFiles(root, files)
-        files.mapNotNull(::readTrack).sortedBy { it.title.lowercase() }
+        val found = files.mapNotNull(::readTrack).sortedBy { it.title.lowercase() }
+        database.withTransaction {
+            database.localTrackDao().deleteAll()
+            database.localTrackDao().insertAll(found.map {
+                LocalTrackEntity(it.uri.toString(), it.title, it.artist, it.album, it.durationMs, it.artworkBytes)
+            })
+        }
+        found
     }
 
     private fun collectAudioFiles(folder: DocumentFile, output: MutableList<DocumentFile>) {
