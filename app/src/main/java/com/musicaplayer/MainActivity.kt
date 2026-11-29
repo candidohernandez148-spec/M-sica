@@ -396,7 +396,11 @@ class MainActivity : ComponentActivity() {
                             settingsScope.launch { EqualizerSettings.save(context, equalizerPrefs.copy(enabled = enabled)) }
                         }
                     )
-                    TextButton(enabled = AudioQualityPolicy.effectsAllowed(qualityMode), onClick = { equalizerDialogOpen = true }) { Text("Ajustar") }
+                    TextButton(enabled = AudioQualityPolicy.effectsAllowed(qualityMode), onClick = {
+                        draftPreset = equalizerPrefs.preset
+                        draftEqLevels = equalizerPrefs.levels
+                        equalizerDialogOpen = true
+                    }) { Text("Ajustar") }
                 }
                 if (equalizerDialogOpen) {
                     AlertDialog(
