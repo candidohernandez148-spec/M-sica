@@ -276,7 +276,18 @@ private fun MornyeMusicApp(player: MediaController) {
                 singleLine = true,
                 placeholder = { Text("Buscar en tu música") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(18.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MornyeColors.text,
+                    unfocusedTextColor = MornyeColors.text,
+                    focusedContainerColor = MornyeColors.surface,
+                    unfocusedContainerColor = MornyeColors.surface,
+                    focusedBorderColor = MornyeColors.accent,
+                    unfocusedBorderColor = MornyeColors.divider,
+                    focusedLeadingIconColor = MornyeColors.accent,
+                    unfocusedLeadingIconColor = MornyeColors.secondary,
+                    cursorColor = MornyeColors.accent
+                )
             )
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas", "Duplicados", "Metadatos").forEach { item ->
@@ -646,7 +657,7 @@ private fun MornyeNowPlaying(
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val artworkHeight = (screenHeight * 0.38f).coerceIn(190.dp, 300.dp)
 
-    LaunchedEffect(position, isSeeking) {
+    LaunchedEffect(position) {
         if (!isSeeking) seekPosition = position
     }
     Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(player.mediaMetadata.artworkData)).padding(horizontal = 24.dp)) {
