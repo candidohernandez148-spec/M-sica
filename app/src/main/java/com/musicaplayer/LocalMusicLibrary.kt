@@ -27,6 +27,8 @@ class LocalMusicLibrary(private val context: Context) {
         Room.databaseBuilder(context.applicationContext, LocalLibraryDatabase::class.java, "mornye-local-library.db")\n            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2)\n            .build()
     }
 
+    val collections by lazy { LibraryCollectionsRepository(database) }
+
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         database.localTrackDao().getAll().map(::toLocalTrack)
     }
