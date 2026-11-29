@@ -318,6 +318,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 MornyePlaylistsScreen(
                     tracks = tracks,
                     collections = library.collections,
+                    modifier = Modifier.weight(1f),
                     onPlay = { track ->
                         val index = tracks.indexOf(track)
                         if (index >= 0) {
@@ -361,7 +362,13 @@ private fun MornyeMusicApp(player: MediaController) {
             else -> {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(visibleTracks, key = { it.uri.toString() }) { track ->
-                        MornyeTrackRow(track) {
+                        MornyeTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
+                            scope.launch {
+                                val next = track.uri.toString() !in favoriteUris
+                                library.collections.setFavorite(track.uri.toString(), next)
+                                favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
+                            }
+                        }) {
                             val index = tracks.indexOf(track)
                             player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
                             player.prepare(); player.play()
