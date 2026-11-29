@@ -1,0 +1,101 @@
+package com.musicaplayer
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+@Composable
+fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var playback by remember { mutableStateOf(PlaybackPreferences()) }
+    var equalizer by remember { mutableStateOf(EqualizerPreferences()) }
+
+    LaunchedEffect(context) {
+        playback = PlaybackSettings.observe(context).first()
+        equalizer = EqualizerSettings.observe(context).first()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Audio y reproducción", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Temporizador", fontWeight = FontWeight.SemiBold)
+                Text(
+                    playback.sleepTimerEndAt?.let { endAt ->
+                        "Se detendrá en aproximadamente ${((endAt - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L)} min"
+                    } ?: "Sin temporizador activo",
+                    fontSize = 12.sp, color = MornyeColors.secondary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf(15, 30, 45, 60).forEach { minutes ->
+                        TextButton(onClick = {
+                            val endAt = System.currentTimeMillis() + minutes * 60_000L
+                            playback = playback.copy(sleepTimerEndAt = endAt)
+                            scope.launch { PlaybackSettings.setSleepTimerEndAt(context, endAt) }
+                        }, modifier = Modifier.weight(1f)) { Text("$minutes") }
+                    }
+                }
+                if (playback.sleepTimerEndAt != null) {
+                    TextButton(onClick = {
+                        playback = playback.copy(sleepTimerEndAt = null)
+                        scope.launch { PlaybackSettings.setSleepTimerEndAt(context, null) }
+                    }) { Text("Cancelar temporizador") }
+                }
+                Text("Velocidad · ${"%.2f".format(playback.speed)}×", fontWeight = FontWeight.SemiBold)
+                Slider(value = playback.speed, onValueChange = { value ->
+                    playback = playback.copy(speed = value)
+                    scope.launch { PlaybackSettings.save(context, playback) }
+                }, valueRange = 0.5f..2f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Checkbox(checked = equalizer.enabled, onCheckedChange = { enabled ->
+                        equalizer = equalizer.copy(enabled = enabled)
+                        scope.launch { EqualizerSettings.save(context, equalizer) }
+                    })
+                }
+                Text("Preajustes", fontSize = 12.sp, color = MornyeColors.secondary)
+                EqualizerPresets.values.keys.chunked(3).forEach { presets ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        presets.forEach { preset ->
+                            TextButton(onClick = {
+                                equalizer = equalizer.copy(preset = preset, levels = EqualizerPresets.values.getValue(preset))
+                                scope.launch { EqualizerSettings.save(context, equalizer) }
+                            }, modifier = Modifier.weight(1f)) { Text(preset, fontSize = 10.sp, maxLines = 1) }
+                        }
+                        repeat(3 - presets.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Text(
+                    "El ecualizador depende del efecto de audio disponible en Android y de la ruta de salida.",
+                    fontSize = 11.sp, color = MornyeColors.secondary
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } }
+    )
+}
