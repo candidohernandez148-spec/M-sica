@@ -1,6 +1,11 @@
 package com.musicaplayer
 
 import android.content.ComponentName
+import android.media.AudioManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.os.Handler
+import android.os.Looper
 import android.net.Uri
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
@@ -119,6 +124,21 @@ class MainActivity : ComponentActivity() {
         var duration by remember { mutableLongStateOf(0L) }
         var position by remember { mutableLongStateOf(0L) }
         val context = LocalContext.current
+        val audioManager = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
+        var audioOutputSnapshot by remember(audioManager) { mutableStateOf(AudioOutputDiagnostics.read(audioManager)) }
+        DisposableEffect(audioManager) {
+            val callback = object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                    audioOutputSnapshot = AudioOutputDiagnostics.read(audioManager)
+                }
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                    audioOutputSnapshot = AudioOutputDiagnostics.read(audioManager)
+                }
+            }
+            audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+            audioOutputSnapshot = AudioOutputDiagnostics.read(audioManager)
+            onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+        }
         val qualityMode by AudioQualitySettings.mode(context).collectAsState(initial = AudioQualityMode.BIT_PERFECT_AUTO)
         var qualityMenuExpanded by remember { mutableStateOf(false) }
         val settingsScope = rememberCoroutineScope()
@@ -346,6 +366,40 @@ class MainActivity : ComponentActivity() {
                         color = Color.LightGray,
                         fontSize = 10.sp,
                         lineHeight = 14.sp
+                    )
+                }
+
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Color(0xFF141A20), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text("SALIDA DE AUDIO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (audioOutputSnapshot.isAndroidPredictedRoute) "Ruta prevista por Android para música"
+                        else "Dispositivos de salida conectados",
+                        color = Color(0xFF55DCCB), fontSize = 11.sp
+                    )
+                    if (audioOutputSnapshot.devices.isEmpty()) {
+                        Text("Android no informa dispositivos de salida.", color = Color.LightGray, fontSize = 10.sp)
+                    } else {
+                        audioOutputSnapshot.devices.take(3).forEach { device ->
+                            Text("${device.name} · ${device.type}", color = Color.White, fontSize = 11.sp)
+                            Text(
+                                "Frecuencias admitidas: " + (device.sampleRates.takeIf { it.isNotEmpty() }
+                                    ?.joinToString(" / ") { rate -> "${(rate / 1000f).let { String.format("%.1f", it) }} kHz" }
+                                    ?: "no especificadas") +
+                                    if (device.encodings.isNotEmpty()) " · " + device.encodings.joinToString() else "",
+                                color = Color.LightGray, fontSize = 9.sp
+                            )
+                        }
+                    }
+                    audioOutputSnapshot.systemDefaultSampleRateHz?.let { rate ->
+                        Text("Frecuencia predeterminada del sistema: ${rate} Hz", color = Color.LightGray, fontSize = 9.sp)
+                    }
+                    Text(
+                        "Son capacidades declaradas, no la frecuencia real de reproducción. Esta pantalla no puede certificar bit-perfect.",
+                        color = Color.Gray, fontSize = 9.sp, lineHeight = 12.sp
                     )
                 }
 
