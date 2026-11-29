@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,6 +32,9 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.*
@@ -69,14 +73,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appColors = if (android.os.Build.VERSION.SDK_INT >= 31) {
-            dynamicDarkColorScheme(this)
-        } else {
-            darkColorScheme(
-                primary = Color(0xFFB9A5FF), secondary = Color(0xFF8EDBD0),
-                background = Color(0xFF101018), surface = Color(0xFF1B1B27)
-            )
-        }
+        // Consistent premium dark palette across Android versions.
+        val appColors = darkColorScheme(
+            primary = Color(0xFF55DCCB),
+            onPrimary = Color(0xFF06201D),
+            secondary = Color(0xFFB9A5FF),
+            background = Color(0xFF090B0F),
+            surface = Color(0xFF15191F),
+            surfaceVariant = Color(0xFF20262E),
+            onSurface = Color(0xFFF4F6F8),
+            onSurfaceVariant = Color(0xFFB5BEC8)
+        )
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
             future.addListener({
@@ -128,6 +135,7 @@ class MainActivity : ComponentActivity() {
         val sleepTimerActive = playbackPrefs.sleepTimerEndAt?.let { it > System.currentTimeMillis() } == true
         var userVolume by remember { mutableFloatStateOf(player.volume) }
         var coverAccent by remember { mutableStateOf(Color(0xFFB9A5FF)) }
+        var bottomDestination by remember { mutableIntStateOf(0) }
         LaunchedEffect(playbackPrefs, qualityMode) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
@@ -252,15 +260,43 @@ class MainActivity : ComponentActivity() {
             player.volume = (userVolume * multiplier).coerceIn(0f, 1f)
         }
 
-        Scaffold(containerColor = Color(0xFF101018)) { padding ->
+        Scaffold(
+            containerColor = Color(0xFF090B0F),
+            bottomBar = {
+                NavigationBar(
+                    containerColor = Color(0xFF11151A),
+                    contentColor = Color.White
+                ) {
+                    NavigationBarItem(
+                        selected = bottomDestination == 0,
+                        onClick = { bottomDestination = 0; libraryTab = "Álbumes" },
+                        icon = { Icon(Icons.Default.Home, contentDescription = "Inicio") },
+                        label = { Text("Inicio") }
+                    )
+                    NavigationBarItem(
+                        selected = bottomDestination == 1,
+                        onClick = { bottomDestination = 1; libraryTab = "Pistas" },
+                        icon = { Icon(Icons.Default.LibraryMusic, contentDescription = "Biblioteca") },
+                        label = { Text("Biblioteca") }
+                    )
+                    NavigationBarItem(
+                        selected = bottomDestination == 2,
+                        onClick = { bottomDestination = 2; qualityMenuExpanded = true },
+                        icon = { Icon(Icons.Default.Tune, contentDescription = "Sonido") },
+                        label = { Text("Sonido") }
+                    )
+                }
+            }
+        ) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("MÚSICA", color = coverAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                        Text("Tu música, sin pérdidas", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("MÚSICA", color = Color(0xFF55DCCB), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        Text("Tu sonido. Tu colección.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("Escucha en alta calidad", color = Color(0xFF9AA5B1), fontSize = 12.sp)
                     }
                     IconButton(onClick = { folderPicker.launch(null) }) {
                         Icon(Icons.Default.FolderOpen, contentDescription = "Escanear carpeta", tint = Color.White)
@@ -544,8 +580,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Biblioteca local", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    Text("${indexedTracks.size} pistas", color = Color.LightGray, fontSize = 12.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text("Tu biblioteca", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                        Text("Tu música, siempre contigo", color = Color(0xFF9AA5B1), fontSize = 12.sp)
+                    }
+                    Text("${indexedTracks.size} pistas", color = Color(0xFF55DCCB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedTextField(
                     value = librarySearch,
@@ -609,19 +648,24 @@ class MainActivity : ComponentActivity() {
                     "Álbumes" -> if (albumGroups.isEmpty()) {
                         Text("Escanea una carpeta con el botón de carpeta para crear tu biblioteca.", color = Color.LightGray, fontSize = 12.sp)
                     } else {
-                        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(0.65f), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            gridItems(albumGroups) { (album, tracks) ->
+                        LazyRow(
+                            modifier = Modifier.weight(0.65f),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = PaddingValues(end = 8.dp)
+                        ) {
+                            itemsIndexed(albumGroups) { _, (album, tracks) ->
                                 Column(
-                                    Modifier.fillMaxWidth().clickable { lifecycleScope.launch { playLibraryTracks(tracks) } }
-                                        .background(Color(0xFF1B1B27), RoundedCornerShape(14.dp)).padding(10.dp)
+                                    Modifier.width(164.dp).clickable { lifecycleScope.launch { playLibraryTracks(tracks) } }
+                                        .background(Color(0xFF171C23), RoundedCornerShape(18.dp)).padding(11.dp)
                                 ) {
                                     val artwork = tracks.firstOrNull()?.artwork
                                     val cover = remember(artwork) { artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
                                     if (cover != null) Image(cover, contentDescription = "Carátula de $album", modifier = Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Crop)
-                                    else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF29243F), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 42.sp) }
+                                    else Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF252D38), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 42.sp) }
                                     Spacer(Modifier.height(8.dp))
                                     Text(album, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${tracks.size} pistas", color = Color.LightGray, fontSize = 11.sp)
+                                    Text("${tracks.firstOrNull()?.artist?.ifBlank { "Artista desconocido" } ?: "Artista desconocido"}", color = Color(0xFF9AA5B1), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${tracks.size} pistas", color = Color(0xFF55DCCB), fontSize = 10.sp)
                                 }
                             }
                         }
