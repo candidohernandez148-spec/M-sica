@@ -22,6 +22,7 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
         val pending = ArrayDeque<DocumentFile>()
         pending.add(root)
         val batch = ArrayList<TrackEntity>(BATCH_SIZE)
+        val albumsWithArtwork = HashSet<String>()
 
         while (pending.isNotEmpty()) {
             val directory = pending.removeLast()
@@ -31,9 +32,13 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
                     pending.add(child)
                 } else if (child.isFile && AudioFileTypes.isSupportedName(child.name)) {
                     val track = readTrack(child, treeUri.toString()) ?: continue
-                    batch.add(track)
+                    val albumKey = "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase(Locale.ROOT)
+                    val keepArtwork = track.artwork != null &&
+                        (track.album.isBlank() || albumsWithArtwork.add(albumKey))
+                    val storedTrack = if (keepArtwork) track else track.copy(artwork = null)
+                    batch.add(storedTrack)
                     // Do not keep embedded artwork bytes in the in-memory scan result.
-                    indexed.add(track.copy(artwork = null))
+                    indexed.add(storedTrack.copy(artwork = null))
                     if (batch.size >= BATCH_SIZE) {
                         dao.upsertTracks(batch.toList())
                         batch.clear()
@@ -104,6 +109,6 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
 
     private companion object {
         const val BATCH_SIZE = 40
-        const val MAX_ARTWORK_BYTES = 512 * 1024
+        const val MAX_ARTWORK_BYTES = 256 * 1024
     }
 }
