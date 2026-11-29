@@ -154,7 +154,8 @@ class MornyePlaybackService : MediaSessionService() {
         persistenceJob?.cancel()
         persistenceJob = serviceScope.launch {
             delay(400)
-            session?.player?.let(::persistSession)
+            val activePlayer = session?.player
+            if (activePlayer != null) persistSession(activePlayer)
         }
     }
 
