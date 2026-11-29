@@ -27,11 +27,17 @@ MP3 está excluido: no se añade a la biblioteca ni a la cola de reproducción.
 - Sin permisos de Internet, anuncios, cuentas ni servicios remotos.
 - Android 8.1 (API 27) o superior.
 
+## Diagnóstico de salida de audio
+
+- Diagnóstico de salida en tiempo real: dispositivos previstos por Android para audio multimedia (API 33+) o dispositivos conectados, frecuencias y formatos PCM declarados por el endpoint. Esta información describe capacidades, no confirma el formato de la pista que está saliendo.
+
+En Android 13 o superior se consulta la ruta prevista para atributos de música y se actualiza al conectar o desconectar salidas. En versiones anteriores se muestran los dispositivos de salida conectados. Android no ofrece a esta implementación Media3 una confirmación universal del formato PCM que está llegando físicamente al DAC.
+
 ## Calidad de audio y bit-perfect
 
 La app detecta la profundidad y frecuencia de origen cuando Android expone esos metadatos, incluidos archivos de 16 y 24 bits. Los modos Bit-perfect automático y Calidad original desactivan el ecualizador, ReplayGain y los cambios de velocidad. El modo Compatibilidad permite esos efectos.
 
-**Importante:** Media3 sobre la ruta estándar de Android no garantiza por sí solo salida bit-perfect. El mezclador del sistema, el controlador, el DAC y la conexión pueden convertir o remuestrear la señal. La app presenta Bit-perfect automático como una preferencia solicitada, no como una certificación. Para confirmar la salida 16/24-bit y la frecuencia original se necesita validar el hardware y la ruta de audio reales.
+**Importante:** Media3 sobre la ruta estándar de Android no garantiza por sí solo salida bit-perfect. El mezclador del sistema, el controlador, el DAC y la conexión pueden convertir o remuestrear la señal. La app presenta Bit-perfect automático como un modo experimental que desactiva los efectos de la app, no como una certificación. La pantalla de diagnóstico informa capacidades declaradas del dispositivo y la ruta prevista por Android; no demuestra que la pista se esté transmitiendo a su frecuencia y profundidad originales. Para confirmar la salida 16/24-bit y la frecuencia original se necesita validar el hardware y la ruta de audio reales.
 
 ## Gapless
 
