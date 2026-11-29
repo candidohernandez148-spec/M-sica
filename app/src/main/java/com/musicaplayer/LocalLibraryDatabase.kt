@@ -25,6 +25,15 @@ data class LocalTrackEntity(
     val folderPath: String? = null
 )
 
+@Entity(tableName = "track_metadata_overrides")
+data class TrackMetadataOverrideEntity(
+    @PrimaryKey val trackUri: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val genre: String?
+)
+
 @Entity(tableName = "favorite_tracks")
 data class FavoriteTrackEntity(
     @PrimaryKey val trackUri: String,
@@ -111,7 +120,7 @@ interface LibraryCollectionsDao {
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
-    abstract fun localTrackDao(): LocalTrackDao
+    abstract fun localTrackDao(): LocalTrackDao\n    abstract fun metadataOverrideDao(): TrackMetadataOverrideDao
     abstract fun collectionsDao(): LibraryCollectionsDao
 
     companion object {
