@@ -42,11 +42,12 @@ class MornyePlaybackService : MediaSessionService() {
             }
         })
 
+        player.addListener(sessionPersistenceListener)
+        session = MediaSession.Builder(this, player).build()
+
         serviceScope.launch {
             restoreSession(player)
             restoringSession = false
-            player.addListener(sessionPersistenceListener)
-            session = MediaSession.Builder(this@MornyePlaybackService, player).build()
             persistSession(player)
             launch {
                 while (true) {
@@ -81,6 +82,7 @@ class MornyePlaybackService : MediaSessionService() {
     }
 
     private suspend fun restoreSession(player: ExoPlayer) {
+        val canRestoreQueue = player.mediaItemCount == 0
         val saved = PlaybackSessionStore.read(this)
         val libraryTracks = runCatching { LocalMusicLibrary(this).cachedTracks() }
             .getOrDefault(emptyList())
@@ -93,13 +95,15 @@ class MornyePlaybackService : MediaSessionService() {
             availableUris = tracksByUri.keys
         )
         val restoredItems = plan.queueUris.mapNotNull { tracksByUri[it]?.mediaItem }
-        if (restoredItems.isNotEmpty()) {
-            player.setMediaItems(restoredItems, plan.currentIndex, plan.positionMs)
-            player.prepare()
-            player.playWhenReady = plan.playWhenReady
+        if (canRestoreQueue && player.mediaItemCount == 0) {
+            if (restoredItems.isNotEmpty()) {
+                player.setMediaItems(restoredItems, plan.currentIndex, plan.positionMs)
+                player.prepare()
+                player.playWhenReady = plan.playWhenReady
+            }
+            player.shuffleModeEnabled = saved.shuffleEnabled
+            player.repeatMode = saved.repeatMode
         }
-        player.shuffleModeEnabled = saved.shuffleEnabled
-        player.repeatMode = saved.repeatMode
     }
 
     private val sessionPersistenceListener = object : Player.Listener {
