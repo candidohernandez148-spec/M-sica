@@ -124,12 +124,15 @@ class MainActivity : ComponentActivity() {
         }
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            if (uris.isNotEmpty()) lifecycleScope.launch {
-                uris.forEach { uri ->
+            val acceptedUris = uris.filterNot { uri ->
+                AudioFileTypes.isMp3(queryDisplayName(uri), contentResolver.getType(uri))
+            }
+            if (acceptedUris.isNotEmpty()) lifecycleScope.launch {
+                acceptedUris.forEach { uri ->
                     runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 }
-                songs = (songs + uris).distinct()
-                val items = uris.map { uri ->
+                songs = (songs + acceptedUris).distinct()
+                val items = acceptedUris.map { uri ->
                     val tags = readAudioTags(uri)
                     tagsByUri = tagsByUri + (uri to tags)
                     val artworkBytes = tags.artwork?.let { bitmap ->
@@ -295,7 +298,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(14.dp))
                     Text(currentTags?.title?.ifBlank { null } ?: currentTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(currentTags?.artist?.ifBlank { null } ?: "Artista desconocido", color = Color(0xFFB9A5FF), fontSize = 14.sp)
-                    Text(listOfNotNull(currentTags?.album?.takeIf { it.isNotBlank() }, currentTags?.year?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, MP3, WAV…" }, color = Color.LightGray, fontSize = 12.sp)
+                    Text(listOfNotNull(currentTags?.album?.takeIf { it.isNotBlank() }, currentTags?.year?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, ALAC, WAV, OGG u OPUS" }, color = Color.LightGray, fontSize = 12.sp)
                     val technicalInfo = listOfNotNull(
                         currentTags?.genre?.takeIf { it.isNotBlank() },
                         currentTags?.track?.takeIf { it.isNotBlank() }?.let { "Pista $it" },
