@@ -5,6 +5,8 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -36,6 +38,20 @@ data class MusicFolderEntity(
     val addedAt: Long
 )
 
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long
+)
+
+@Entity(tableName = "playlist_tracks", primaryKeys = ["playlistId", "trackUri"])
+data class PlaylistTrackEntity(
+    val playlistId: Long,
+    val trackUri: String,
+    val position: Int
+)
+
 @Dao
 interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -61,13 +77,35 @@ interface LibraryDao {
 
     @Query("DELETE FROM audio_tracks WHERE folderUri = :folderUri")
     suspend fun deleteFolderTracks(folderUri: String)
+
+    @Insert
+    suspend fun createPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addPlaylistTracks(tracks: List<PlaylistTrackEntity>)
+
+    @Query("SELECT audio_tracks.* FROM audio_tracks INNER JOIN playlist_tracks ON audio_tracks.uri = playlist_tracks.trackUri WHERE playlist_tracks.playlistId = :playlistId ORDER BY playlist_tracks.position ASC")
+    suspend fun getPlaylistTracks(playlistId: Long): List<TrackEntity>
+
+    @Query("SELECT COUNT(*) FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun getPlaylistTrackCount(playlistId: Long): Int
 }
 
-@Database(entities = [TrackEntity::class, MusicFolderEntity::class], version = 1, exportSchema = false)
+@Database(entities = [TrackEntity::class, MusicFolderEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class], version = 2, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS playlist_tracks (playlistId INTEGER NOT NULL, trackUri TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(playlistId, trackUri))")
+            }
+        }
+
         @Volatile private var INSTANCE: LibraryDatabase? = null
 
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
@@ -75,7 +113,7 @@ abstract class LibraryDatabase : RoomDatabase() {
                 context.applicationContext,
                 LibraryDatabase::class.java,
                 "music_library.db"
-            ).build().also { INSTANCE = it }
+            ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
         }
     }
 }
