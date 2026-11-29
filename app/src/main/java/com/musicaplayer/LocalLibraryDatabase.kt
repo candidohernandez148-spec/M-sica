@@ -19,7 +19,8 @@ data class LocalTrackEntity(
     val artist: String,
     val album: String,
     val durationMs: Long,
-    val artworkBytes: ByteArray?
+    val artworkBytes: ByteArray?,
+    val lyrics: String? = null
 )
 
 @Entity(tableName = "favorite_tracks")
@@ -104,7 +105,7 @@ interface LibraryCollectionsDao {
 
 @Database(
     entities = [LocalTrackEntity::class, FavoriteTrackEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -112,6 +113,12 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun collectionsDao(): LibraryCollectionsDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN lyrics TEXT")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS favorite_tracks (trackUri TEXT NOT NULL PRIMARY KEY, addedAt INTEGER NOT NULL)")
