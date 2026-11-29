@@ -97,6 +97,9 @@ interface LibraryCollectionsDao {
 
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackUri = :trackUri")
     suspend fun removePlaylistTrack(playlistId: Long, trackUri: String)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun clearPlaylistTracks(playlistId: Long)
 }
 
 @Database(
