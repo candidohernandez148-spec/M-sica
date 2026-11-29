@@ -14,7 +14,7 @@ class FlacVorbisCommentReaderTest {
             write(byteArrayOf(0x84.toByte(), ((block.size shr 16) and 0xFF).toByte(), ((block.size shr 8) and 0xFF).toByte(), (block.size and 0xFF).toByte()))
             write(block)
         }
-        assertEquals("First line\\nSecond line", FlacVorbisCommentReader.readLyrics(ByteArrayInputStream(stream.toByteArray())))
+        assertEquals("First line\nSecond line", FlacVorbisCommentReader.readLyrics(ByteArrayInputStream(stream.toByteArray())))
     }
 
     @Test fun prefersUnsyncedLyricsWhenLyricsFieldIsMissing() {
