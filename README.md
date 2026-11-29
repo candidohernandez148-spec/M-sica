@@ -31,11 +31,11 @@ MP3 está excluido: no se añade a la biblioteca ni a la cola de reproducción.
 
 - Diagnóstico de salida en tiempo real: dispositivos previstos por Android para audio multimedia (API 33+) o dispositivos conectados, frecuencias y formatos PCM declarados por el endpoint. Esta información describe capacidades, no confirma el formato de la pista que está saliendo.
 
-En Android 13 o superior se consulta la ruta prevista para atributos de música y se actualiza al conectar o desconectar salidas. En versiones anteriores se muestran los dispositivos de salida conectados. Android no ofrece a esta implementación Media3 una confirmación universal del formato PCM que está llegando físicamente al DAC.
+En Android 13 o superior se consulta la ruta prevista para atributos de música y se actualiza al conectar o desconectar salidas. En versiones anteriores se muestran los dispositivos de salida conectados. Android no ofrece a esta implementación Media3 una confirmación universal del formato PCM que está llegando físicamente a los audífonos.
 
 ## Nota para Samsung Galaxy A34 5G
 
-La ficha oficial de Samsung México especifica USB Tipo-C (USB 2.0), Bluetooth 5.3 y auriculares USB-C. Para escuchar por cable con un DAC externo, utiliza un DAC USB-C compatible con Android; el soporte de 24-bit y de cada frecuencia debe comprobarse en el DAC concreto. Bluetooth no debe considerarse bit-perfect: la calidad depende del códec y del modo de transmisión negociados con los auriculares.
+La ficha oficial de Samsung México especifica USB Tipo-C (USB 2.0), Bluetooth 5.3 y auriculares USB-C. La app está orientada a audífonos cableados USB-C y audífonos Bluetooth; no requiere un DAC externo. En Bluetooth, la calidad depende del códec y del modo de transmisión negociados con los audífonos, por lo que no debe considerarse bit-perfect.
 
 Referencia del fabricante: https://www.samsung.com/mx/smartphones/galaxy-a/galaxy-a34-5g-awesome-graphite-256gb-sm-a346mzkfltm/
 
@@ -43,7 +43,7 @@ Referencia del fabricante: https://www.samsung.com/mx/smartphones/galaxy-a/galax
 
 La app detecta la profundidad y frecuencia de origen cuando Android expone esos metadatos, incluidos archivos de 16 y 24 bits. Los modos Bit-perfect automático y Calidad original desactivan el ecualizador, ReplayGain y los cambios de velocidad. El modo Compatibilidad permite esos efectos.
 
-**Importante:** Media3 sobre la ruta estándar de Android no garantiza por sí solo salida bit-perfect. El mezclador del sistema, el controlador, el DAC y la conexión pueden convertir o remuestrear la señal. La app presenta Bit-perfect automático como un modo experimental que desactiva los efectos de la app, no como una certificación. La pantalla de diagnóstico informa capacidades declaradas del dispositivo y la ruta prevista por Android; no demuestra que la pista se esté transmitiendo a su frecuencia y profundidad originales. Para confirmar la salida 16/24-bit y la frecuencia original se necesita validar el hardware y la ruta de audio reales.
+**Importante:** Media3 sobre la ruta estándar de Android no garantiza por sí solo salida bit-perfect. El mezclador del sistema, el controlador y la conexión USB-C o Bluetooth pueden convertir, comprimir o remuestrear la señal. La app presenta Bit-perfect automático como un modo experimental que desactiva los efectos de la app, no como una certificación. La pantalla de diagnóstico informa capacidades declaradas del dispositivo y la ruta prevista por Android; no demuestra que la pista se esté transmitiendo a su frecuencia y profundidad originales. Para confirmar la salida 16/24-bit y la frecuencia original se necesita validar el hardware y la ruta de audio reales.
 
 ## Gapless
 
@@ -63,6 +63,6 @@ GitHub Actions compila la APK de depuración, ejecuta pruebas unitarias y public
 ## Verificación pendiente en hardware
 
 - Confirmar gapless real con pares de pistas sin silencio entre ellas.
-- Verificar la ruta 16-bit/24-bit y 44.1/48/96/192 kHz con DAC USB compatible.
+- Comprobar reproducción con audífonos USB-C y Bluetooth en el Galaxy A34 5G; confirmar qué información de formato expone Android para cada ruta.
 - Comprobar decodificación ALAC en los dispositivos objetivo.
 - Verificar que el ecualizador del dispositivo aplique los diez controles con la respuesta esperada.
