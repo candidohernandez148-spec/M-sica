@@ -2,7 +2,8 @@ package com.musicaplayer
 
 import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.AudioListener
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var equalizer: Equalizer? = null
@@ -37,7 +39,7 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
             setPauseAtEndOfMediaItems(false)
         }
-        player.addAudioListener(object : AudioListener {
+        player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (this@PlaybackService.audioSessionId != audioSessionId) {
                     runCatching { equalizer?.release() }
