@@ -532,19 +532,6 @@ class MainActivity : ComponentActivity() {
                         Text(String.format("%.2fx", if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f), color = Color.White, fontSize = 11.sp)
                     }
                     }
-                        Slider(
-                            value = if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f,
-                            enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
-                            onValueChange = { value ->
-                                player.setPlaybackSpeed(value)
-                                settingsScope.launch { PlaybackSettings.save(context, playbackPrefs.copy(speed = value)) }
-                            },
-                            valueRange = 0.5f..2f,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(String.format("%.2fx", if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f), color = Color.White, fontSize = 11.sp)
-                    }
-                    }
                 }
                 }
 
