@@ -27,6 +27,9 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 data class AudioTags(
     val title: String, val artist: String, val album: String, val albumArtist: String,
@@ -108,6 +112,14 @@ class MainActivity : ComponentActivity() {
         val qualityMode by AudioQualitySettings.mode(context).collectAsState(initial = AudioQualityMode.BIT_PERFECT_AUTO)
         var qualityMenuExpanded by remember { mutableStateOf(false) }
         val settingsScope = rememberCoroutineScope()
+        val playbackPrefs by PlaybackSettings.observe(context).collectAsState(initial = PlaybackPreferences())
+        var sleepJob by remember { mutableStateOf<Job?>(null) }
+        var sleepTimerActive by remember { mutableStateOf(false) }
+        LaunchedEffect(playbackPrefs) {
+            player.shuffleModeEnabled = playbackPrefs.shuffle
+            player.repeatMode = playbackPrefs.repeatMode
+            player.setPlaybackSpeed(playbackPrefs.speed)
+        }
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) lifecycleScope.launch {
@@ -303,6 +315,56 @@ class MainActivity : ComponentActivity() {
                             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir")
                         }
                         IconButton(onClick = { player.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            val updated = playbackPrefs.copy(shuffle = !playbackPrefs.shuffle)
+                            settingsScope.launch { PlaybackSettings.save(context, updated) }
+                        }) {
+                            Icon(Icons.Default.Shuffle, null, tint = if (playbackPrefs.shuffle) Color(0xFFB9A5FF) else Color.LightGray)
+                            Text("Aleatorio", color = if (playbackPrefs.shuffle) Color(0xFFB9A5FF) else Color.LightGray, fontSize = 11.sp)
+                        }
+                        TextButton(onClick = {
+                            val updated = playbackPrefs.copy(repeatMode = (playbackPrefs.repeatMode + 1) % 3)
+                            settingsScope.launch { PlaybackSettings.save(context, updated) }
+                        }) {
+                            Icon(Icons.Default.Repeat, null, tint = if (playbackPrefs.repeatMode != Player.REPEAT_MODE_OFF) Color(0xFFB9A5FF) else Color.LightGray)
+                            Text(when (playbackPrefs.repeatMode) { Player.REPEAT_MODE_ONE -> "Una pista"; Player.REPEAT_MODE_ALL -> "Todo"; else -> "Repetir" }, color = Color.LightGray, fontSize = 11.sp)
+                        }
+                        TextButton(onClick = {
+                            if (sleepTimerActive) {
+                                sleepJob?.cancel()
+                                sleepJob = null
+                                sleepTimerActive = false
+                            } else {
+                                sleepTimerActive = true
+                                sleepJob = settingsScope.launch {
+                                    delay(30 * 60 * 1000L)
+                                    player.pause()
+                                    sleepTimerActive = false
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Default.Bedtime, null, tint = if (sleepTimerActive) Color(0xFFB9A5FF) else Color.LightGray)
+                            Text(if (sleepTimerActive) "Timer 30 min" else "Dormir 30 min", color = Color.LightGray, fontSize = 11.sp)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Velocidad", color = Color.LightGray, fontSize = 11.sp)
+                        Slider(
+                            value = playbackPrefs.speed,
+                            onValueChange = { value ->
+                                player.setPlaybackSpeed(value)
+                                settingsScope.launch { PlaybackSettings.save(context, playbackPrefs.copy(speed = value)) }
+                            },
+                            valueRange = 0.5f..2f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(String.format("%.2fx", playbackPrefs.speed), color = Color.White, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
+                        Slider(value = player.volume, onValueChange = { player.volume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
                 }
 
