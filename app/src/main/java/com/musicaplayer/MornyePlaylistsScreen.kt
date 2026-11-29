@@ -41,7 +41,8 @@ import kotlinx.coroutines.launch
 fun MornyePlaylistsScreen(
     tracks: List<LocalMusicTrack>,
     collections: LibraryCollectionsRepository,
-    onPlay: (LocalMusicTrack) -> Unit
+    onPlay: (LocalMusicTrack) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     var playlists by remember { mutableStateOf<List<PlaylistEntity>>(emptyList()) }
@@ -60,7 +61,7 @@ fun MornyePlaylistsScreen(
 
     LaunchedEffect(collections) { refreshPlaylists() }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (selectedPlaylist != null) {
                 IconButton(onClick = { selectedPlaylist = null; playlistUris = emptyList() }) {
