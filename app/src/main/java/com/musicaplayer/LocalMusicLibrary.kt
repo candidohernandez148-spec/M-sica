@@ -25,7 +25,13 @@ data class LocalMusicTrack(
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
     private val database by lazy {
-        Room.databaseBuilder(context.applicationContext, LocalLibraryDatabase::class.java, "mornye-local-library.db")\n            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3)\n            .build()
+        Room.databaseBuilder(
+            context.applicationContext,
+            LocalLibraryDatabase::class.java,
+            "mornye-local-library.db"
+        )
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3)
+            .build()
     }
 
     val collections by lazy { LibraryCollectionsRepository(database) }
@@ -43,9 +49,17 @@ class LocalMusicLibrary(private val context: Context) {
                 row.artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             }
             .build()
-        val item = MediaItem.Builder().setMediaId(row.uri).setUri(Uri.parse(row.uri)).setMediaMetadata(metadata).build()
-        return LocalMusicTrack(Uri.parse(row.uri), row.title, row.artist, row.album, row.durationMs, row.artworkBytes, item, row.lyrics)
+        val item = MediaItem.Builder()
+            .setMediaId(row.uri)
+            .setUri(Uri.parse(row.uri))
+            .setMediaMetadata(metadata)
+            .build()
+        return LocalMusicTrack(
+            Uri.parse(row.uri), row.title, row.artist, row.album,
+            row.durationMs, row.artworkBytes, item, row.lyrics
+        )
     }
+
     companion object {
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
@@ -68,7 +82,10 @@ class LocalMusicLibrary(private val context: Context) {
         database.withTransaction {
             database.localTrackDao().deleteAll()
             database.localTrackDao().insertAll(found.map {
-                LocalTrackEntity(it.uri.toString(), it.title, it.artist, it.album, it.durationMs, it.artworkBytes, it.lyrics)
+                LocalTrackEntity(
+                    it.uri.toString(), it.title, it.artist, it.album,
+                    it.durationMs, it.artworkBytes, it.lyrics
+                )
             })
         }
         found
@@ -78,24 +95,23 @@ class LocalMusicLibrary(private val context: Context) {
         val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
         for (child in children) {
             if (child.isDirectory) collectAudioFiles(child, output)
-            else {
-                if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) output += child
-            }
+            else if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) output += child
         }
     }
-
 
     /** Reads only adjacent user-owned lyric files; never performs an online lookup. */
     private fun readSidecarLyrics(audioFile: DocumentFile): String? {
         val parent = audioFile.parentFile ?: return null
-        val baseName = audioFile.name?.substringBeforeLast('.', "")?.takeIf { it.isNotBlank() } ?: return null
+        val baseName = audioFile.name
+            ?.substringBeforeLast('.', "")
+            ?.takeIf { it.isNotBlank() } ?: return null
         val candidate = runCatching {
             parent.listFiles().firstOrNull { sibling ->
                 val name = sibling.name ?: return@firstOrNull false
-                val lower = name.lowercase()
+                val extension = name.substringAfterLast('.', "").lowercase()
                 val stem = name.substringBeforeLast('.', "")
                 stem.equals(baseName, ignoreCase = true) &&
-                    (lower.endsWith(".lrc") || lower.endsWith(".mlrc") || lower.endsWith(".txt")) &&
+                    extension in setOf("lrc", "mlrc", "txt") &&
                     sibling.isFile
             }
         }.getOrNull() ?: return null
@@ -105,7 +121,8 @@ class LocalMusicLibrary(private val context: Context) {
             }
         }.getOrNull()
     }
-\n    private fun readTrack(file: DocumentFile): LocalMusicTrack? {
+
+    private fun readTrack(file: DocumentFile): LocalMusicTrack? {
         val uri = file.uri
         val retriever = MediaMetadataRetriever()
         return try {
@@ -119,6 +136,7 @@ class LocalMusicLibrary(private val context: Context) {
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
             val artwork = retriever.embeddedPicture
+            val lyrics = readSidecarLyrics(file)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
