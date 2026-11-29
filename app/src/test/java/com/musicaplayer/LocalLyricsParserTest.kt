@@ -28,4 +28,17 @@ class LocalLyricsParserTest {
         assertEquals(0, LocalLyricsParser.activeLineIndex(lines, 2000))
         assertEquals(1, LocalLyricsParser.activeLineIndex(lines, 4000))
     }
+
+    @Test
+    fun positiveOffsetDelaysLyricsAndNegativeOffsetAdvancesThem() {
+        val lines = LocalLyricsParser.parse("[00:01.00]One\n[00:03.00]Two")
+        assertEquals(0, LocalLyricsParser.activeLineIndex(lines, 3200, 500))
+        assertEquals(1, LocalLyricsParser.activeLineIndex(lines, 2600, -500))
+    }
+
+    @Test
+    fun offsetBeforeFirstLineKeepsFirstTimedLineSelected() {
+        val lines = LocalLyricsParser.parse("[00:01.00]One\n[00:03.00]Two")
+        assertEquals(0, LocalLyricsParser.activeLineIndex(lines, 500, 5000))
+    }
 }
