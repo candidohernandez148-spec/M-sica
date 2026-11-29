@@ -293,7 +293,11 @@ class MainActivity : ComponentActivity() {
             val query = librarySearch.trim()
             query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
         }
-        val albumGroups = filteredTracks.groupBy { it.album.ifBlank { "Sin álbum" } }.toList()
+        val albumGroups = filteredTracks.groupBy { track ->
+            "${track.albumArtist.ifBlank { track.artist }}|${track.album.ifBlank { "Sin álbum" }}"
+        }.values.map { albumTracks ->
+            (albumTracks.first().album.ifBlank { "Sin álbum" }) to albumTracks
+        }
         val artistGroups = filteredTracks.groupBy { it.artist.ifBlank { "Artista desconocido" } }.toList()
 
         suspend fun playLibraryTracks(tracks: List<TrackEntity>) {
