@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
@@ -420,7 +419,7 @@ class MainActivity : ComponentActivity() {
                 if (bottomDestination == 0) {
                 Column(
                     Modifier.fillMaxWidth().background(
-                        Color(0xFF17191C)),
+                        Color(0xFF17191C),
                         RoundedCornerShape(28.dp)
                     ).padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -430,7 +429,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier.size(184.dp).background(
-                            Color(0xFF292B2E)),
+                            Color(0xFF292B2E),
                             RoundedCornerShape(22.dp)
                         ), contentAlignment = Alignment.Center
                     ) {
