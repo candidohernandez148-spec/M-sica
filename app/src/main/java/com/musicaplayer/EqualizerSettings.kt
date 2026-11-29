@@ -37,7 +37,7 @@ object EqualizerSettings {
             ?.takeIf { it.size == 10 } ?: EqualizerPresets.flat
         EqualizerPreferences(
             enabled = prefs[enabledKey] ?: false,
-            preset = prefs[presetKey]?.takeIf { it in EqualizerPresets.values } ?: "Plano",
+            preset = prefs[presetKey]?.takeIf { it in EqualizerPresets.values || it == "Personalizado" } ?: "Plano",
             levels = levels.map { it.coerceIn(-12, 12) }
         )
     }
