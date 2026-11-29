@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
         var isPlaying by remember { mutableStateOf(player.isPlaying) }
         var duration by remember { mutableLongStateOf(0L) }
         var position by remember { mutableLongStateOf(0L) }
+        var isSeeking by remember { mutableStateOf(false) }
         val context = LocalContext.current
         val audioManager = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
         var audioOutputSnapshot by remember(audioManager) { mutableStateOf(AudioOutputDiagnostics.read(audioManager)) }
@@ -167,10 +168,14 @@ class MainActivity : ComponentActivity() {
         }
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            val acceptedUris = uris.filterNot { uri ->
-                AudioFileTypes.isMp3(queryDisplayName(uri), contentResolver.getType(uri))
+            val acceptedUris = uris.filter { uri ->
+                AudioFileTypes.isSupported(queryDisplayName(uri), contentResolver.getType(uri))
             }
-            if (acceptedUris.size < uris.size) android.widget.Toast.makeText(this@MainActivity, "MP3 no está admitido. Usa FLAC, ALAC/M4A, WAV, OGG u OPUS.", android.widget.Toast.LENGTH_LONG).show()
+            if (acceptedUris.size < uris.size) android.widget.Toast.makeText(
+                this@MainActivity,
+                "Se omitieron ${uris.size - acceptedUris.size} archivos no compatibles. Usa FLAC, ALAC/M4A, WAV, OGG u OPUS; MP3 está excluido.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
             if (acceptedUris.isNotEmpty()) lifecycleScope.launch {
                 acceptedUris.forEach { uri ->
                     runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -260,7 +265,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(player) {
             while (true) {
-                position = player.currentPosition.coerceAtLeast(0L)
+                if (!isSeeking) position = player.currentPosition.coerceAtLeast(0L)
                 duration = player.duration.coerceAtLeast(0L)
                 delay(250)
             }
@@ -407,8 +412,8 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
                     Slider(
                         value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
-                        onValueChange = { position = it.toLong() },
-                        onValueChangeFinished = { player.seekTo(position) },
+                        onValueChange = { position = it.toLong(); isSeeking = true },
+                        onValueChangeFinished = { player.seekTo(position); isSeeking = false },
                         valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()),
                         colors = SliderDefaults.colors(thumbColor = coverAccent, activeTrackColor = coverAccent)
                     )
