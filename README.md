@@ -66,3 +66,11 @@ GitHub Actions compila la APK de depuración, ejecuta pruebas unitarias y public
 - Comprobar reproducción con audífonos USB-C y Bluetooth en el Galaxy A34 5G; confirmar qué información de formato expone Android para cada ruta.
 - Comprobar decodificación ALAC en los dispositivos objetivo.
 - Verificar que el ecualizador del dispositivo aplique los diez controles con la respuesta esperada.
+## UX y biblioteca (revisión de estabilidad)
+
+- La navegación separa Inicio, Biblioteca y Sonido; cada pantalla puede desplazarse sin comprimir la pantalla de reproducción.
+- Las listas de álbumes se agrupan por artista del álbum + título para evitar fusionar discos distintos que comparten nombre.
+- El escáner SAF recorre carpetas en segundo plano de la interfaz, escribe por lotes y reconcilia archivos eliminados solo después de completar el recorrido.
+- La reconciliación usa marcas de tiempo por escaneo para evitar consultas SQLite `IN` con miles de parámetros.
+- La biblioteca conserva número de disco y pista para ordenar álbumes según sus etiquetas cuando están disponibles.
+- La base Room migra de versión 2 a 3 sin borrar la biblioteca existente.
