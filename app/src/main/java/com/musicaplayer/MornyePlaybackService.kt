@@ -3,24 +3,28 @@ package com.musicaplayer
 import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** Local playback service with persistent playback preferences and system audio effects. */
+/** Local playback service with a restorable queue and persistent audio preferences. */
 class MornyePlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var equalizer: Equalizer? = null
     private var latestEqualizerPreferences = EqualizerPreferences()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var persistenceJob: Job? = null
+    private var restoringSession = true
 
     override fun onCreate() {
         super.onCreate()
@@ -37,11 +41,23 @@ class MornyePlaybackService : MediaSessionService() {
                 if (playbackState == Player.STATE_READY) applyEqualizer(latestEqualizerPreferences, player)
             }
         })
-        session = MediaSession.Builder(this, player).build()
+
+        serviceScope.launch {
+            restoreSession(player)
+            restoringSession = false
+            player.addListener(sessionPersistenceListener)
+            session = MediaSession.Builder(this@MornyePlaybackService, player).build()
+            persistSession(player)
+            launch {
+                while (true) {
+                    delay(5_000)
+                    if (player.isPlaying) persistSession(player)
+                }
+            }
+        }
+
         serviceScope.launch {
             PlaybackSettings.observe(this@MornyePlaybackService).collectLatest { preferences ->
-                player.shuffleModeEnabled = preferences.shuffle
-                player.repeatMode = preferences.repeatMode
                 player.setPlaybackSpeed(preferences.speed)
                 preferences.sleepTimerEndAt?.let { endAt ->
                     val remaining = endAt - System.currentTimeMillis()
@@ -62,6 +78,91 @@ class MornyePlaybackService : MediaSessionService() {
                 applyEqualizer(preferences, player)
             }
         }
+    }
+
+    private suspend fun restoreSession(player: ExoPlayer) {
+        val saved = PlaybackSessionStore.read(this)
+        val libraryTracks = runCatching { LocalMusicLibrary(this).cachedTracks() }
+            .getOrDefault(emptyList())
+        val tracksByUri = libraryTracks.associateBy { it.uri.toString() }
+        val plan = PlaybackSessionRestorePlanner.create(
+            savedQueue = saved.queueUris,
+            savedIndex = saved.currentIndex,
+            savedPositionMs = saved.positionMs,
+            savedPlayWhenReady = saved.playWhenReady,
+            availableUris = tracksByUri.keys
+        )
+        val restoredItems = plan.queueUris.mapNotNull { tracksByUri[it]?.mediaItem }
+        if (restoredItems.isNotEmpty()) {
+            player.setMediaItems(restoredItems, plan.currentIndex, plan.positionMs)
+            player.prepare()
+            player.playWhenReady = plan.playWhenReady
+        }
+        player.shuffleModeEnabled = saved.shuffleEnabled
+        player.repeatMode = saved.repeatMode
+    }
+
+    private val sessionPersistenceListener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            scheduleSessionPersistence()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            scheduleSessionPersistence()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            scheduleSessionPersistence()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            scheduleSessionPersistence()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            scheduleSessionPersistence()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            scheduleSessionPersistence()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            scheduleSessionPersistence()
+        }
+    }
+
+    private fun scheduleSessionPersistence() {
+        if (restoringSession) return
+        persistenceJob?.cancel()
+        persistenceJob = serviceScope.launch {
+            delay(400)
+            session?.player?.let(::persistSession)
+        }
+    }
+
+    private suspend fun persistSession(player: Player) {
+        if (restoringSession) return
+        val queue = (0 until player.mediaItemCount).mapNotNull { index ->
+            val item = player.getMediaItemAt(index)
+            item.localConfiguration?.uri?.toString()
+                ?: item.mediaId.takeIf(String::isNotBlank)
+        }
+        PlaybackSessionStore.save(
+            this,
+            PlaybackSessionSnapshot(
+                queueUris = queue,
+                currentIndex = player.currentMediaItemIndex.coerceAtLeast(0),
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                playWhenReady = player.playWhenReady,
+                shuffleEnabled = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode
+            )
+        )
     }
 
     private fun applyEqualizer(preferences: EqualizerPreferences, player: ExoPlayer) {
@@ -88,6 +189,7 @@ class MornyePlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        persistenceJob?.cancel()
         serviceScope.cancel()
         runCatching { equalizer?.release() }
         equalizer = null
