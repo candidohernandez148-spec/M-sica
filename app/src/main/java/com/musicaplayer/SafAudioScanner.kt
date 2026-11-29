@@ -85,6 +85,8 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
                 mimeType = file.type ?: mimeFor(name),
                 sampleRate = if (android.os.Build.VERSION.SDK_INT >= 31) tag(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE).toIntOrNull() else null,
                 bitsPerSample = if (android.os.Build.VERSION.SDK_INT >= 31) tag(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE).toIntOrNull() else null,
+                discNumber = TrackIndexParser.parse(tag(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)),
+                trackNumber = TrackIndexParser.parse(tag(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)),
                 artwork = bytes,
                 folderUri = folderUri,
                 indexedAt = System.currentTimeMillis()
