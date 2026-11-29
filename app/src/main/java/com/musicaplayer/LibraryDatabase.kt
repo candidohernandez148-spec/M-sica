@@ -26,6 +26,8 @@ data class TrackEntity(
     val mimeType: String,
     val sampleRate: Int?,
     val bitsPerSample: Int?,
+    val discNumber: Int?,
+    val trackNumber: Int?,
     val artwork: ByteArray?,
     val folderUri: String,
     val indexedAt: Long
@@ -60,10 +62,10 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFolder(folder: MusicFolderEntity)
 
-    @Query("SELECT * FROM audio_tracks ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE, title COLLATE NOCASE")
+    @Query("SELECT * FROM audio_tracks ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE, discNumber, trackNumber, title COLLATE NOCASE")
     fun observeTracks(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM audio_tracks WHERE album = :album ORDER BY title COLLATE NOCASE")
+    @Query("SELECT * FROM audio_tracks WHERE album = :album ORDER BY discNumber, trackNumber, title COLLATE NOCASE")
     fun tracksInAlbum(album: String): Flow<List<TrackEntity>>
 
     @Query("SELECT DISTINCT album FROM audio_tracks WHERE album != '' ORDER BY album COLLATE NOCASE")
@@ -103,7 +105,7 @@ interface LibraryDao {
     suspend fun getPlaylistTrackCount(playlistId: Long): Int
 }
 
-@Database(entities = [TrackEntity::class, MusicFolderEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class], version = 2, exportSchema = false)
+@Database(entities = [TrackEntity::class, MusicFolderEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class], version = 3, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
 
@@ -115,6 +117,13 @@ abstract class LibraryDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE audio_tracks ADD COLUMN discNumber INTEGER")
+                database.execSQL("ALTER TABLE audio_tracks ADD COLUMN trackNumber INTEGER")
+            }
+        }
+
         @Volatile private var INSTANCE: LibraryDatabase? = null
 
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
@@ -122,7 +131,7 @@ abstract class LibraryDatabase : RoomDatabase() {
                 context.applicationContext,
                 LibraryDatabase::class.java,
                 "music_library.db"
-            ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
         }
     }
 }
