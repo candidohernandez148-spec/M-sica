@@ -8,7 +8,7 @@ import org.junit.Test
 
 class FlacVorbisCommentReaderTest {
     @Test fun readsEmbeddedLyricsFromVorbisComments() {
-        val block = commentBlock("TITLE=Song", "ARTIST=Artist", "LYRICS=First line\\nSecond line")
+        val block = commentBlock("TITLE=Song", "ARTIST=Artist", "LYRICS=First line\nSecond line")
         val stream = ByteArrayOutputStream().apply {
             write(byteArrayOf(0x66, 0x4C, 0x61, 0x43))
             write(byteArrayOf(0x84.toByte(), ((block.size shr 16) and 0xFF).toByte(), ((block.size shr 8) and 0xFF).toByte(), (block.size and 0xFF).toByte()))
