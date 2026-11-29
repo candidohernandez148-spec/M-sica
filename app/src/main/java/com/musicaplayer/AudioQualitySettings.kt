@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 private val Context.audioSettingsStore by preferencesDataStore(name = "audio_settings")
 
 enum class AudioQualityMode(val label: String) {
-    BIT_PERFECT_AUTO("Bit-perfect automático"),
+    BIT_PERFECT_AUTO("Bit-perfect automático · experimental"),
     ORIGINAL_QUALITY("Calidad original"),
     COMPATIBILITY("Compatibilidad")
 }
@@ -50,9 +50,9 @@ object AudioQualityPolicy {
 
         return when (mode) {
             AudioQualityMode.BIT_PERFECT_AUTO ->
-                "Origen: $source. Ruta bit-perfect solicitada; Android/DAC deben confirmarla. Sin efectos."
+                "Origen: $source. Efectos desactivados. Bit-perfect no está verificado por la ruta estándar Media3/Android."
             AudioQualityMode.ORIGINAL_QUALITY ->
-                "Origen: $source. Se prioriza conservar el formato; la salida puede depender de Android."
+                "Origen: $source. Sin efectos; Android o el DAC todavía pueden convertir o remuestrear la salida."
             AudioQualityMode.COMPATIBILITY ->
                 "Origen: $source. Se permiten procesamiento y efectos para máxima compatibilidad."
         }
