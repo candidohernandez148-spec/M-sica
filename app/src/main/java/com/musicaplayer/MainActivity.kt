@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         var userVolume by remember { mutableFloatStateOf(player.volume) }
         var coverAccent by remember { mutableStateOf(Color(0xFFB9A5FF)) }
         var bottomDestination by remember { mutableIntStateOf(0) }
+        var libraryTab by remember { mutableStateOf("Álbumes") }
         LaunchedEffect(playbackPrefs, qualityMode) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
@@ -546,7 +547,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                var libraryTab by remember { mutableStateOf("Álbumes") }
                 var playlistName by remember { mutableStateOf("") }
                 var librarySearch by remember { mutableStateOf("") }
                 val libraryDao = remember(context) { LibraryDatabase.get(context).libraryDao() }
