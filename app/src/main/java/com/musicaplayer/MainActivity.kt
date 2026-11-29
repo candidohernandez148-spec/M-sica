@@ -367,7 +367,7 @@ private fun MornyeNowPlaying(
     onQueue: () -> Unit,
     onBack: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(MornyeColors.background).padding(horizontal = 24.dp)) {
+    Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(player.mediaMetadata.artworkData)).padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
