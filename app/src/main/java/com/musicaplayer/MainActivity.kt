@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
             val acceptedUris = uris.filterNot { uri ->
                 AudioFileTypes.isMp3(queryDisplayName(uri), contentResolver.getType(uri))
             }
+            if (acceptedUris.size < uris.size) android.widget.Toast.makeText(this@MainActivity, "MP3 no está admitido. Usa FLAC, ALAC/M4A, WAV, OGG u OPUS.", android.widget.Toast.LENGTH_LONG).show()
             if (acceptedUris.isNotEmpty()) lifecycleScope.launch {
                 acceptedUris.forEach { uri ->
                     runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -386,7 +387,7 @@ class MainActivity : ComponentActivity() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Ecualizador de 10 bandas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (equalizerPrefs.enabled) "Activo · efecto de audio del dispositivo" else "Desactivado", color = Color.Gray, fontSize = 10.sp)
+                        Text(if (!AudioQualityPolicy.effectsAllowed(qualityMode)) "Apagado para preservar la señal" else if (equalizerPrefs.enabled) "Activo · efecto del dispositivo" else "Desactivado", color = Color.Gray, fontSize = 10.sp)
                     }
                     Switch(
                         checked = equalizerPrefs.enabled,
