@@ -160,6 +160,9 @@ class MainActivity : ComponentActivity() {
         var coverAccent by remember { mutableStateOf(Color(0xFFC9AD78)) }
         var bottomDestination by remember { mutableIntStateOf(0) }
         var libraryTab by remember { mutableStateOf("Álbumes") }
+        var showTechnicalInfo by remember { mutableStateOf(false) }
+        var showPlaybackOptions by remember { mutableStateOf(false) }
+        var showLyrics by remember { mutableStateOf(false) }
         LaunchedEffect(playbackPrefs, qualityMode) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
@@ -428,7 +431,7 @@ class MainActivity : ComponentActivity() {
                     Text("REPRODUCIENDO AHORA", color = coverAccent, fontSize = 10.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
                     Box(
-                        Modifier.size(184.dp).background(
+                        Modifier.size(152.dp).background(
                             Color(0xFF292B2E),
                             RoundedCornerShape(22.dp)
                         ), contentAlignment = Alignment.Center
@@ -450,7 +453,13 @@ class MainActivity : ComponentActivity() {
                         currentTags?.bitsPerSample?.takeIf { it.isNotBlank() }?.let { "$it-bit" },
                         currentTags?.bitrate?.takeIf { it.isNotBlank() }?.let { (it.toLongOrNull()?.div(1000)?.toString() ?: it) + " kb/s" }
                     ).joinToString(" • ")
-                    if (technicalInfo.isNotBlank()) Text(technicalInfo, color = Color.LightGray, fontSize = 10.sp, maxLines = 2)
+                    if (technicalInfo.isNotBlank()) {
+                        TextButton(onClick = { showTechnicalInfo = !showTechnicalInfo }) {
+                            Text(if (showTechnicalInfo) "Ocultar detalles" else "Ver detalles y calidad",
+                                color = Color(0xFFD7B77A), fontSize = 11.sp)
+                        }
+                        if (showTechnicalInfo) Text(technicalInfo, color = Color.LightGray, fontSize = 11.sp, maxLines = 3)
+                    }
                     Spacer(Modifier.height(12.dp))
                     Slider(
                         value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
@@ -515,9 +524,57 @@ class MainActivity : ComponentActivity() {
                         Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
                         Slider(value = userVolume, onValueChange = { userVolume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
+                    TextButton(onClick = { showPlaybackOptions = !showPlaybackOptions }) {
+                        Text(if (showPlaybackOptions) "Ocultar ajustes avanzados" else "Más ajustes de reproducción",
+                            color = Color(0xFFD7B77A), fontSize = 11.sp)
+                    }
+                    if (showPlaybackOptions) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Velocidad", color = Color.LightGray, fontSize = 11.sp)
+                        Slider(
+                            value = if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f,
+                            enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
+                            onValueChange = { value ->
+                                player.setPlaybackSpeed(value)
+                                settingsScope.launch { PlaybackSettings.save(context, playbackPrefs.copy(speed = value)) }
+                            },
+                            valueRange = 0.5f..2f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(String.format("%.2fx", if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f), color = Color.White, fontSize = 11.sp)
+                    }
+                    }
+                }
                 }
 
                 if (bottomDestination == 2) {
+                Text("CONTROLES DE AUDIO", color = Color(0xFFD7B77A), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("Ajusta cómo escuchas tu música", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Column(
+                    Modifier.fillMaxWidth().background(Color(0xFF191B1E), RoundedCornerShape(16.dp)).padding(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Volumen del reproductor", color = Color.White, modifier = Modifier.weight(1f))
+                        Text("${Math.round(userVolume * 100)}%", color = Color(0xFFD7B77A))
+                    }
+                    Slider(value = userVolume, onValueChange = { userVolume = it }, valueRange = 0f..1f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Velocidad", color = Color.White, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2fx", if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f), color = Color(0xFFD7B77A))
+                    }
+                    Slider(
+                        value = if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f,
+                        enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
+                        onValueChange = { value ->
+                            player.setPlaybackSpeed(value)
+                            settingsScope.launch { PlaybackSettings.save(context, playbackPrefs.copy(speed = value)) }
+                        },
+                        valueRange = 0.5f..2f
+                    )
+                    if (!AudioQualityPolicy.effectsAllowed(qualityMode)) {
+                        Text("La velocidad se mantiene en 1.0x en los modos de calidad original.", color = Color.Gray, fontSize = 10.sp)
+                    }
+                }
                 Column(
                     Modifier.fillMaxWidth()
                         .background(Color(0xFF191B1E), RoundedCornerShape(16.dp))
@@ -693,7 +750,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (bottomDestination == 0) {
-                Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { showLyrics = !showLyrics }) {
+                    Text(if (showLyrics) "Ocultar letras" else "Mostrar letras incrustadas", color = Color(0xFFD7B77A), fontSize = 12.sp)
+                }
+                if (showLyrics) {
+                Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Box(
                     Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF191B1E), RoundedCornerShape(20.dp)).padding(16.dp)
                 ) {
@@ -710,8 +771,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-
-
+                }
 
                 }
 
@@ -732,7 +792,10 @@ class MainActivity : ComponentActivity() {
                     singleLine = true,
                     placeholder = { Text("Buscar álbum, artista o pista") }
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf("Álbumes", "Artistas", "Pistas", "Playlists").forEach { tab ->
                         FilterChip(
                             selected = libraryTab == tab,
@@ -741,7 +804,16 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-                when (libraryTab) {
+                if (filteredTracks.isEmpty() && libraryTab != "Playlists") {
+                    Column(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("♫", color = Color(0xFFD7B77A), fontSize = 42.sp)
+                        Text(if (librarySearch.isBlank()) "Tu biblioteca está lista para llenarse" else "No encontramos coincidencias",
+                            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (librarySearch.isBlank()) "Selecciona una carpeta para añadir tus álbumes y canciones." else "Prueba con otro título, artista o álbum.",
+                            color = Color(0xFFAAA69D), fontSize = 12.sp)
+                        if (librarySearch.isBlank()) Button(onClick = { folderPicker.launch(null) }) { Text("Elegir carpeta") }
+                    }
+                } else when (libraryTab) {
                     "Playlists" -> Column(Modifier.height(360.dp)) {
                         OutlinedTextField(
                             value = playlistName,
