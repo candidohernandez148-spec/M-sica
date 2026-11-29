@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -99,6 +100,10 @@ class MainActivity : ComponentActivity() {
         var isPlaying by remember { mutableStateOf(player.isPlaying) }
         var duration by remember { mutableLongStateOf(0L) }
         var position by remember { mutableLongStateOf(0L) }
+        val context = LocalContext.current
+        val qualityMode by AudioQualitySettings.mode(context).collectAsState(initial = AudioQualityMode.BIT_PERFECT_AUTO)
+        var qualityMenuExpanded by remember { mutableStateOf(false) }
+        val settingsScope = rememberCoroutineScope()
 
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) lifecycleScope.launch {
@@ -161,6 +166,48 @@ class MainActivity : ComponentActivity() {
                     IconButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
                         Icon(Icons.Default.Add, contentDescription = "Añadir música", tint = Color.White)
                     }
+                }
+
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Color(0xFF1B1B27), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("CALIDAD DE AUDIO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(qualityMode.label, color = Color(0xFFB9A5FF), fontSize = 13.sp)
+                        }
+                        Box {
+                            TextButton(onClick = { qualityMenuExpanded = true }) {
+                                Text("Cambiar")
+                            }
+                            DropdownMenu(
+                                expanded = qualityMenuExpanded,
+                                onDismissRequest = { qualityMenuExpanded = false }
+                            ) {
+                                AudioQualityMode.values().forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        onClick = {
+                                            qualityMenuExpanded = false
+                                            settingsScope.launch { AudioQualitySettings.setMode(context, mode) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        AudioQualityPolicy.status(
+                            qualityMode,
+                            currentTags?.bitsPerSample?.toIntOrNull(),
+                            currentTags?.sampleRate?.toIntOrNull()
+                        ),
+                        color = Color.LightGray,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    )
                 }
 
                 Column(
