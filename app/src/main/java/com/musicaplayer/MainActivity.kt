@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,6 +50,9 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -148,6 +153,12 @@ private fun MornyeMusicApp(player: MediaController) {
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playbackPreferences by remember { mutableStateOf(PlaybackPreferences()) }
+    var editingTrack by remember { mutableStateOf<LocalMusicTrack?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editArtist by remember { mutableStateOf("") }
+    var editAlbum by remember { mutableStateOf("") }
+    var editGenre by remember { mutableStateOf("") }
+    var metadataSaveError by remember { mutableStateOf<String?>(null) }
 
     fun scan(uri: Uri) {
         scope.launch {
@@ -267,7 +278,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 shape = RoundedCornerShape(16.dp)
             )
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas", "Duplicados").forEach { item ->
+                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas", "Duplicados", "Metadatos").forEach { item ->
                     val selected = section == item
                     Surface(
                         color = if (selected) MornyeColors.elevated else MornyeColors.surface,
@@ -378,6 +389,27 @@ private fun MornyeMusicApp(player: MediaController) {
                             val index = tracks.indexOf(track)
                             player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
                             player.prepare(); player.play()
+                        }
+                    }
+                }
+            }
+            "Metadatos" -> {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(visibleTracks, key = { it.uri.toString() }) { track ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MornyeArtwork(track.artworkBytes, Modifier.size(48.dp))
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(track.title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${track.artist} · ${track.album}", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(onClick = {
+                                editingTrack = track
+                                editTitle = track.title
+                                editArtist = track.artist
+                                editAlbum = track.album
+                                editGenre = track.genre.orEmpty()
+                                metadataSaveError = null
+                            }) { Icon(Icons.Default.Edit, contentDescription = "Editar metadatos", tint = MornyeColors.accent) }
                         }
                     }
                 }
@@ -529,6 +561,39 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
     }
+    editingTrack?.let { selected ->
+        AlertDialog(
+            onDismissRequest = { editingTrack = null },
+            title = { Text("Editar metadatos") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Los cambios se guardan en la biblioteca de la app. El archivo original no se modifica.", color = MornyeColors.secondary, fontSize = 12.sp)
+                    TextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Título") }, singleLine = true)
+                    TextField(value = editArtist, onValueChange = { editArtist = it }, label = { Text("Artista") }, singleLine = true)
+                    TextField(value = editAlbum, onValueChange = { editAlbum = it }, label = { Text("Álbum") }, singleLine = true)
+                    TextField(value = editGenre, onValueChange = { editGenre = it }, label = { Text("Género") }, singleLine = true)
+                    metadataSaveError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        runCatching {
+                            val updated = library.saveMetadata(selected, editTitle, editArtist, editAlbum, editGenre)
+                            tracks = tracks.map { if (it.uri == selected.uri) updated else it }
+                            val currentIndex = player.currentMediaItemIndex
+                            if (currentIndex in 0 until player.mediaItemCount &&
+                                player.getMediaItemAt(currentIndex).localConfiguration?.uri == selected.uri
+                            ) player.replaceMediaItem(currentIndex, updated.mediaItem)
+                            editingTrack = null
+                        }.onFailure { metadataSaveError = "No se pudieron guardar los cambios. Intenta de nuevo." }
+                    }
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { editingTrack = null }) { Text("Cancelar") } }
+        )
+    }
+
 }
 
 @Composable
