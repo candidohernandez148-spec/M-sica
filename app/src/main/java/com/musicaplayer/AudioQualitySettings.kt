@@ -52,7 +52,7 @@ object AudioQualityPolicy {
             AudioQualityMode.BIT_PERFECT_AUTO ->
                 "Origen: $source. Efectos desactivados. Bit-perfect no está verificado por la ruta estándar Media3/Android."
             AudioQualityMode.ORIGINAL_QUALITY ->
-                "Origen: $source. Sin efectos; Android o el DAC todavía pueden convertir o remuestrear la salida."
+                "Origen: $source. Sin efectos; Android o la salida USB-C/Bluetooth todavía pueden convertir, comprimir o remuestrear la señal."
             AudioQualityMode.COMPATIBILITY ->
                 "Origen: $source. Se permiten procesamiento y efectos para máxima compatibilidad."
         }
