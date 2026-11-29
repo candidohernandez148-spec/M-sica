@@ -267,7 +267,7 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
         MornyeSectionHeader(
-            title = selectedFolder ?: selectedAlbum?.first ?: section,
+            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: section,
             action = if (selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
         )
         if (scanning) {
