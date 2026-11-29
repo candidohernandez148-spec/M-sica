@@ -32,9 +32,9 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
                     pending.add(child)
                 } else if (child.isFile && AudioFileTypes.isSupportedName(child.name)) {
                     val track = readTrack(child, treeUri.toString()) ?: continue
-                    val albumKey = "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase(Locale.ROOT)
-                    val keepArtwork = track.artwork != null &&
-                        (track.album.isBlank() || albumsWithArtwork.add(albumKey))
+                    val albumKey = if (track.album.isBlank()) track.uri
+                        else "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase(Locale.ROOT)
+                    val keepArtwork = track.artwork != null && albumsWithArtwork.add(albumKey)
                     val storedTrack = if (keepArtwork) track else track.copy(artwork = null)
                     batch.add(storedTrack)
                     // Do not keep embedded artwork bytes in the in-memory scan result.
