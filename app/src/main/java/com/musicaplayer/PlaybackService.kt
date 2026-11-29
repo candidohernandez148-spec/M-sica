@@ -24,6 +24,7 @@ class PlaybackService : MediaSessionService() {
     private var equalizer: Equalizer? = null
     private var audioSessionId: Int = 0
     private var equalizerPreferences = EqualizerPreferences()
+    private var qualityMode = AudioQualityMode.BIT_PERFECT_AUTO
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -51,6 +52,12 @@ class PlaybackService : MediaSessionService() {
         })
         mediaSession = MediaSession.Builder(this, player).build()
         serviceScope.launch {
+            AudioQualitySettings.mode(this@PlaybackService).collectLatest {
+                qualityMode = it
+                applyEqualizer()
+            }
+        }
+        serviceScope.launch {
             EqualizerSettings.observe(this@PlaybackService).collectLatest {
                 equalizerPreferences = it
                 applyEqualizer()
@@ -71,7 +78,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun applyEqualizer() {
-        if (!equalizerPreferences.enabled || audioSessionId <= 0) {
+        if (!equalizerPreferences.enabled || !AudioQualityPolicy.effectsAllowed(qualityMode) || audioSessionId <= 0) {
             runCatching { equalizer?.enabled = false }
             runCatching { equalizer?.release() }
             equalizer = null
