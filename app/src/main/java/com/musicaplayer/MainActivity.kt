@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -282,6 +284,40 @@ class MainActivity : ComponentActivity() {
             player.volume = (userVolume * multiplier).coerceIn(0f, 1f)
         }
 
+        var playlistName by remember { mutableStateOf("") }
+        var librarySearch by remember { mutableStateOf("") }
+        val libraryDao = remember(context) { LibraryDatabase.get(context).libraryDao() }
+        val indexedTracks by libraryDao.observeTracks().collectAsState(initial = emptyList())
+        val playlists by libraryDao.observePlaylists().collectAsState(initial = emptyList())
+        val filteredTracks = indexedTracks.filter {
+            val query = librarySearch.trim()
+            query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
+        }
+        val albumGroups = filteredTracks.groupBy { it.album.ifBlank { "Sin álbum" } }.toList()
+        val artistGroups = filteredTracks.groupBy { it.artist.ifBlank { "Artista desconocido" } }.toList()
+
+        suspend fun playLibraryTracks(tracks: List<TrackEntity>) {
+            if (tracks.isEmpty()) return
+            val artworkByAlbum = tracks.groupBy { track ->
+                "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase()
+            }.mapValues { (_, albumTracks) -> albumTracks.firstNotNullOfOrNull { it.artwork } }
+            val mediaItems = tracks.map { track ->
+                val uri = Uri.parse(track.uri)
+                val albumKey = "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase()
+                val artwork = track.artwork ?: artworkByAlbum[albumKey]
+                MediaItem.Builder().setUri(uri).setMediaMetadata(
+                    MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
+                        .setAlbumTitle(track.album).setAlbumArtist(track.albumArtist)
+                        .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+                ).build()
+            }
+            songs = tracks.map { Uri.parse(it.uri) }
+            tagsByUri = emptyMap()
+            player.setMediaItems(mediaItems)
+            player.prepare()
+            player.play()
+        }
+
         Scaffold(
             containerColor = Color(0xFF090B0F),
             bottomBar = {
@@ -303,7 +339,7 @@ class MainActivity : ComponentActivity() {
                     )
                     NavigationBarItem(
                         selected = bottomDestination == 2,
-                        onClick = { bottomDestination = 2; qualityMenuExpanded = true },
+                        onClick = { bottomDestination = 2 },
                         icon = { Icon(Icons.Default.Tune, contentDescription = "Sonido") },
                         label = { Text("Sonido") }
                     )
@@ -311,13 +347,14 @@ class MainActivity : ComponentActivity() {
             }
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("MÚSICA", color = Color(0xFF55DCCB), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                        Text("Tu sonido. Tu colección.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(when (bottomDestination) { 1 -> "Tu biblioteca"; 2 -> "Ajusta tu sonido"; else -> "Tu sonido. Tu colección." }, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text("Escucha en alta calidad", color = Color(0xFF9AA5B1), fontSize = 12.sp)
                     }
                     IconButton(onClick = { folderPicker.launch(null) }) {
@@ -328,6 +365,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                if (bottomDestination == 0) {
                 Column(
                     Modifier.fillMaxWidth()
                         .background(Color(0xFF1B1B27), RoundedCornerShape(16.dp))
@@ -420,7 +458,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Column(
-                    Modifier.fillMaxWidth().weight(0.9f).background(
+                    Modifier.fillMaxWidth().heightIn(min = 480.dp).background(
                         Brush.linearGradient(listOf(Color(0xFF29243F), Color(0xFF1A2634))),
                         RoundedCornerShape(24.dp)
                     ).padding(18.dp),
@@ -519,6 +557,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                if (bottomDestination == 2) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Ecualizador de 10 bandas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -599,6 +638,10 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+
+                }
+
+                if (bottomDestination == 0) {
                 Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Box(
                     Modifier.fillMaxWidth().weight(0.55f).background(Color(0xFF1B1B27), RoundedCornerShape(18.dp)).padding(16.dp)
@@ -617,45 +660,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                var playlistName by remember { mutableStateOf("") }
-                var librarySearch by remember { mutableStateOf("") }
-                val libraryDao = remember(context) { LibraryDatabase.get(context).libraryDao() }
-                val indexedTracks by libraryDao.observeTracks().collectAsState(initial = emptyList())
-                val playlists by libraryDao.observePlaylists().collectAsState(initial = emptyList())
-                val filteredTracks = indexedTracks.filter {
-                    val query = librarySearch.trim()
-                    query.isBlank() || listOf(it.title, it.artist, it.album).any { value -> value.contains(query, ignoreCase = true) }
-                }
-                val albumGroups = filteredTracks.groupBy { it.album.ifBlank { "Sin álbum" } }.toList()
-                val artistGroups = filteredTracks.groupBy { it.artist.ifBlank { "Artista desconocido" } }.toList()
 
-                suspend fun playLibraryTracks(tracks: List<TrackEntity>) {
-                    if (tracks.isEmpty()) return
-                    // Build the queue from indexed metadata only. Reading every file's
-                    // tags and decoding every cover before playback caused long delays
-                    // and unnecessary bitmap retention for large albums/playlists.
-                    val artworkByAlbum = tracks.groupBy { track ->
-                        "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase()
-                    }.mapValues { (_, albumTracks) ->
-                        albumTracks.firstNotNullOfOrNull { it.artwork }
-                    }
-                    val mediaItems = tracks.map { track ->
-                        val uri = Uri.parse(track.uri)
-                        val albumKey = "${track.albumArtist.ifBlank { track.artist }}|${track.album}".lowercase()
-                        val artwork = track.artwork ?: artworkByAlbum[albumKey]
-                        MediaItem.Builder().setUri(uri).setMediaMetadata(
-                            MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
-                                .setAlbumTitle(track.album).setAlbumArtist(track.albumArtist)
-                                .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
-                        ).build()
-                    }
-                    songs = tracks.map { Uri.parse(it.uri) }
-                    tagsByUri = emptyMap()
-                    player.setMediaItems(mediaItems)
-                    player.prepare()
-                    player.play()
+
                 }
 
+                }
+
+                if (bottomDestination == 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Tu biblioteca", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
@@ -680,7 +691,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 when (libraryTab) {
-                    "Playlists" -> Column(Modifier.weight(0.65f)) {
+                    "Playlists" -> Column(Modifier.heightIn(min = 200.dp, max = 420.dp)) {
                         OutlinedTextField(
                             value = playlistName,
                             onValueChange = { playlistName = it },
@@ -726,7 +737,7 @@ class MainActivity : ComponentActivity() {
                         Text("Escanea una carpeta con el botón de carpeta para crear tu biblioteca.", color = Color.LightGray, fontSize = 12.sp)
                     } else {
                         LazyRow(
-                            modifier = Modifier.weight(0.65f),
+                            modifier = Modifier.height(240.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = PaddingValues(end = 8.dp)
                         ) {
@@ -747,7 +758,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    "Artistas" -> LazyColumn(Modifier.weight(0.65f)) {
+                    "Artistas" -> LazyColumn(Modifier.heightIn(min = 160.dp, max = 420.dp)) {
                         itemsIndexed(artistGroups) { _, (artist, tracks) ->
                             TextButton(onClick = { lifecycleScope.launch { playLibraryTracks(tracks) } }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth()) {
@@ -757,7 +768,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    else -> LazyColumn(Modifier.weight(0.65f)) {
+                    else -> LazyColumn(Modifier.heightIn(min = 160.dp, max = 420.dp)) {
                         itemsIndexed(filteredTracks) { index, track ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { lifecycleScope.launch { playLibraryTracks(listOf(track)) } }.padding(vertical = 9.dp),
@@ -771,6 +782,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
                 }
             }
         }
