@@ -50,7 +50,7 @@ object AudioOutputDiagnostics {
                     name = device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Dispositivo de audio",
                     type = typeLabel(device.type),
                     sampleRates = device.sampleRates.toList().sorted(),
-                    encodings = device.encodings.mapNotNull(::encodingLabel).distinct()
+                    encodings = device.encodings.toList().mapNotNull(::encodingLabel).distinct()
                 )
             }
 
