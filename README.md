@@ -1,17 +1,49 @@
 # Música
 
-Reproductor Android independiente con soporte para FLAC mediante AndroidX Media3, reproducción en segundo plano y letras sincronizadas LRC.
+Reproductor de música local para Android, desarrollado con Kotlin, Jetpack Compose y AndroidX Media3.
 
-## Funciones iniciales
-- Selección de canciones mediante el selector del sistema, sin permiso general de almacenamiento.
-- Reproducción Media3 y sesión multimedia para controles del sistema.
-- Cola de reproducción en memoria y controles anterior, reproducir/pausar y siguiente.
-- Carga manual de archivos LRC, resaltado de la línea activa, desplazamiento automático y ajuste de sincronización.
-- Android 8.0 (API 26) o superior.
+## Base actual
+
+- Reproducción local mediante URI del Storage Access Framework.
+- Sesión multimedia Media3 para notificación y controles del sistema.
+- Audio en segundo plano mediante `MediaSessionService`.
+- Pausa al desconectar audífonos o cambiar a una salida de audio ruidosa.
+- Lectura de metadatos y carátula incrustada con `MediaMetadataRetriever`.
+- Lectura de letras incrustadas en comentarios Vorbis de archivos FLAC.
+- Preferencia de calidad persistida con DataStore: Bit-perfect automático, Calidad original y Compatibilidad.
+- Android 8.1 (API 27) o superior.
+- Sin permisos de Internet, anuncios, cuentas ni servicios remotos.
+
+## Calidad de audio y bit-perfect
+
+La aplicación identifica la profundidad de bits y la frecuencia de muestreo cuando Android expone esos metadatos, incluidos archivos de 16-bit y 24-bit. El modo **Bit-perfect automático** evita habilitar procesamiento de señal dentro de la política de la aplicación y solicita conservar la señal original.
+
+**Importante:** Media3 sobre la ruta de audio estándar de Android no puede garantizar por sí solo una salida bit-perfect. El mezclador del sistema, el controlador, el DAC y la conexión pueden convertir la señal. La interfaz lo indica como una preferencia solicitada, no como una certificación de salida. Para confirmar bit-perfect se requiere una ruta compatible y validación del hardware externo.
+
+Los modos de calidad son:
+- **Bit-perfect automático:** preferencia de señal sin efectos; no garantiza que Android no remuestree.
+- **Calidad original:** prioriza conservar el formato de origen.
+- **Compatibilidad:** permite procesamiento adicional en futuras funciones de audio.
+
+## Formatos
+
+La compatibilidad efectiva depende de los decodificadores disponibles en la versión de Android y en Media3. FLAC, MP3, WAV, OGG y OPUS dependen de la compatibilidad del dispositivo; ALAC requiere comprobar/añadir un decodificador específico cuando el dispositivo no lo proporcione.
 
 ## Compilar
-Requiere JDK 17 y Gradle 8.13.
-Ejecutar: gradle :app:assembleDebug y gradle :app:testDebugUnitTest.
-La APK de depuración se genera en app/build/outputs/apk/debug/app-debug.apk. GitHub Actions compila, ejecuta pruebas y publica la APK como artefacto.
 
-La primera versión carga letras desde archivos LRC elegidos por el usuario. La búsqueda automática en servicios externos queda para una fase posterior, evitando APIs no autorizadas o inestables.
+Requiere JDK 17 y Gradle 8.13.
+
+```bash
+gradle :app:assembleDebug
+gradle :app:testDebugUnitTest
+```
+
+GitHub Actions compila la APK de depuración, ejecuta las pruebas unitarias y publica el artefacto cuando ambas tareas terminan correctamente.
+
+## Próximas áreas de implementación
+
+- Escaneo recursivo de carpetas SAF y biblioteca persistente Room.
+- Organización por álbum, artista y pista.
+- Controles completos de Now Playing, repetición y aleatorio.
+- Ecualizador, ReplayGain, temporizador de sueño y velocidad.
+- Verificación de gapless y rutas de salida de alta resolución en hardware real.
