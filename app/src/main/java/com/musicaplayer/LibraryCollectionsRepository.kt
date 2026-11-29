@@ -41,9 +41,9 @@ class LibraryCollectionsRepository(private val database: LocalLibraryDatabase) {
 
     suspend fun deletePlaylist(playlistId: Long) = withContext(Dispatchers.IO) {
         database.withTransaction {
-            dao.deletePlaylist(playlistId)
             // Explicitly remove children because this schema deliberately avoids cascading deletion.
-            dao.getPlaylistTrackUris(playlistId).forEach { dao.removePlaylistTrack(playlistId, it) }
+            dao.clearPlaylistTracks(playlistId)
+            dao.deletePlaylist(playlistId)
         }
     }
 
