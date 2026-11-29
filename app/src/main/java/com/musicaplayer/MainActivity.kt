@@ -9,7 +9,6 @@ import android.os.Looper
 import android.net.Uri
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
-import androidx.palette.graphics.Palette
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -272,15 +272,9 @@ class MainActivity : ComponentActivity() {
         }
         val currentUri = songs.getOrNull(player.currentMediaItemIndex)
         val currentTags = currentUri?.let { tagsByUri[it] }
-        LaunchedEffect(currentTags?.artwork) {
-            val artwork = currentTags?.artwork
-            coverAccent = if (artwork == null) {
-                Color(0xFFC9AD78)
-            } else {
-                withContext(Dispatchers.Default) {
-                    Color(Palette.from(artwork).generate().getVibrantColor(android.graphics.Color.rgb(185, 165, 255)))
-                }
-            }
+        LaunchedEffect(currentUri) {
+            // A restrained champagne accent keeps the interface consistent across album artwork.
+            coverAccent = Color(0xFFD7B77A)
         }
         LaunchedEffect(currentUri, playbackPrefs.replayGainEnabled, qualityMode, currentTags?.replayGainTrackDb, userVolume) {
             val replayGainAllowed = playbackPrefs.replayGainEnabled && AudioQualityPolicy.effectsAllowed(qualityMode)
@@ -415,18 +409,18 @@ class MainActivity : ComponentActivity() {
                         Text(when (bottomDestination) { 1 -> "Tu biblioteca"; 2 -> "Ajusta tu sonido"; else -> "Tu sonido. Tu colección." }, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
                         Text("Escucha en alta calidad", color = Color(0xFFAAA69D), fontSize = 12.sp)
                     }
-                    IconButton(onClick = { folderPicker.launch(null) }) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Escanear carpeta", tint = Color.White)
+                    FilledTonalIconButton(onClick = { folderPicker.launch(null) }) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Escanear carpeta")
                     }
-                    IconButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Añadir archivos", tint = Color.White)
+                    FilledTonalIconButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Añadir archivos")
                     }
                 }
 
                 if (bottomDestination == 0) {
                 Column(
                     Modifier.fillMaxWidth().background(
-                        Brush.linearGradient(listOf(Color(0xFF242323), Color(0xFF17191C))),
+                        Color(0xFF17191C)),
                         RoundedCornerShape(28.dp)
                     ).padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -436,13 +430,13 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier.size(184.dp).background(
-                            Brush.linearGradient(listOf(Color(0xFF514A3C), Color(0xFF343638))),
+                            Color(0xFF292B2E)),
                             RoundedCornerShape(22.dp)
                         ), contentAlignment = Alignment.Center
                     ) {
                         if (currentTags?.artwork != null) {
                             Image(currentTags.artwork.asImageBitmap(), contentDescription = "Portada incrustada",
-                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
                         } else { Text("♫", color = Color.White, fontSize = 64.sp) }
                     }
                     Spacer(Modifier.height(14.dp))
