@@ -16,8 +16,6 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
 
     suspend fun scan(treeUri: Uri): List<TrackEntity> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        dao.deleteMp3Tracks()
-
         val indexed = ArrayList<TrackEntity>()
         val pending = ArrayDeque<DocumentFile>()
         pending.add(root)
@@ -26,7 +24,9 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
 
         while (pending.isNotEmpty()) {
             val directory = pending.removeLast()
-            val children = runCatching { directory.listFiles() }.getOrDefault(emptyArray())
+            // Do not silently treat an unreadable directory as empty: a failed traversal
+            // must not erase valid tracks already indexed from that folder.
+            val children = directory.listFiles()
             for (child in children) {
                 if (child.isDirectory) {
                     pending.add(child)
@@ -48,6 +48,13 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
         }
 
         if (batch.isNotEmpty()) dao.upsertTracks(batch)
+        // Reconcile only after the complete SAF tree has been traversed successfully.
+        // This removes deleted files while preserving the previous library on access errors.
+        val folderUri = treeUri.toString()
+        if (indexed.isEmpty()) dao.deleteFolderTracks(folderUri)
+        else dao.deleteMissingFolderTracks(folderUri, indexed.map { it.uri })
+        dao.deleteMp3Tracks()
+        dao.deleteOrphanedPlaylistTracks()
         dao.upsertFolder(
             MusicFolderEntity(
                 treeUri = treeUri.toString(),
