@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 data class AudioTags(
     val title: String, val artist: String, val album: String, val albumArtist: String,
     val year: String, val track: String, val disc: String, val composer: String,
+    val genre: String, val bitrate: String, val sampleRate: String, val bitsPerSample: String,
     val duration: String, val artwork: android.graphics.Bitmap?
 )
 
@@ -205,6 +206,15 @@ class MainActivity : ComponentActivity() {
                     Text(currentTags?.title?.ifBlank { null } ?: currentTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(currentTags?.artist?.ifBlank { null } ?: "Artista desconocido", color = Color(0xFFB9A5FF), fontSize = 14.sp)
                     Text(listOfNotNull(currentTags?.album?.takeIf { it.isNotBlank() }, currentTags?.year?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { if (player.mediaItemCount > 0) "Biblioteca local" else "Selecciona archivos FLAC, MP3, WAV…" }, color = Color.LightGray, fontSize = 12.sp)
+                    val technicalInfo = listOfNotNull(
+                        currentTags?.genre?.takeIf { it.isNotBlank() },
+                        currentTags?.track?.takeIf { it.isNotBlank() }?.let { "Pista $it" },
+                        currentTags?.disc?.takeIf { it.isNotBlank() }?.let { "Disco $it" },
+                        currentTags?.sampleRate?.takeIf { it.isNotBlank() }?.let { "$it Hz" },
+                        currentTags?.bitsPerSample?.takeIf { it.isNotBlank() }?.let { "$it-bit" },
+                        currentTags?.bitrate?.takeIf { it.isNotBlank() }?.let { (it.toLongOrNull()?.div(1000)?.toString() ?: it) + " kb/s" }
+                    ).joinToString(" • ")
+                    if (technicalInfo.isNotBlank()) Text(technicalInfo, color = Color.LightGray, fontSize = 10.sp, maxLines = 2)
                     Spacer(Modifier.height(12.dp))
                     Slider(
                         value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
@@ -299,11 +309,15 @@ class MainActivity : ComponentActivity() {
                 track = value(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
                 disc = value(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER),
                 composer = value(MediaMetadataRetriever.METADATA_KEY_COMPOSER),
+                genre = value(MediaMetadataRetriever.METADATA_KEY_GENRE),
+                bitrate = value(MediaMetadataRetriever.METADATA_KEY_BITRATE),
+                sampleRate = if (android.os.Build.VERSION.SDK_INT >= 31) value(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE) else "",
+                bitsPerSample = if (android.os.Build.VERSION.SDK_INT >= 31) value(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE) else "",
                 duration = value(MediaMetadataRetriever.METADATA_KEY_DURATION),
                 artwork = picture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
             )
         } catch (_: Exception) {
-            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", null)
+            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", "", "", "", "", null)
         } finally { retriever.release() }
     }
 
