@@ -79,7 +79,7 @@ class LocalMusicLibrary(private val context: Context) {
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
-        val files = mutableListOf<DocumentFile>()
+        val files = mutableListOf<Pair<DocumentFile, String>>()
         collectAudioFiles(root, files, "")
         val found = files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) }.sortedBy { it.title.lowercase() }
         database.withTransaction {
