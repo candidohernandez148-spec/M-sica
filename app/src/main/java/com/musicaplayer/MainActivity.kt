@@ -60,7 +60,7 @@ data class AudioTags(
     val title: String, val artist: String, val album: String, val albumArtist: String,
     val year: String, val track: String, val disc: String, val composer: String,
     val genre: String, val bitrate: String, val sampleRate: String, val bitsPerSample: String,
-    val duration: String, val lyrics: String, val artwork: android.graphics.Bitmap?
+    val duration: String, val lyrics: String, val replayGainTrackDb: Float?, val artwork: android.graphics.Bitmap?
 )
 
 class MainActivity : ComponentActivity() {
@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
         val playbackPrefs by PlaybackSettings.observe(context).collectAsState(initial = PlaybackPreferences())
         var sleepJob by remember { mutableStateOf<Job?>(null) }
         var sleepTimerActive by remember { mutableStateOf(false) }
+        var userVolume by remember { mutableFloatStateOf(player.volume) }
         LaunchedEffect(playbackPrefs) {
             player.shuffleModeEnabled = playbackPrefs.shuffle
             player.repeatMode = playbackPrefs.repeatMode
@@ -205,6 +206,12 @@ class MainActivity : ComponentActivity() {
         }
         val currentUri = songs.getOrNull(player.currentMediaItemIndex)
         val currentTags = currentUri?.let { tagsByUri[it] }
+        LaunchedEffect(currentUri, playbackPrefs.replayGainEnabled, qualityMode, currentTags?.replayGainTrackDb, userVolume) {
+            val replayGainAllowed = playbackPrefs.replayGainEnabled && AudioQualityPolicy.effectsAllowed(qualityMode)
+            val gainDb = if (replayGainAllowed) currentTags?.replayGainTrackDb else null
+            val multiplier = gainDb?.let { Math.pow(10.0, it.toDouble() / 20.0).toFloat() } ?: 1f
+            player.volume = (userVolume * multiplier).coerceIn(0f, 1f)
+        }
 
         Scaffold(containerColor = Color(0xFF101018)) { padding ->
             Column(
@@ -367,8 +374,26 @@ class MainActivity : ComponentActivity() {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
-                        Slider(value = player.volume, onValueChange = { player.volume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
+                        Slider(value = userVolume, onValueChange = { userVolume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ReplayGain FLAC", color = Color.LightGray, fontSize = 11.sp)
+                        Text(
+                            if (AudioQualityPolicy.effectsAllowed(qualityMode)) "Ajuste por pista desde REPLAYGAIN_TRACK_GAIN"
+                            else "Disponible en modo Compatibilidad; apagado para preservar la señal",
+                            color = Color.Gray, fontSize = 9.sp
+                        )
+                    }
+                    Switch(
+                        checked = playbackPrefs.replayGainEnabled,
+                        enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch { PlaybackSettings.save(context, playbackPrefs.copy(replayGainEnabled = enabled)) }
+                        }
+                    )
                 }
 
                 Text("LETRAS INCRUSTADAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -496,6 +521,9 @@ class MainActivity : ComponentActivity() {
             retriever.setDataSource(this@MainActivity, uri)
             fun value(key: Int): String = retriever.extractMetadata(key).orEmpty()
             val picture = retriever.embeddedPicture
+            val flacComments = runCatching {
+                contentResolver.openInputStream(uri)?.use { FlacVorbisCommentReader.readComments(it) } ?: emptyMap()
+            }.getOrDefault(emptyMap())
             AudioTags(
                 title = value(MediaMetadataRetriever.METADATA_KEY_TITLE).ifBlank { queryDisplayName(uri) ?: "Audio" },
                 artist = value(MediaMetadataRetriever.METADATA_KEY_ARTIST),
@@ -510,13 +538,12 @@ class MainActivity : ComponentActivity() {
                 sampleRate = if (android.os.Build.VERSION.SDK_INT >= 31) value(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE) else "",
                 bitsPerSample = if (android.os.Build.VERSION.SDK_INT >= 31) value(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE) else "",
                 duration = value(MediaMetadataRetriever.METADATA_KEY_DURATION),
-                lyrics = runCatching {
-                    contentResolver.openInputStream(uri)?.use { FlacVorbisCommentReader.readLyrics(it) }.orEmpty()
-                }.getOrDefault(""),
+                lyrics = FlacVorbisCommentReader.lyricsFromComments(flacComments),
+                replayGainTrackDb = FlacVorbisCommentReader.replayGainTrackDb(flacComments),
                 artwork = picture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
             )
         } catch (_: Exception) {
-            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", "", "", "", "", "", null)
+            AudioTags(queryDisplayName(uri) ?: "Audio", "", "", "", "", "", "", "", "", "", "", "", "", "", null, null)
         } finally { retriever.release() }
     }
 
