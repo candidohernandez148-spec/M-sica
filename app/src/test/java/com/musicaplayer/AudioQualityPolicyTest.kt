@@ -16,12 +16,12 @@ class AudioQualityPolicyTest {
         val status = AudioQualityPolicy.status(AudioQualityMode.BIT_PERFECT_AUTO, 24, 192000)
         assertTrue(status.contains("24-bit"))
         assertTrue(status.contains("192.0 kHz"))
-        assertTrue(status.contains("deben confirmarla"))
+        assertTrue(status.contains("no está verificado"))
     }
 
     @Test fun originalQualityReportsSourceFormat() {
         assertEquals(
-            "Origen: 16-bit · 44.1 kHz. Se prioriza conservar el formato; la salida puede depender de Android.",
+            "Origen: 16-bit · 44.1 kHz. Sin efectos; Android o el DAC todavía pueden convertir o remuestrear la salida.",
             AudioQualityPolicy.status(AudioQualityMode.ORIGINAL_QUALITY, 16, 44100)
         )
     }
