@@ -21,7 +21,7 @@ class AudioQualityPolicyTest {
 
     @Test fun originalQualityReportsSourceFormat() {
         assertEquals(
-            "Origen: 16-bit · 44.1 kHz. Sin efectos; Android o el DAC todavía pueden convertir o remuestrear la salida.",
+            "Origen: 16-bit · 44.1 kHz. Sin efectos; Android o la salida USB-C/Bluetooth todavía pueden convertir, comprimir o remuestrear la señal.",
             AudioQualityPolicy.status(AudioQualityMode.ORIGINAL_QUALITY, 16, 44100)
         )
     }
