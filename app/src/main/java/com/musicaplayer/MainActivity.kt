@@ -480,33 +480,43 @@ class MainActivity : ComponentActivity() {
                         }
                         IconButton(onClick = { player.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = {
-                            val updated = playbackPrefs.copy(shuffle = !playbackPrefs.shuffle)
-                            settingsScope.launch { PlaybackSettings.save(context, updated) }
-                        }) {
-                            Icon(Icons.Default.Shuffle, null, tint = if (playbackPrefs.shuffle) coverAccent else Color.LightGray)
-                            Text("Aleatorio", color = if (playbackPrefs.shuffle) coverAccent else Color.LightGray, fontSize = 11.sp)
-                        }
-                        TextButton(onClick = {
-                            val updated = playbackPrefs.copy(repeatMode = (playbackPrefs.repeatMode + 1) % 3)
-                            settingsScope.launch { PlaybackSettings.save(context, updated) }
-                        }) {
-                            Icon(Icons.Default.Repeat, null, tint = if (playbackPrefs.repeatMode != Player.REPEAT_MODE_OFF) coverAccent else Color.LightGray)
-                            Text(when (playbackPrefs.repeatMode) { Player.REPEAT_MODE_ONE -> "Una pista"; Player.REPEAT_MODE_ALL -> "Todo"; else -> "Repetir" }, color = Color.LightGray, fontSize = 11.sp)
-                        }
-                        TextButton(onClick = {
-                            settingsScope.launch {
-                                PlaybackSettings.setSleepTimerEndAt(
-                                    context,
-                                    if (sleepTimerActive) null else System.currentTimeMillis() + 30 * 60 * 1000L
-                                )
-                            }
-                        }) {
-                            Icon(Icons.Default.Bedtime, null, tint = if (sleepTimerActive) coverAccent else Color.LightGray)
-                            Text(if (sleepTimerActive) "Timer 30 min" else "Dormir 30 min", color = Color.LightGray, fontSize = 11.sp)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
+                        Slider(value = userVolume, onValueChange = { userVolume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
+                    TextButton(onClick = { showPlaybackOptions = !showPlaybackOptions }) {
+                        Text(if (showPlaybackOptions) "Ocultar ajustes avanzados" else "Más ajustes de reproducción",
+                            color = Color(0xFFD7B77A), fontSize = 11.sp)
+                    }
+                    if (showPlaybackOptions) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                val updated = playbackPrefs.copy(shuffle = !playbackPrefs.shuffle)
+                                settingsScope.launch { PlaybackSettings.save(context, updated) }
+                            }) {
+                                Icon(Icons.Default.Shuffle, null, tint = if (playbackPrefs.shuffle) coverAccent else Color.LightGray)
+                                Text("Aleatorio", color = if (playbackPrefs.shuffle) coverAccent else Color.LightGray, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = {
+                                val updated = playbackPrefs.copy(repeatMode = (playbackPrefs.repeatMode + 1) % 3)
+                                settingsScope.launch { PlaybackSettings.save(context, updated) }
+                            }) {
+                                Icon(Icons.Default.Repeat, null, tint = if (playbackPrefs.repeatMode != Player.REPEAT_MODE_OFF) coverAccent else Color.LightGray)
+                                Text(when (playbackPrefs.repeatMode) { Player.REPEAT_MODE_ONE -> "Una pista"; Player.REPEAT_MODE_ALL -> "Todo"; else -> "Repetir" }, color = Color.LightGray, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = {
+                                settingsScope.launch {
+                                    PlaybackSettings.setSleepTimerEndAt(
+                                        context,
+                                        if (sleepTimerActive) null else System.currentTimeMillis() + 30 * 60 * 1000L
+                                    )
+                                }
+                            }) {
+                                Icon(Icons.Default.Bedtime, null, tint = if (sleepTimerActive) coverAccent else Color.LightGray)
+                                Text(if (sleepTimerActive) "Timer 30 min" else "Dormir 30 min", color = Color.LightGray, fontSize = 11.sp)
+                            }
+                        }
+    
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Velocidad", color = Color.LightGray, fontSize = 11.sp)
                         Slider(
@@ -521,17 +531,7 @@ class MainActivity : ComponentActivity() {
                         )
                         Text(String.format("%.2fx", if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f), color = Color.White, fontSize = 11.sp)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Volumen", color = Color.LightGray, fontSize = 11.sp)
-                        Slider(value = userVolume, onValueChange = { userVolume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
-                    TextButton(onClick = { showPlaybackOptions = !showPlaybackOptions }) {
-                        Text(if (showPlaybackOptions) "Ocultar ajustes avanzados" else "Más ajustes de reproducción",
-                            color = Color(0xFFD7B77A), fontSize = 11.sp)
-                    }
-                    if (showPlaybackOptions) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Velocidad", color = Color.LightGray, fontSize = 11.sp)
                         Slider(
                             value = if (AudioQualityPolicy.effectsAllowed(qualityMode)) playbackPrefs.speed else 1f,
                             enabled = AudioQualityPolicy.effectsAllowed(qualityMode),
