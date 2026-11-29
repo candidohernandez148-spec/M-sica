@@ -5,6 +5,8 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Local playback service with a restorable queue and persistent audio preferences. */
+@UnstableApi
 class MornyePlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var equalizer: Equalizer? = null
@@ -35,7 +38,22 @@ class MornyePlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
             setHandleAudioBecomingNoisy(true)
+            // Keep playlist transitions continuous. Never pause at item boundaries.
             setPauseAtEndOfMediaItems(false)
+            // Prefer hardware offload only when it can preserve gapless transitions
+            // and the user's playback-speed setting. Media3 falls back to normal
+            // decoding when the device/format cannot satisfy these constraints.
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setAudioOffloadPreferences(
+                    TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                        .setAudioOffloadMode(
+                            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+                        )
+                        .setIsGaplessSupportRequired(true)
+                        .setIsSpeedChangeSupportRequired(true)
+                        .build()
+                )
+                .build()
         }
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
