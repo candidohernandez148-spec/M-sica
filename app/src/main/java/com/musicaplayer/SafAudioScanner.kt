@@ -15,6 +15,7 @@ class SafAudioScanner(private val context: Context, private val dao: LibraryDao)
 
     suspend fun scan(treeUri: Uri): List<TrackEntity> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
+        dao.deleteMp3Tracks()
         val found = mutableListOf<TrackEntity>()
         walk(root, treeUri.toString(), found)
         dao.upsertFolder(
