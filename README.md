@@ -31,6 +31,12 @@ La migración todavía está en desarrollo. No se considera terminada hasta comp
 - Storage Access Framework para acceso explícito a carpetas locales.
 - Persistencia local de biblioteca y preferencias, sin backend remoto.
 
+## Transiciones de reproducción
+
+La cola se reproduce como una sola playlist de Media3: el servicio no detiene ni vuelve a preparar el reproductor al cambiar de canción. Se solicita audio offload solo cuando el dispositivo y el formato admiten transiciones sin cortes y también el cambio de velocidad; si no cumplen esas condiciones, Media3 conserva la ruta normal de decodificación. Esto evita priorizar el ahorro de batería sobre la continuidad o la velocidad seleccionada.
+
+La continuidad real depende además del códec, los metadatos de encoder delay/padding, la versión de Android y la salida de audio. Por eso esta configuración es una habilitación compatible y condicionada, no una garantía de reproducción sin silencios en todos los archivos o dispositivos. Debe validarse auditivamente en hardware real, incluyendo cambios entre FLAC, ALAC/M4A, WAV, OGG y OPUS.
+
 ## Audio y limitaciones de Android
 
 La aplicación no debe prometer bit-perfect solo por leer la profundidad de bits del archivo. La ruta estándar de Android, el mezclador, el controlador y Bluetooth pueden remuestrear o comprimir el audio. La validación de salida 16/24-bit y frecuencia original requiere pruebas con el hardware y los audífonos concretos.
