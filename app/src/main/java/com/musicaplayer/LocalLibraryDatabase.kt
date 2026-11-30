@@ -133,7 +133,7 @@ interface LocalTrackDao {
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 
-    @Query("SELECT * FROM local_tracks WHERE tagReadVersion < 1 ORDER BY title COLLATE NOCASE LIMIT :limit")
+    @Query("SELECT * FROM local_tracks WHERE tagReadVersion < 2 ORDER BY title COLLATE NOCASE LIMIT :limit")
     suspend fun getTracksNeedingTagScan(limit: Int): List<LocalTrackEntity>
 
     @Query("SELECT track.uri AS uri, track.artworkBytes AS artworkBytes FROM local_tracks AS track INNER JOIN (SELECT MIN(uri) AS uri FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END) AS artwork_tracks ON artwork_tracks.uri = track.uri")
