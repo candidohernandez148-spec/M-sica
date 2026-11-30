@@ -23,9 +23,10 @@ fun rememberMornyePlayerBackdrop(artworkBytes: ByteArray?): Brush {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(artwork, 0, artwork.size, bounds)
                     val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
-                    val sampleSize = if (largestDimension > BACKDROP_ARTWORK_MAX_DIMENSION) {
-                        (largestDimension / BACKDROP_ARTWORK_MAX_DIMENSION).coerceAtLeast(1)
-                    } else 1
+                    var sampleSize = 1
+                    while (largestDimension / sampleSize > BACKDROP_ARTWORK_MAX_DIMENSION) {
+                        sampleSize *= 2
+                    }
                     BitmapFactory.decodeByteArray(
                         artwork,
                         0,
