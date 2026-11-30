@@ -129,7 +129,7 @@ class LocalMusicLibrary(private val context: Context) {
             val updated = pending.map { row ->
                 runCatching {
                     val uri = Uri.parse(row.uri)
-                    val fileName = resolveAudioFileName(uri) ?: "audio.\${row.codec?.lowercase() ?: "flac"}"
+                    val fileName = resolveAudioFileName(uri) ?: "audio.bin"
                     val extension = fileName.substringAfterLast('.', "").lowercase()
                     val tags = LocalAudioTagReader.read(context, uri, extension)
                     val technical = readAudioTechnicalInfo(uri)
