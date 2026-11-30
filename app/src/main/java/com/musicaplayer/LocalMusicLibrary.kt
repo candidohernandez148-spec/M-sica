@@ -183,7 +183,7 @@ class LocalMusicLibrary(private val context: Context) {
             }
             dao.insertAll(updated)
             enriched += updated.size
-            onBatch()
+            withContext(Dispatchers.Main) { onBatch() }
         }
         enriched
     }
