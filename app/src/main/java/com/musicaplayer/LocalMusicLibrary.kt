@@ -10,6 +10,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.ArrayDeque
 
 data class LocalMusicTrack(
     val uri: Uri,
@@ -104,6 +105,8 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     companion object {
+        private const val MAX_LYRICS_CHARS = 200_000
+        private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
     }
@@ -119,9 +122,23 @@ class LocalMusicLibrary(private val context: Context) {
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
-        val files = mutableListOf<Pair<DocumentFile, String>>()
-        collectAudioFiles(root, files, "")
-        persistScannedTracks(files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) })
+        val scanned = mutableListOf<LocalMusicTrack>()
+        val pending = ArrayDeque<Pair<DocumentFile, String>>()
+        pending.addLast(root to "")
+        while (pending.isNotEmpty()) {
+            val (folder, relativePath) = pending.removeLast()
+            val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+            for (child in children) {
+                val childName = child.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Sin nombre"
+                if (child.isDirectory) {
+                    val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
+                    pending.addLast(child to nextPath)
+                } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) {
+                    runCatching { readTrack(child, relativePath) }.getOrNull()?.let(scanned::add)
+                }
+            }
+        }
+        persistScannedTracks(scanned)
     }
 
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
@@ -137,19 +154,6 @@ class LocalMusicLibrary(private val context: Context) {
             })
         }
         return found
-    }
-
-    private fun collectAudioFiles(folder: DocumentFile, output: MutableList<Pair<DocumentFile, String>>, relativePath: String) {
-        val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
-        for (child in children) {
-            val childName = child.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Sin nombre"
-            if (child.isDirectory) {
-                val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
-                collectAudioFiles(child, output, nextPath)
-            } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) {
-                output += child to relativePath
-            }
-        }
     }
 
     /** Reads only adjacent user-owned lyric files; never performs an online lookup. */
@@ -170,7 +174,15 @@ class LocalMusicLibrary(private val context: Context) {
         }.getOrNull() ?: return null
         return runCatching {
             context.contentResolver.openInputStream(candidate.uri)?.bufferedReader()?.use { reader ->
-                reader.readText().take(200_000).takeIf(String::isNotBlank)
+                val buffer = CharArray(8_192)
+                val content = StringBuilder()
+                while (content.length < MAX_LYRICS_CHARS) {
+                    val remaining = (MAX_LYRICS_CHARS - content.length).coerceAtMost(buffer.size)
+                    val count = reader.read(buffer, 0, remaining)
+                    if (count <= 0) break
+                    content.append(buffer, 0, count)
+                }
+                content.toString().takeIf(String::isNotBlank)
             }
         }.getOrNull()
     }
@@ -190,7 +202,7 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L
             val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() }
-            val artwork = retriever.embeddedPicture
+            val artwork = retriever.embeddedPicture?.takeIf { it.size <= MAX_ARTWORK_BYTES }
             val lyrics = readSidecarLyrics(file)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
