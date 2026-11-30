@@ -314,7 +314,7 @@ private fun MornyeMusicApp(player: MediaController) {
             duration = duration,
             audioFormat = currentTrack?.uri?.lastPathSegment
                 ?.substringAfterLast('.', "AUDIO")?.uppercase() ?: "AUDIO",
-            isFavorite = currentTrack?.uri?.toString() in favoriteUris,
+            isFavorite = currentTrack?.uri?.toString()?.let { it in favoriteUris } == true,
             isPlaying = isPlaying,
             onFavorite = {
                 currentTrack?.uri?.toString()?.let { uri ->
@@ -929,7 +929,7 @@ private fun MornyeNowPlaying(
 
 
 @Composable
-private fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
+fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
     val lines = remember(lyrics) { LocalLyricsParser.parse(lyrics) }
     val activeIndex = remember(lines, positionMs, lyricsOffsetMs) {
         LocalLyricsParser.activeLineIndex(lines, positionMs, lyricsOffsetMs)
