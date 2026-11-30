@@ -217,7 +217,7 @@ private fun MornyeMusicApp(player: MediaController) {
     fun scan(uri: Uri) {
         scope.launch {
             scanning = true
-            scanMessage = "Añadiendo y actualizando canciones…"
+            scanMessage = "Comprobando canciones nuevas y cambios…"
             try {
                 val cachedBeforeScan = tracks.ifEmpty {
                     runCatching { library.cachedTracks() }.getOrDefault(emptyList())
@@ -346,18 +346,19 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
 
-        // Reuse the user's persisted SAF grant automatically. The cached
-        // library stays visible while this incremental scan discovers new files.
+        // Reuse the user's persisted SAF grant automatically. Room is restored
+        // first, then an incremental scan checks for additions/changes without
+        // re-reading metadata for files whose source fingerprint is unchanged.
         val savedTreeUri = library.savedTreeUri()
         val hasSavedTreeGrant = savedTreeUri != null &&
             context.contentResolver.persistedUriPermissions.any {
                 it.uri == savedTreeUri && it.isReadPermission
             }
         if (savedTreeUri != null && hasSavedTreeGrant) {
-            // Keep the Room snapshot on screen; background work discovers additions
-            // without making every app launch look like a fresh full-library scan.
             MusicLibraryScanScheduler.ensureScheduled(context)
-            if (cached.isEmpty()) scan(savedTreeUri)
+            // Always check the selected folder after the cache is visible. The
+            // scanner skips unchanged files and only indexes new/modified tracks.
+            scan(savedTreeUri)
         } else if (savedTreeUri != null) {
             scanMessage = "La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso."
         } else if (cached.isEmpty()) {
@@ -1133,7 +1134,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         fontSize = 14.sp
                     )
                     Text(
-                        "Los archivos originales de tu teléfono o tarjeta SD no se borrarán. La carpeta tampoco volverá a añadirse al actualizar esta biblioteca.",
+                        "Los archivos originales de tu dispositivo o unidad externa no se borrarán. La carpeta tampoco volverá a añadirse al actualizar esta biblioteca.",
                         color = MornyeColors.secondary,
                         fontSize = 12.sp
                     )
