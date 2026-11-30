@@ -31,7 +31,7 @@ data class AudioTagData(
     val discNumber get() = first("DISCNUMBER", "DISC", "DISK", "DISKNUMBER")
     val composer get() = first("COMPOSER", "©WRT")
     val lyricist get() = first("LYRICIST", "TEXT")
-    val lyrics get() = first("LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "©LYR")
+    val lyrics get() = first("LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "SYNCEDLYRICS", "SYNCED LYRICS", "©LYR")
     val comment get() = first("COMMENT", "DESCRIPTION", "©CMT")
     val publisher get() = first("LABEL", "PUBLISHER", "©PUB")
     val copyright get() = first("COPYRIGHT", "©CPY")
@@ -243,14 +243,60 @@ object LocalAudioTagReader {
             } else be32(bytes, p + 4)
             p += 10
             if (length <= 0 || length > end - p) break
-            if (id == "USLT" && length > 4) {
-                val encoding = bytes[p].toInt() and 255
-                val start = (p + 4).coerceAtMost(end)
-                val text = decodeId3Text(bytes, start, p + length, encoding)
-                put(tags, "LYRICS", text)
+            when (id) {
+                "USLT" -> if (length > 4) {
+                    val encoding = bytes[p].toInt() and 255
+                    val textStart = findId3Terminator(bytes, p + 4, p + length, encoding) ?: (p + 4)
+                    val terminatorBytes = if (encoding == 1 || encoding == 2) 2 else 1
+                    val text = decodeId3Text(bytes, (textStart + terminatorBytes).coerceAtMost(p + length), p + length, encoding)
+                    put(tags, "LYRICS", text)
+                }
+                "SYLT" -> parseSynchronizedLyrics(bytes, p, p + length, tags)
             }
             p += length
         }
+    }
+
+    private fun parseSynchronizedLyrics(
+        bytes: ByteArray,
+        start: Int,
+        end: Int,
+        tags: MutableMap<String, MutableList<String>>
+    ) {
+        if (start + 6 >= end) return
+        val encoding = bytes[start].toInt() and 255
+        val timestampFormat = bytes[start + 4].toInt() and 255
+        val descriptorEnd = findId3Terminator(bytes, start + 6, end, encoding) ?: return
+        val terminatorBytes = if (encoding == 1 || encoding == 2) 2 else 1
+        var cursor = descriptorEnd + terminatorBytes
+        val lines = mutableListOf<String>()
+        while (cursor < end) {
+            val textEnd = findId3Terminator(bytes, cursor, end, encoding) ?: break
+            val text = decodeId3Text(bytes, cursor, textEnd, encoding)
+            cursor = textEnd + terminatorBytes
+            if (cursor + 4 > end) break
+            val timestamp = be32(bytes, cursor).toLong().coerceAtLeast(0L)
+            cursor += 4
+            val milliseconds = if (timestampFormat == 2) timestamp * 1000L / 75L else timestamp
+            val minutes = milliseconds / 60_000L
+            val seconds = (milliseconds % 60_000L) / 1000L
+            val centiseconds = (milliseconds % 1000L) / 10L
+            if (text.isNotBlank()) lines += "[%02d:%02d.%02d]%s".format(minutes, seconds, centiseconds, text)
+        }
+        if (lines.isNotEmpty()) put(tags, "SYNCEDLYRICS", lines.joinToString("\n"))
+    }
+
+    private fun findId3Terminator(bytes: ByteArray, start: Int, end: Int, encoding: Int): Int? {
+        if (encoding == 1 || encoding == 2) {
+            var index = start
+            while (index + 1 < end) {
+                if (bytes[index] == 0.toByte() && bytes[index + 1] == 0.toByte()) return index
+                index += 2
+            }
+        } else {
+            for (index in start until end) if (bytes[index] == 0.toByte()) return index
+        }
+        return null
     }
 
     private fun decodeId3Text(bytes: ByteArray, start: Int, end: Int, encoding: Int): String {
