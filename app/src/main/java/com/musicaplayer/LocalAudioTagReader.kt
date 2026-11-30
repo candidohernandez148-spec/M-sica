@@ -444,8 +444,8 @@ object LocalAudioTagReader {
                         val value = body.copyOfRange(8, body.size)
                         when (itemKey) {
                             "covr" -> if (artwork == null && value.isNotEmpty()) artwork = value
-                            "trkn" -> if (value.size >= 6) put(tags, "TRKN", (value[2].toInt() and 255).toString())
-                            "disk" -> if (value.size >= 6) put(tags, "DISK", (value[2].toInt() and 255).toString())
+                            "trkn" -> if (value.size >= 6) put(tags, "TRKN", (((value[2].toInt() and 255) shl 8) or (value[3].toInt() and 255)).toString())
+                            "disk" -> if (value.size >= 6) put(tags, "DISK", (((value[2].toInt() and 255) shl 8) or (value[3].toInt() and 255)).toString())
                             else -> {
                                 val text = when (dataType) {
                                     2 -> String(value, Charsets.UTF_16)
