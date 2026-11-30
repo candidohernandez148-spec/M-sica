@@ -17,6 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
 
+internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
+    uri !in indexedUris && uri !in excludedUris
+
 internal fun normalizeLibraryFolderPath(path: String): String =
     path.trim().trim('/').replace(Regex("/+"), "/")
 
@@ -335,6 +338,8 @@ class LocalMusicLibrary(private val context: Context) {
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
         val excludedUris = excludedTrackUris()
+        // Existing URIs are loaded once; metadata/artwork/codec extraction is reserved for new files.
+        val indexedUris = database.localTrackDao().getIndexedTrackUris().toHashSet()
         val pending = ArrayDeque<Pair<DocumentFile, String>>()
         pending.addLast(root to "")
         while (pending.isNotEmpty()) {
@@ -348,11 +353,14 @@ class LocalMusicLibrary(private val context: Context) {
                         pending.addLast(child to nextPath)
                     }
                 } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name) &&
-                    !isLibraryFolderExcluded(relativePath, excludedPaths)
+                    !isLibraryFolderExcluded(relativePath, excludedPaths) &&
+                    shouldIndexLibraryTrack(child.uri.toString(), indexedUris, excludedUris)
                 ) {
                     runCatching { readTrack(child, relativePath) }.getOrNull()
-                        ?.takeIf { it.uri.toString() !in excludedUris }
-                        ?.let { scanned.add(shareArtwork(it, artworkByAlbum)) }
+                        ?.let { track ->
+                            indexedUris.add(track.uri.toString())
+                            scanned.add(shareArtwork(track, artworkByAlbum))
+                        }
                 }
             }
         }
@@ -385,6 +393,7 @@ class LocalMusicLibrary(private val context: Context) {
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
         val excludedUris = excludedTrackUris()
+        val indexedUris = database.localTrackDao().getIndexedTrackUris().toHashSet()
         context.contentResolver.query(
             collection,
             projection,
@@ -407,9 +416,14 @@ class LocalMusicLibrary(private val context: Context) {
                 } else {
                     "Almacenamiento compartido"
                 }
-                if (isLibraryFolderExcluded(folderPath, excludedPaths) || uri.toString() in excludedUris) continue
+                if (isLibraryFolderExcluded(folderPath, excludedPaths) ||
+                    !shouldIndexLibraryTrack(uri.toString(), indexedUris, excludedUris)
+                ) continue
                 runCatching { readTrackFromUri(uri, name, folderPath) }
-                    .getOrNull()?.let { scanned.add(shareArtwork(it, artworkByAlbum)) }
+                    .getOrNull()?.let { track ->
+                        indexedUris.add(track.uri.toString())
+                        scanned.add(shareArtwork(track, artworkByAlbum))
+                    }
             }
         }
         persistScannedTracks(scanned)
