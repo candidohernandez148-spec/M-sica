@@ -43,9 +43,9 @@ class LocalMusicLibrary(private val context: Context) {
 
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
-        database.localTrackDao().getAll().map { row ->
+        deduplicateArtwork(database.localTrackDao().getAll().map { row ->
             toLocalTrack(row).withOverride(overrides[row.uri])
-        }
+        })
     }
 
     suspend fun saveMetadata(
@@ -108,7 +108,7 @@ class LocalMusicLibrary(private val context: Context) {
 
     companion object {
         private const val MAX_LYRICS_CHARS = 200_000
-        private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
+        private const val MAX_ARTWORK_BYTES = 256 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
     }
@@ -231,11 +231,14 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
+        val artworkSharedTracks = deduplicateArtwork(scanned)
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
-        val found = scanned.map { it.withOverride(overrides[it.uri.toString()]) }.sortedBy { it.title.lowercase() }
+        val found = artworkSharedTracks
+            .map { it.withOverride(overrides[it.uri.toString()]) }
+            .sortedBy { it.title.lowercase() }
         database.withTransaction {
             database.localTrackDao().deleteAll()
-            database.localTrackDao().insertAll(scanned.map {
+            database.localTrackDao().insertAll(artworkSharedTracks.map {
                 LocalTrackEntity(
                     it.uri.toString(), it.title, it.artist, it.album,
                     it.durationMs, it.artworkBytes, it.lyrics, it.genre, it.folderPath
@@ -243,6 +246,35 @@ class LocalMusicLibrary(private val context: Context) {
             })
         }
         return found
+    }
+
+    /**
+     * Reuses one in-memory cover per artist/album instead of retaining a separate
+     * byte array for every track. Media3 metadata is rebuilt to reference that
+     * same array, so the queue does not keep duplicate cover payloads either.
+     */
+    private fun deduplicateArtwork(tracks: List<LocalMusicTrack>): List<LocalMusicTrack> {
+        val artworkByAlbum = HashMap<String, ByteArray>()
+        return tracks.map { track ->
+            val artwork = track.artworkBytes ?: return@map track
+            val albumKey = "${track.artist.trim().lowercase()}|${track.album.trim().lowercase()}"
+            val sharedArtwork = artworkByAlbum.getOrPut(albumKey) { artwork }
+            if (sharedArtwork === artwork) {
+                track
+            } else {
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .setGenre(track.genre)
+                    .setArtworkData(sharedArtwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build()
+                track.copy(
+                    artworkBytes = sharedArtwork,
+                    mediaItem = track.mediaItem.buildUpon().setMediaMetadata(metadata).build()
+                )
+            }
+        }
     }
 
     /** Reads only adjacent user-owned lyric files; never performs an online lookup. */
