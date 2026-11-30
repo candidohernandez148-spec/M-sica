@@ -235,7 +235,7 @@ class LocalMusicLibrary(private val context: Context) {
                 Uri.parse(row.uri), title, artist, album, row.durationMs,
                 null, item, row.lyrics, genre, row.folderPath.orEmpty(),
                 row.albumArtist, row.year, row.trackNumber, row.discNumber, row.composer,
-                row.lyricist, row.comment, row.publisher, row.copyright, row.rawTagsJson,
+                row.lyricist, row.comment, row.publisher, row.copyright, null,
                 row.lyricsSource, row.codec, row.bitrateKbps, row.sampleRateHz, row.channels,
                 row.bitDepth, row.isLossless
             )
