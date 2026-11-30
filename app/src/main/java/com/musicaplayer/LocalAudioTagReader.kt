@@ -265,20 +265,16 @@ object LocalAudioTagReader {
     }
 
     private fun readMp4(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
-        // ISO-BMFF atoms are walked sequentially, so large mdat payloads are skipped
-        // without being copied into memory. Only bounded metadata atoms are retained.
         val data = DataInputStream(BufferedInputStream(input))
-        return walkMp4Atoms(data, Long.MAX_VALUE, tags, 0)
-    }
-
-    private fun walkMp4Atoms(data: DataInputStream, budget: Long, tags: MutableMap<String, MutableList<String>>, depth: Int): ByteArray? {
-        if (depth > 8) return null
-        var remaining = budget
         var artwork: ByteArray? = null
-        while (remaining >= 8) {
+        var atoms = 0
+        while (atoms++ < 100_000) {
             val header = ByteArray(8)
-            if (runCatching { data.readFully(header) }.isFailure) break
-            var size = be32(header, 0).toLong()
+            val first = data.read()
+            if (first < 0) break
+            header[0] = first.toByte()
+            if (runCatching { data.readFully(header, 1, 7) }.isFailure) break
+            var size = be32(header, 0).toLong() and 0xffffffffL
             val type = String(header, 4, 4, Charsets.ISO_8859_1)
             var headerSize = 8
             if (size == 1L) {
@@ -287,41 +283,76 @@ object LocalAudioTagReader {
                 size = be64(extended, 0)
                 headerSize = 16
             } else if (size == 0L) {
-                size = remaining
+                break
             }
-            val payload = (size - headerSize).coerceAtLeast(0)
-            if (size < headerSize || size > remaining || payload > Int.MAX_VALUE) break
-            val container = type in setOf("moov", "udta", "ilst")
-            val meta = type == "meta"
-            if ((container || meta) && payload <= 32L * 1024 * 1024) {
-                if (meta) skipFully(data, 4)
-                val childBudget = payload - if (meta) 4 else 0
-                val art = walkMp4Atoms(data, childBudget, tags, depth + 1)
-                if (art != null) artwork = art
-                val consumed = childBudget
-                if (consumed < childBudget) skipFully(data, childBudget - consumed)
-            } else if (type == "data" && depth >= 3) {
-                if (payload in 8..MAX_TAG_BLOCK.toLong()) {
-                    val typeAndLocale = ByteArray(8)
-                    data.readFully(typeAndLocale)
-                    val bytes = ByteArray((payload - 8).toInt())
-                    data.readFully(bytes)
-                    val parentKey = ""
-                    if (parentKey.isNotEmpty()) put(tags, parentKey, String(bytes, Charsets.UTF_8))
-                } else skipFully(data, payload)
+            val payloadSize = size - headerSize
+            if (payloadSize < 0 || payloadSize > Int.MAX_VALUE) break
+            val isContainer = type in setOf("moov", "udta", "meta", "ilst", "trak", "mdia", "minf", "stbl")
+            if (isContainer && payloadSize <= 32L * 1024 * 1024) {
+                val payload = ByteArray(payloadSize.toInt())
+                if (runCatching { data.readFully(payload) }.isFailure) break
+                val found = parseMp4Children(payload, type, tags, null, 0)
+                if (found != null) artwork = found
             } else {
-                if (type == "covr" || type.startsWith("©")) {
-                    if (payload in 8..MAX_TAG_BLOCK.toLong()) {
-                        val head = ByteArray(8)
-                        data.readFully(head)
-                        val bytes = ByteArray((payload - 8).toInt())
-                        data.readFully(bytes)
-                        if (type == "covr" && artwork == null) artwork = bytes
-                        else put(tags, mp4Key(type), String(bytes, Charsets.UTF_8))
-                    } else skipFully(data, payload)
-                } else skipFully(data, payload)
+                skipFully(data, payloadSize)
             }
-            remaining -= size
+        }
+        return artwork
+    }
+
+    private fun parseMp4Children(
+        payload: ByteArray,
+        parentType: String,
+        tags: MutableMap<String, MutableList<String>>,
+        itemKey: String?,
+        depth: Int
+    ): ByteArray? {
+        if (depth > 10) return null
+        var offset = if (parentType == "meta") 4 else 0
+        var artwork: ByteArray? = null
+        while (offset + 8 <= payload.size) {
+            var atomSize = be32(payload, offset).toLong() and 0xffffffffL
+            val atomType = String(payload, offset + 4, 4, Charsets.ISO_8859_1)
+            var headerSize = 8
+            if (atomSize == 1L) {
+                if (offset + 16 > payload.size) break
+                atomSize = be64(payload, offset + 8)
+                headerSize = 16
+            } else if (atomSize == 0L) {
+                atomSize = (payload.size - offset).toLong()
+            }
+            if (atomSize < headerSize || atomSize > payload.size - offset) break
+            val bodyStart = offset + headerSize
+            val bodyEnd = offset + atomSize.toInt()
+            val body = payload.copyOfRange(bodyStart, bodyEnd)
+            val childKey = if (parentType == "ilst") atomType else itemKey
+            when {
+                atomType == "data" && itemKey != null -> {
+                    if (body.size >= 8) {
+                        val dataType = be32(body, 0) and 0x00ffffff
+                        val value = body.copyOfRange(8, body.size)
+                        when (itemKey) {
+                            "covr" -> if (artwork == null && value.isNotEmpty()) artwork = value
+                            "trkn" -> if (value.size >= 6) put(tags, "TRKN", (value[2].toInt() and 255).toString())
+                            "disk" -> if (value.size >= 6) put(tags, "DISK", (value[2].toInt() and 255).toString())
+                            else -> {
+                                val text = when (dataType) {
+                                    2 -> String(value, Charsets.UTF_16)
+                                    21, 22 -> value.joinToString("") { "%02x".format(it) }
+                                    else -> String(value, Charsets.UTF_8)
+                                }.trim('\u0000', '\uFEFF', ' ', '\r', '\n')
+                                put(tags, mp4Key(itemKey), text)
+                            }
+                        }
+                    }
+                }
+                atomType in setOf("moov", "udta", "meta", "ilst", "trak", "mdia", "minf", "stbl") ||
+                    (parentType == "ilst" || atomType == "----") -> {
+                    val found = parseMp4Children(body, atomType, tags, childKey, depth + 1)
+                    if (found != null) artwork = found
+                }
+            }
+            offset = bodyEnd
         }
         return artwork
     }
@@ -331,6 +362,7 @@ object LocalAudioTagReader {
         "aART" -> "ALBUMARTIST"; "©gen" -> "GENRE"; "©day" -> "DATE"
         "©wrt" -> "COMPOSER"; "©lyr" -> "LYRICS"; "©cmt" -> "COMMENT"
         "©cpy" -> "COPYRIGHT"; "©pub" -> "PUBLISHER"
+        "trkn" -> "TRACKNUMBER"; "disk" -> "DISCNUMBER"
         else -> atom
     }
 
