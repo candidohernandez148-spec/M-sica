@@ -418,38 +418,6 @@ private fun MornyeMusicApp(player: MediaController) {
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     item {
-                        MornyeGlassSurface(
-                            color = MornyeColors.surface,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Tu colección", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                    Text("${tracks.size} canciones disponibles", color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
-                                }
-                                MornyeGlassSurface(
-                                    color = MornyeColors.accent.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(50.dp),
-                                    modifier = Modifier.clickable {
-                                        player.setMediaItems(tracks.map { it.mediaItem }, 0, 0L)
-                                        player.shuffleModeEnabled = true
-                                        player.prepare()
-                                        player.play()
-                                    }
-                                ) {
-                                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Shuffle, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
-                                        Text("Aleatorio", color = MornyeColors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Álbumes", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("Ver todos", color = MornyeColors.accent, fontSize = 12.sp, modifier = Modifier.clickable { activeTab = "Biblioteca"; section = "Álbumes" })
