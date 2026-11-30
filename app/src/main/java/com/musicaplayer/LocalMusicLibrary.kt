@@ -420,9 +420,9 @@ class LocalMusicLibrary(private val context: Context) {
                     .also { databaseInstance = it }
             }
 
-        private const val SCAN_BATCH_SIZE = 6
+        private const val SCAN_BATCH_SIZE = 4
         private val scanMutex = Mutex()
-        private const val MAX_EMBEDDED_ARTWORK_BYTES = 3 * 1024 * 1024
+        private const val MAX_EMBEDDED_ARTWORK_BYTES = 8 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
         private const val EXCLUDED_FOLDERS = "excluded_folder_paths"
@@ -701,42 +701,51 @@ class LocalMusicLibrary(private val context: Context) {
 
     private fun readTrack(file: DocumentFile, folderPath: String): LocalMusicTrack? {
         val uri = file.uri
-        val fileName = file.name ?: "Pista sin título"
-        val retriever = MediaMetadataRetriever()
-        return try {
-            val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
-            val technical = readAudioTechnicalInfo(uri)
-            val retrieverReady = runCatching { retriever.setDataSource(context, uri); true }.getOrDefault(false)
-            val mediaTitle = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) else null
-            val mediaArtist = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) else null
-            val mediaAlbum = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) else null
-            val title = tags.title ?: mediaTitle?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
-            val artist = tags.artist ?: mediaArtist?.takeIf(String::isNotBlank) ?: "Artista desconocido"
-            val album = tags.album ?: mediaAlbum?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
-            val duration = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L else 0L
-            val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                ?.trim()?.takeIf { it.isNotEmpty() } else null
+        val fileName = runCatching { file.name }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Pista FLAC"
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        if (!LocalAudioFormatPolicy.isSupportedFileName(fileName)) return null
+
+        // A broken/unsupported metadata extractor must never make a valid FLAC
+        // disappear from the library. The filename and URI are sufficient to index it.
+        val tags = runCatching { LocalAudioTagReader.read(context, uri, extension) }
+            .getOrDefault(AudioTagData())
+        val technical = runCatching { readAudioTechnicalInfo(uri) }.getOrNull()
+        val retriever = runCatching { MediaMetadataRetriever() }.getOrNull()
+        try {
+            val retrieverReady = retriever?.let {
+                runCatching { it.setDataSource(context, uri); true }.getOrDefault(false)
+            } == true
+            fun extract(key: Int): String? =
+                if (retrieverReady) runCatching { retriever?.extractMetadata(key) }.getOrNull() else null
+
+            val title = tags.title ?: extract(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
+            val artist = tags.artist ?: extract(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?.takeIf(String::isNotBlank) ?: "Artista desconocido"
+            val album = tags.album ?: extract(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                ?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
+            val duration = extract(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val genre = tags.genre ?: extract(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                ?.trim()?.takeIf { it.isNotEmpty() }
             val artwork = tags.artwork?.let(::preserveEmbeddedArtwork)
             val lyrics = tags.lyrics
             val lyricsSource = if (lyrics != null) "embedded" else null
             val metadata = MediaMetadata.Builder()
                 .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
             val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
-            LocalMusicTrack(
+            return LocalMusicTrack(
                 uri, title, artist, album, duration, artwork, item, lyrics, genre, folderPath,
                 tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
                 tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
-                tags.toRawJson(), lyricsSource, technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
+                tags.toRawJson(), lyricsSource, technical?.mimeType ?: extension.uppercase(),
                 technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
-                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() == "flac"),
+                technical?.isLossless ?: (extension == "flac"),
                 runCatching { file.lastModified() }.getOrDefault(0L),
                 runCatching { file.length() }.getOrDefault(0L)
             )
-        } catch (_: Exception) {
-            null
         } finally {
-            runCatching { retriever.release() }
+            runCatching { retriever?.release() }
         }
     }
 }
