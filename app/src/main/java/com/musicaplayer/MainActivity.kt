@@ -184,7 +184,7 @@ private fun MornyeMusicApp(player: MediaController) {
     fun scan(uri: Uri) {
         scope.launch {
             scanning = true
-            scanMessage = "Leyendo tu biblioteca…"
+            scanMessage = "Añadiendo y actualizando canciones…"
             try {
                 val found = library.scan(uri)
                 tracks = found
@@ -203,7 +203,7 @@ private fun MornyeMusicApp(player: MediaController) {
     fun scanAllAudio() {
         scope.launch {
             scanning = true
-            scanMessage = "Buscando música en el dispositivo y la tarjeta SD…"
+            scanMessage = "Buscando canciones nuevas en el dispositivo y la tarjeta SD…"
             try {
                 val found = library.scanMediaStore()
                 tracks = found
@@ -391,7 +391,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 Icon(Icons.Default.BugReport, contentDescription = "Reporte de fallos", tint = if (crashReport != null) MaterialTheme.colorScheme.error else MornyeColors.secondary)
             }
             IconButton(onClick = { folderPicker.launch(library.savedTreeUri()) }) {
-                Icon(Icons.Default.FolderOpen, contentDescription = "Seleccionar carpeta", tint = MornyeColors.accent)
+                Icon(Icons.Default.FolderOpen, contentDescription = "Agregar música desde una carpeta", tint = MornyeColors.accent)
             }
         }
         if (tracks.isNotEmpty() && activeTab == "Buscar") {
