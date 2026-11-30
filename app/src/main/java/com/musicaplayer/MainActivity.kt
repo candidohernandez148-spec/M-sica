@@ -209,6 +209,7 @@ private fun MornyeMusicApp(player: MediaController) {
         position = 0f
         duration = track.durationMs.toFloat().coerceAtLeast(0f)
         isPreparing = true
+        ListeningHistory.record(context, track)
         player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
         player.prepare()
         player.play()
