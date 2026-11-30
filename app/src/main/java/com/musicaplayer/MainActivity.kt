@@ -844,12 +844,19 @@ private fun MornyeMusicApp(player: MediaController) {
                     .animateContentSize()
                     .padding(top = 8.dp, bottom = 8.dp)
                     .pointerInput(showPlayer) {
-                        detectVerticalDragGestures { change, dragAmount ->
-                            if (dragAmount < -12f) {
-                                showPlayer = true
-                                change.consume()
-                            }
-                        }
+                        var upwardDrag = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { upwardDrag = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                upwardDrag += dragAmount
+                                if (upwardDrag < -40.dp.toPx()) {
+                                    showPlayer = true
+                                    change.consume()
+                                }
+                            },
+                            onDragEnd = { upwardDrag = 0f },
+                            onDragCancel = { upwardDrag = 0f }
+                        )
                     }
                     .clickable { showPlayer = true }
             ) {
