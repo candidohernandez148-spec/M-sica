@@ -67,8 +67,8 @@ class LocalMusicLibrary(private val context: Context) {
             val title = override?.title ?: row.title
             val artist = override?.artist ?: row.artist
             val album = override?.album ?: row.album
-            val genre = override?.genre ?: row.genre
-            val artwork = artworkByAlbum[albumArtworkKey(row.artist, row.album)]
+            val genre = if (override != null) override.genre else row.genre
+            val artwork = artworkByAlbum[albumArtworkKey(row.artist, row.album, row.uri)]
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
@@ -148,7 +148,7 @@ class LocalMusicLibrary(private val context: Context) {
 
     companion object {
         private const val MAX_LYRICS_CHARS = 200_000
-        private const val MAX_ARTWORK_BYTES = 128 * 1024
+        private const val MAX_ARTWORK_BYTES = 64 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
     }
@@ -302,10 +302,15 @@ class LocalMusicLibrary(private val context: Context) {
      * same array, so the queue does not keep duplicate cover payloads either.
      */
     private fun albumArtworkKey(track: LocalMusicTrack): String =
-        albumArtworkKey(track.artist, track.album)
+        albumArtworkKey(track.artist, track.album, track.uri.toString())
 
-    private fun albumArtworkKey(artist: String, album: String): String =
-        "${artist.trim().lowercase()}|${album.trim().lowercase()}"
+    private fun albumArtworkKey(artist: String, album: String, uri: String): String {
+        val normalizedArtist = artist.trim().lowercase()
+        val normalizedAlbum = album.trim().lowercase()
+        return if (normalizedArtist == "artista desconocido" ||
+            normalizedAlbum == "álbum desconocido"
+        ) "track:$uri" else "$normalizedArtist|$normalizedAlbum"
+    }
 
     private fun shareArtwork(
         track: LocalMusicTrack,
