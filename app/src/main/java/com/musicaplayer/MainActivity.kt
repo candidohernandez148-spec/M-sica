@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -961,4 +962,36 @@ private fun MornyeTrackRow(
             }
         }
     }
+}
+
+
+@Composable
+fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
+    val lines = remember(lyrics) { LocalLyricsParser.parse(lyrics) }
+    val activeIndex = remember(lines, positionMs, lyricsOffsetMs) {
+        LocalLyricsParser.activeLineIndex(lines, positionMs, lyricsOffsetMs)
+    }
+    if (lines.isEmpty()) {
+        Column(modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("No hay letras locales", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Coloca un archivo .lrc, .mlrc o .txt junto a la canción.", color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    } else {
+        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            itemsIndexed(lines) { index, line ->
+                Text(
+                    line.text,
+                    color = if (index == activeIndex) MornyeColors.accent else MornyeColors.text.copy(alpha = 0.72f),
+                    fontSize = if (index == activeIndex) 19.sp else 16.sp,
+                    fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun formatTime(milliseconds: Float): String {
+    val total = (milliseconds / 1000).toInt().coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
 }
