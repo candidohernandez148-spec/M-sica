@@ -684,7 +684,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                     "Artistas" -> Icons.Default.Person
                                     "Géneros" -> Icons.Default.Category
                                     "Favoritos" -> Icons.Default.Favorite
-                                    "Listas" -> Icons.Default.QueueMusic
+                                    "Listas" -> Icons.Default.MusicNote
                                     "Duplicados" -> Icons.Default.ContentCopy
                                     else -> Icons.Default.Edit
                                 }
