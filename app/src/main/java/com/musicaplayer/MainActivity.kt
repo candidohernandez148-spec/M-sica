@@ -1019,10 +1019,11 @@ private fun MornyeMusicApp(player: MediaController) {
                             Text(
                                 currentTitle,
                                 color = MornyeColors.text,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2,
+                                softWrap = true,
+                                overflow = TextOverflow.Clip
                             )
                             Text(
                                 currentArtist,
@@ -1347,9 +1348,9 @@ private fun MornyeTrackRow(
             Text(
                 track.title,
                 color = MornyeColors.text,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp,
+                letterSpacing = (-0.15).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
