@@ -499,17 +499,27 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, selectedAlbum to selectedFolder)) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1A1917), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 22.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, selectedAlbum to selectedFolder)) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF201E1A), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 18.dp),
+            Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-                Text(when (activeTab) { "Inicio" -> "Tu colección, a tu manera"; "Biblioteca" -> "Tu música y colecciones"; "Repositorio" -> "Carpetas del dispositivo y SD"; else -> "Busca en tu colección local" }, color = MornyeColors.secondary, fontSize = 14.sp)
+                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.55).sp)
+                Text(when (activeTab) { "Inicio" -> "Tu colección, a tu manera"; "Biblioteca" -> "Tu música y colecciones"; "Repositorio" -> "Carpetas del dispositivo y SD"; else -> "Busca en tu colección local" }, color = MornyeColors.secondary, fontSize = 12.sp)
             }
-            IconButton(onClick = { folderPicker.launch(library.savedTreeUri()) }) {
-                Icon(Icons.Default.FolderOpen, contentDescription = "Agregar música desde una carpeta", tint = MornyeColors.accent)
+            Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                    .background(MornyeColors.surface)
+                    .clickable { folderPicker.launch(library.savedTreeUri()) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.FolderOpen,
+                    contentDescription = "Agregar música desde una carpeta",
+                    tint = MornyeColors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
         if (tracks.isNotEmpty() && activeTab == "Buscar") {
@@ -548,7 +558,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Álbumes", color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -557,8 +567,8 @@ private fun MornyeMusicApp(player: MediaController) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             albums.take(12).forEach { album ->
                                 val first = album.value.first()
-                                Column(Modifier.width(142.dp).clickable { pushNavigationState(); selectedAlbum = album.key; activeTab = "Biblioteca"; section = "Biblioteca" }) {
-                                    MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(16.dp)))
+                                Column(Modifier.width(136.dp).clickable { pushNavigationState(); selectedAlbum = album.key; activeTab = "Biblioteca"; section = "Biblioteca" }) {
+                                    MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(136.dp).clip(RoundedCornerShape(16.dp)))
                                     Text(album.key.first, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
                                     Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -889,7 +899,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     ) {
                         MornyeArtwork(
                             currentArtworkBytes,
-                            Modifier.size(50.dp).clip(RoundedCornerShape(11.dp))
+                            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
                         )
                         Column(
                             Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
@@ -965,7 +975,7 @@ private fun MornyeMusicApp(player: MediaController) {
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1131,7 +1141,7 @@ private fun MornyeTrackRow(
                 color = MornyeColors.text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.15).sp,
+                letterSpacing = (-0.2).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
