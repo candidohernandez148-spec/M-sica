@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -65,8 +66,17 @@ private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
                 inScaled = false
             }
         ) ?: return null
-        artworkBitmapCache.put(cacheKey, decoded)
-        decoded
+        val decodedLargest = maxOf(decoded.width, decoded.height)
+        val result = if (decodedLargest > maxDimension) {
+            val scale = maxDimension.toFloat() / decodedLargest.toFloat()
+            val width = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+            val height = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(decoded, width, height, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } else decoded
+        artworkBitmapCache.put(cacheKey, result)
+        result
     }.getOrNull()
 }
 
