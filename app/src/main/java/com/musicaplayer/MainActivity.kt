@@ -491,7 +491,7 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().edgeSwipeToBack { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1A1917), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 22.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, selectedAlbum to selectedFolder)) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1A1917), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 22.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1157,7 +1157,7 @@ fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, m
 }
 
 
-internal fun Modifier.edgeSwipeToBack(onBack: () -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.edgeSwipeToBack(key: Any?, onBack: () -> Unit): Modifier = pointerInput(key) {
     var startX = 0f
     var dragDistance = 0f
     var triggered = false
