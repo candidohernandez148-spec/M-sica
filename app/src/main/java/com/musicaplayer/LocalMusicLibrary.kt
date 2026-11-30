@@ -3,6 +3,9 @@ package com.musicaplayer
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.AudioFormat
 import android.os.Build
 import android.provider.MediaStore
 import android.net.Uri
@@ -260,6 +263,7 @@ class LocalMusicLibrary(private val context: Context) {
         return try {
             retriever.setDataSource(context, uri)
             val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
+            val technical = readAudioTechnicalInfo(uri)
             val title = tags.title ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 ?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
             val artist = tags.artist ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
@@ -280,8 +284,9 @@ class LocalMusicLibrary(private val context: Context) {
                 tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
                 tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
                 tags.toRawJson(), if (tags.lyrics != null) "embedded" else null,
-                fileName.substringAfterLast('.', "").uppercase(), null, null, null, null, null,
-                fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac", "wav")
+                technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
+                technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
             )
         } catch (_: Exception) {
             null
@@ -429,6 +434,55 @@ class LocalMusicLibrary(private val context: Context) {
         }.getOrNull()
     }
 
+    private data class AudioTechnicalInfo(
+        val mimeType: String?,
+        val bitrateKbps: Int?,
+        val sampleRateHz: Int?,
+        val channels: Int?,
+        val bitDepth: Int?,
+        val isLossless: Boolean
+    )
+
+    private fun readAudioTechnicalInfo(uri: Uri): AudioTechnicalInfo? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (!mime.startsWith("audio/")) continue
+                val bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                    format.getInteger(MediaFormat.KEY_BIT_RATE).takeIf { it > 0 }?.div(1000)
+                } else null
+                val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    format.getInteger(MediaFormat.KEY_SAMPLE_RATE).takeIf { it > 0 }
+                } else null
+                val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).takeIf { it > 0 }
+                } else null
+                val pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                    format.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                } else 0
+                val bitDepth = when (pcmEncoding) {
+                    AudioFormat.ENCODING_PCM_8BIT -> 8
+                    AudioFormat.ENCODING_PCM_16BIT -> 16
+                    AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                    AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 32
+                    else -> if (format.containsKey("bits-per-sample")) {
+                        format.getInteger("bits-per-sample").takeIf { it > 0 }
+                    } else null
+                }
+                val lossless = mime in setOf("audio/flac", "audio/alac", "audio/raw", "audio/wav", "audio/x-wav")
+                return AudioTechnicalInfo(mime, bitrate, sampleRate, channels, bitDepth, lossless)
+            }
+            null
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
     private fun String?.toTagNumber(): Int? = this?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 
     private fun AudioTagData.toRawJson(): String? = runCatching {
@@ -448,6 +502,7 @@ class LocalMusicLibrary(private val context: Context) {
         return try {
             retriever.setDataSource(context, uri)
             val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
+            val technical = readAudioTechnicalInfo(uri)
             val title = tags.title ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 ?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
             val artist = tags.artist ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
@@ -470,9 +525,9 @@ class LocalMusicLibrary(private val context: Context) {
                 uri, title, artist, album, duration, artwork, item, lyrics, genre, folderPath,
                 tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
                 tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
-                tags.toRawJson(), lyricsSource, fileName.substringAfterLast('.', "").uppercase(),
-                null, null, null, null, null,
-                fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac", "wav")
+                tags.toRawJson(), lyricsSource, technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
+                technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
             )
         } catch (_: Exception) {
             null
