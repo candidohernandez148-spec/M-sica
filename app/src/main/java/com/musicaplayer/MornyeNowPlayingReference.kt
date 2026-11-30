@@ -104,7 +104,7 @@ fun MornyeNowPlayingReference(
 
     Column(
         Modifier.fillMaxSize()
-            .edgeSwipeToBack { handleBack() }
+            .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
             .background(rememberMornyePlayerBackdrop(artworkBytes))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 26.dp)
