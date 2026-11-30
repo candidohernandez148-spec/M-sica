@@ -6,6 +6,15 @@ import org.junit.Test
 
 class LibraryFolderExclusionTest {
     @Test
+    fun skipsTracksAlreadyIndexedOrExplicitlyExcluded() {
+        val indexed = setOf("content://music/known.flac")
+        val excluded = setOf("content://music/ignored.flac")
+        assertFalse(shouldIndexLibraryTrack("content://music/known.flac", indexed, emptySet()))
+        assertFalse(shouldIndexLibraryTrack("content://music/ignored.flac", emptySet(), excluded))
+        assertTrue(shouldIndexLibraryTrack("content://music/new.flac", indexed, excluded))
+    }
+
+    @Test
     fun excludesExactFolderAndItsDescendants() {
         val excluded = setOf("Music/Live")
         assertTrue(isLibraryFolderExcluded("Music/Live", excluded))
