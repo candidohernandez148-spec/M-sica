@@ -296,9 +296,11 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
-    val currentLyrics = tracks.firstOrNull {
+    val currentTrack = tracks.firstOrNull {
         it.uri.toString() == player.currentMediaItem?.localConfiguration?.uri?.toString()
-    }?.lyrics
+    }
+    val currentLyrics = currentTrack?.lyrics
+    val currentArtworkBytes = currentTrack?.artworkBytes
 
     if (showPlayer) {
         MornyeNowPlaying(
@@ -307,6 +309,7 @@ private fun MornyeMusicApp(player: MediaController) {
             lyricsOffsetMs = playbackPreferences.lyricsOffsetMs,
             title = currentTitle,
             artist = currentArtist,
+            artworkBytes = currentArtworkBytes,
             position = position,
             duration = duration,
             showQueue = showQueue,
@@ -639,7 +642,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         Box(Modifier.fillMaxWidth(miniProgress).height(2.dp).background(MornyeColors.accent))
                     }
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MornyeArtwork(player.mediaMetadata.artworkData, Modifier.size(44.dp))
+                        MornyeArtwork(currentArtworkBytes, Modifier.size(44.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(currentTitle, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(currentArtist, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1)
@@ -775,6 +778,7 @@ private fun MornyeNowPlaying(
     lyricsOffsetMs: Int,
     title: String,
     artist: String,
+    artworkBytes: ByteArray?,
     position: Float,
     duration: Float,
     showQueue: Boolean,
@@ -792,7 +796,7 @@ private fun MornyeNowPlaying(
     LaunchedEffect(position) {
         if (!isSeeking) seekPosition = position
     }
-    Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(player.mediaMetadata.artworkData)).padding(horizontal = 24.dp)) {
+    Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(artworkBytes)).padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -851,7 +855,7 @@ private fun MornyeNowPlaying(
         } else {
             Spacer(Modifier.weight(1f))
             MornyeArtwork(
-                player.mediaMetadata.artworkData,
+                artworkBytes,
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(artworkHeight),
                 RoundedCornerShape(24.dp)
             )

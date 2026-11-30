@@ -1,6 +1,7 @@
 package com.musicaplayer
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.provider.MediaStore
@@ -42,9 +43,47 @@ class LocalMusicLibrary(private val context: Context) {
     val collections by lazy { LibraryCollectionsRepository(database) }
 
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
+        val dao = database.localTrackDao()
+        val rows = dao.getAllMetadata()
+        val rowsByUri = rows.associateBy { it.uri }
+
+        // Compact legacy databases without ever loading every full-size BLOB at once.
+        dao.keepOneArtworkPerAlbum()
+        val artworkByAlbum = HashMap<String, ByteArray>()
+        for (uri in dao.getArtworkTrackUris()) {
+            val row = rowsByUri[uri] ?: continue
+            val compactArtwork = dao.getArtwork(uri)?.let(::normalizeArtwork)
+            if (compactArtwork == null) {
+                dao.updateArtwork(uri, null)
+            } else {
+                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album, row.uri), compactArtwork)
+                dao.updateArtwork(uri, compactArtwork)
+            }
+        }
+
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
-        database.localTrackDao().getAll().map { row ->
-            toLocalTrack(row).withOverride(overrides[row.uri])
+        rows.map { row ->
+            val override = overrides[row.uri]
+            val title = override?.title ?: row.title
+            val artist = override?.artist ?: row.artist
+            val album = override?.album ?: row.album
+            val genre = if (override != null) override.genre else row.genre
+            val artwork = artworkByAlbum[albumArtworkKey(row.artist, row.album, row.uri)]
+            val metadata = MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .setGenre(genre)
+                .build()
+            val item = MediaItem.Builder()
+                .setMediaId(row.uri)
+                .setUri(Uri.parse(row.uri))
+                .setMediaMetadata(metadata)
+                .build()
+            LocalMusicTrack(
+                Uri.parse(row.uri), title, artist, album, row.durationMs,
+                artwork, item, row.lyrics, genre, row.folderPath.orEmpty()
+            )
         }
     }
 
@@ -73,7 +112,6 @@ class LocalMusicLibrary(private val context: Context) {
             .setArtist(override.artist)
             .setAlbumTitle(override.album)
             .setGenre(override.genre)
-            .apply { artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }
             .build()
         val updatedItem = mediaItem.buildUpon().setMediaMetadata(metadata).build()
         return copy(
@@ -91,9 +129,6 @@ class LocalMusicLibrary(private val context: Context) {
             .setArtist(row.artist)
             .setAlbumTitle(row.album)
             .setGenre(row.genre)
-            .apply {
-                row.artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
-            }
             .build()
         val item = MediaItem.Builder()
             .setMediaId(row.uri)
@@ -108,7 +143,7 @@ class LocalMusicLibrary(private val context: Context) {
 
     companion object {
         private const val MAX_LYRICS_CHARS = 200_000
-        private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
+        private const val MAX_ARTWORK_BYTES = 64 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
     }
@@ -125,6 +160,7 @@ class LocalMusicLibrary(private val context: Context) {
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val scanned = mutableListOf<LocalMusicTrack>()
+        val artworkByAlbum = HashMap<String, ByteArray>()
         val pending = ArrayDeque<Pair<DocumentFile, String>>()
         pending.addLast(root to "")
         while (pending.isNotEmpty()) {
@@ -136,7 +172,9 @@ class LocalMusicLibrary(private val context: Context) {
                     val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
                     pending.addLast(child to nextPath)
                 } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name)) {
-                    runCatching { readTrack(child, relativePath) }.getOrNull()?.let(scanned::add)
+                    runCatching { readTrack(child, relativePath) }.getOrNull()?.let {
+                        scanned.add(shareArtwork(it, artworkByAlbum))
+                    }
                 }
             }
         }
@@ -166,6 +204,7 @@ class LocalMusicLibrary(private val context: Context) {
             )
         }
         val scanned = mutableListOf<LocalMusicTrack>()
+        val artworkByAlbum = HashMap<String, ByteArray>()
         context.contentResolver.query(
             collection,
             projection,
@@ -189,7 +228,7 @@ class LocalMusicLibrary(private val context: Context) {
                     "Almacenamiento compartido"
                 }
                 runCatching { readTrackFromUri(uri, name, folderPath) }
-                    .getOrNull()?.let(scanned::add)
+                    .getOrNull()?.let { scanned.add(shareArtwork(it, artworkByAlbum)) }
             }
         }
         persistScannedTracks(scanned)
@@ -209,13 +248,12 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L
             val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() }
-            val artwork = retriever.embeddedPicture?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val artwork = retriever.embeddedPicture?.let(::normalizeArtwork)?.takeIf { it.size <= MAX_ARTWORK_BYTES }
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
                 .setGenre(genre)
-                .apply { if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
                 .build()
             val item = MediaItem.Builder()
                 .setMediaId(uri.toString())
@@ -231,19 +269,108 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
+        val artworkSharedTracks = deduplicateArtwork(scanned)
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
-        val found = scanned.map { it.withOverride(overrides[it.uri.toString()]) }.sortedBy { it.title.lowercase() }
+        val found = artworkSharedTracks
+            .map { it.withOverride(overrides[it.uri.toString()]) }
+            .sortedBy { it.title.lowercase() }
         database.withTransaction {
             database.localTrackDao().deleteAll()
-            database.localTrackDao().insertAll(scanned.map {
+            val persistedArtworkAlbums = HashSet<String>()
+            database.localTrackDao().insertAll(artworkSharedTracks.map { track ->
+                val artwork = track.artworkBytes?.takeIf {
+                    persistedArtworkAlbums.add(albumArtworkKey(track))
+                }
                 LocalTrackEntity(
-                    it.uri.toString(), it.title, it.artist, it.album,
-                    it.durationMs, it.artworkBytes, it.lyrics, it.genre, it.folderPath
+                    track.uri.toString(), track.title, track.artist, track.album,
+                    track.durationMs, artwork, track.lyrics, track.genre, track.folderPath
                 )
             })
         }
         return found
     }
+
+    /**
+     * Reuses one in-memory cover per artist/album instead of retaining a separate
+     * byte array for every track. Media3 metadata is rebuilt to reference that
+     * same array, so the queue does not keep duplicate cover payloads either.
+     */
+    private fun albumArtworkKey(track: LocalMusicTrack): String =
+        albumArtworkKey(track.artist, track.album, track.uri.toString())
+
+    private fun albumArtworkKey(artist: String, album: String, uri: String): String {
+        val normalizedArtist = artist.trim().lowercase()
+        val normalizedAlbum = album.trim().lowercase()
+        return if (normalizedArtist == "artista desconocido" ||
+            normalizedAlbum == "álbum desconocido"
+        ) "track:$uri" else "$normalizedArtist|$normalizedAlbum"
+    }
+
+    private fun shareArtwork(
+        track: LocalMusicTrack,
+        artworkByAlbum: MutableMap<String, ByteArray>
+    ): LocalMusicTrack {
+        val artwork = track.artworkBytes ?: return track
+        val sharedArtwork = artworkByAlbum.getOrPut(albumArtworkKey(track)) { artwork }
+        if (sharedArtwork === artwork) return track
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+            .setGenre(track.genre)
+            .build()
+        return track.copy(
+            artworkBytes = sharedArtwork,
+            mediaItem = track.mediaItem.buildUpon().setMediaMetadata(metadata).build()
+        )
+    }
+
+    private fun deduplicateArtwork(tracks: List<LocalMusicTrack>): List<LocalMusicTrack> {
+        val artworkByAlbum = HashMap<String, ByteArray>()
+        tracks.forEach { track ->
+            track.artworkBytes?.let { artworkByAlbum.putIfAbsent(albumArtworkKey(track), it) }
+        }
+        return tracks.map { track ->
+            val sharedArtwork = artworkByAlbum[albumArtworkKey(track)]
+            if (sharedArtwork == null || sharedArtwork === track.artworkBytes) track
+            else {
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .setGenre(track.genre)
+                    .build()
+                track.copy(
+                    artworkBytes = sharedArtwork,
+                    mediaItem = track.mediaItem.buildUpon().setMediaMetadata(metadata).build()
+                )
+            }
+        }
+    }
+
+    /** Converts large embedded covers to small JPEG thumbnails before retaining them. */
+    private fun normalizeArtwork(source: ByteArray): ByteArray? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 256) {
+            sampleSize *= 2
+        }
+        val bitmap = BitmapFactory.decodeByteArray(
+            source,
+            0,
+            source.size,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        ) ?: return@runCatching null
+        try {
+            val output = java.io.ByteArrayOutputStream()
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, output)
+            output.toByteArray().takeIf { it.size <= MAX_ARTWORK_BYTES }
+        } finally {
+            bitmap.recycle()
+        }
+    }.getOrNull()
 
     /** Reads only adjacent user-owned lyric files; never performs an online lookup. */
     private fun readSidecarLyrics(audioFile: DocumentFile): String? {
@@ -291,16 +418,13 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L
             val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() }
-            val artwork = retriever.embeddedPicture?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val artwork = retriever.embeddedPicture?.let(::normalizeArtwork)?.takeIf { it.size <= MAX_ARTWORK_BYTES }
             val lyrics = readSidecarLyrics(file)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
                 .setGenre(genre)
-                .apply {
-                    if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                }
                 .build()
             val item = MediaItem.Builder()
                 .setMediaId(uri.toString())

@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
+private const val MAX_ARTWORK_DECODE_DIMENSION = 512
+
 @Composable
 fun MornyeArtwork(
     bytes: ByteArray?,
@@ -26,7 +28,23 @@ fun MornyeArtwork(
     shape: Shape = RoundedCornerShape(12.dp)
 ) {
     val bitmap = remember(bytes) {
-        bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+        bytes?.let { artwork ->
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(artwork, 0, artwork.size, bounds)
+                val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                var sampleSize = 1
+                while (largestDimension / sampleSize > MAX_ARTWORK_DECODE_DIMENSION) {
+                    sampleSize *= 2
+                }
+                BitmapFactory.decodeByteArray(
+                    artwork,
+                    0,
+                    artwork.size,
+                    BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                )
+            }.getOrNull()
+        }
     }
     Box(
         modifier = modifier.clip(shape).background(MornyeColors.elevated),
