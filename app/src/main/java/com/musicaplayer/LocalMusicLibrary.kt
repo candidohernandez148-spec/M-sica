@@ -489,42 +489,6 @@ class LocalMusicLibrary(private val context: Context) {
         persistScannedTracks(scanned)
     }
 
-    private fun readTrackFromUri(uri: Uri, fileName: String, folderPath: String): LocalMusicTrack? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
-            val technical = readAudioTechnicalInfo(uri)
-            val retrieverReady = runCatching { retriever.setDataSource(context, uri); true }.getOrDefault(false)
-            val mediaTitle = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) else null
-            val mediaArtist = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) else null
-            val mediaAlbum = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) else null
-            val title = tags.title ?: mediaTitle?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
-            val artist = tags.artist ?: mediaArtist?.takeIf(String::isNotBlank) ?: "Artista desconocido"
-            val album = tags.album ?: mediaAlbum?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
-            val duration = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L else 0L
-            val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = tags.artwork?.let(::preserveEmbeddedArtwork)
-            val metadata = MediaMetadata.Builder()
-                .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
-            val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
-            LocalMusicTrack(
-                uri, title, artist, album, duration, artwork, item, tags.lyrics, genre, folderPath,
-                tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
-                tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
-                tags.toRawJson(), if (tags.lyrics != null) "embedded" else null,
-                technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
-                technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
-                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
-            )
-        } catch (_: Exception) {
-            null
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
-
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
         val artworkSharedTracks = deduplicateArtwork(scanned)
         database.withTransaction {
