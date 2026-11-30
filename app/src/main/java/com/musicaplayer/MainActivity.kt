@@ -261,7 +261,7 @@ private fun MornyeMusicApp(player: MediaController) {
             // Re-read older library rows once after the schema upgrade without
             // blocking first paint or rescanning the whole music collection.
             scope.launch {
-                runCatching { library.enrichCachedMetadata() }
+                runCatching { library.enrichCachedMetadata { tracks = library.cachedTracks() } }
                 val refreshed = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
                 if (refreshed.isNotEmpty()) tracks = refreshed
             }
