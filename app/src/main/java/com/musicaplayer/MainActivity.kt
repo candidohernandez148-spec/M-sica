@@ -37,26 +37,17 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -65,8 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +77,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -379,7 +367,7 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111A20), MornyeColors.background, Color(0xFF090B0D)))).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF17262A), MornyeColors.background, Color(0xFF080D0F)))).padding(horizontal = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -387,9 +375,6 @@ private fun MornyeMusicApp(player: MediaController) {
             Column(Modifier.weight(1f)) {
                 Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 Text(when (activeTab) { "Inicio" -> "Tu colección, a tu manera"; "Biblioteca" -> "Tu música y colecciones"; "Repositorio" -> "Carpetas del dispositivo y SD"; else -> "Busca en tu colección local" }, color = MornyeColors.secondary, fontSize = 13.sp)
-            }
-            IconButton(onClick = { showCrashReport = true }) {
-                Icon(Icons.Default.BugReport, contentDescription = "Reporte de fallos", tint = if (crashReport != null) MaterialTheme.colorScheme.error else MornyeColors.secondary)
             }
             IconButton(onClick = { folderPicker.launch(library.savedTreeUri()) }) {
                 Icon(Icons.Default.FolderOpen, contentDescription = "Agregar música desde una carpeta", tint = MornyeColors.accent)
@@ -433,27 +418,42 @@ private fun MornyeMusicApp(player: MediaController) {
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     item {
-                        MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { activeTab = "Buscar"; searchFocusRequester.requestFocus(); keyboardController?.show() }) {
-                            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = MornyeColors.secondary)
-                                Text("¿Qué quieres escuchar?", color = MornyeColors.secondary, modifier = Modifier.padding(start = 12.dp), fontSize = 14.sp)
-                            }
-                        }
-                    }
-                    item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf("Canciones" to "Pistas", "Álbumes" to "Álbumes", "Artistas" to "Artistas", "Listas" to "Listas").forEach { item ->
-                                MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).clickable { activeTab = "Biblioteca"; section = item.second }) {
-                                    Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(22.dp))
-                                        Text(item.first, color = MornyeColors.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+                        MornyeGlassSurface(
+                            color = MornyeColors.surface,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Tu colección", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    Text("${tracks.size} canciones disponibles", color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                                }
+                                MornyeGlassSurface(
+                                    color = MornyeColors.accent.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(50.dp),
+                                    modifier = Modifier.clickable {
+                                        player.setMediaItems(tracks.map { it.mediaItem }, 0, 0L)
+                                        player.shuffleModeEnabled = true
+                                        player.prepare()
+                                        player.play()
+                                    }
+                                ) {
+                                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Shuffle, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
+                                        Text("Aleatorio", color = MornyeColors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
                                     }
                                 }
                             }
                         }
                     }
                     item {
-                        Text("Tus álbumes", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Álbumes", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("Ver todos", color = MornyeColors.accent, fontSize = 12.sp, modifier = Modifier.clickable { activeTab = "Biblioteca"; section = "Álbumes" })
+                        }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             albums.take(12).forEach { album ->
                                 val first = album.value.first()
@@ -467,7 +467,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Añadidos a tu biblioteca", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("Canciones", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${tracks.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
                         }
                     }
@@ -488,21 +488,7 @@ private fun MornyeMusicApp(player: MediaController) {
                             }
                         }
                     }
-                    item {
-                        MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable {
-                            if (tracks.isNotEmpty()) {
-                                player.setMediaItems(tracks.map { it.mediaItem }, 0, 0L)
-                                player.shuffleModeEnabled = true
-                                player.prepare()
-                                player.play()
-                            }
-                        }) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Shuffle, contentDescription = null, tint = MornyeColors.accent)
-                                Text("Reproducir toda mi música", color = MornyeColors.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
-                            }
-                        }
-                    }
+
                 }
             }
         } else {
@@ -976,149 +962,6 @@ private fun MornyeTrackRow(
             }
         }
     }
-}
-
-@Composable
-private fun MornyeNowPlaying(
-    player: MediaController,
-    lyrics: String?,
-    lyricsOffsetMs: Int,
-    title: String,
-    artist: String,
-    artworkBytes: ByteArray?,
-    position: Float,
-    duration: Float,
-    showQueue: Boolean,
-    queueVersion: Int,
-    onQueue: () -> Unit,
-    onBack: () -> Unit
-) {
-    var showLyrics by remember { mutableStateOf(false) }
-    var showAudioSettings by remember { mutableStateOf(false) }
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekPosition by remember { mutableFloatStateOf(position) }
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val artworkHeight = (screenHeight * 0.38f).coerceIn(190.dp, 300.dp)
-
-    LaunchedEffect(position) {
-        if (!isSeeking) seekPosition = position
-    }
-    Column(Modifier.fillMaxSize().background(rememberMornyePlayerBackdrop(artworkBytes)).padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text) }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("REPRODUCIENDO", color = MornyeColors.secondary, fontSize = 10.sp, letterSpacing = 2.sp)
-                Text("Biblioteca local", color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Text(
-                "LETRA",
-                color = if (showLyrics) MornyeColors.accent else MornyeColors.secondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { showLyrics = !showLyrics }.padding(horizontal = 8.dp, vertical = 12.dp)
-            )
-            IconButton(onClick = { showAudioSettings = true }) { Icon(Icons.Default.Settings, contentDescription = "Ajustes de audio", tint = MornyeColors.text) }
-            IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, contentDescription = "Cola", tint = MornyeColors.text) }
-        }
-        if (showQueue) {
-            MornyeSectionHeader("A continuación")
-            if (player.mediaItemCount == 0) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("La cola está vacía", color = MornyeColors.secondary, fontSize = 14.sp)
-                }
-            } else {
-                val queueItems = remember(queueVersion) {
-                    (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
-                }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(queueItems, key = { _, item -> item.mediaId }) { index, item ->
-                        val isCurrent = index == player.currentMediaItemIndex
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (isCurrent) MornyeColors.elevated else Color.Transparent)
-                                .clickable { player.seekTo(index, 0L); player.play() }
-                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (isCurrent) MornyeColors.accent else MornyeColors.text, fontSize = 14.sp, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.mediaMetadata.artist?.toString() ?: "", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            IconButton(enabled = index > 0, onClick = { player.moveMediaItem(index, index - 1) }) {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = "Mover pista hacia arriba", tint = if (index > 0) MornyeColors.secondary else MornyeColors.divider, modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(enabled = index < player.mediaItemCount - 1, onClick = { player.moveMediaItem(index, index + 1) }) {
-                                Icon(Icons.Default.ArrowDownward, contentDescription = "Mover pista hacia abajo", tint = if (index < player.mediaItemCount - 1) MornyeColors.secondary else MornyeColors.divider, modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(onClick = { player.removeMediaItem(index) }) {
-                                Icon(Icons.Default.Close, contentDescription = "Quitar de la cola", tint = MornyeColors.secondary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        } else if (showLyrics) {
-            MornyeLyricsPanel(lyrics = lyrics, positionMs = position.toLong(), lyricsOffsetMs = lyricsOffsetMs.toLong(), modifier = Modifier.weight(1f))
-        } else {
-            Spacer(Modifier.weight(1f))
-            MornyeArtwork(
-                artworkBytes,
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(artworkHeight),
-                RoundedCornerShape(24.dp)
-            )
-            Spacer(Modifier.height(30.dp))
-            Text(title, color = MornyeColors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(artist, color = MornyeColors.secondary, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(22.dp))
-            Slider(
-                value = if (duration > 0) seekPosition.coerceIn(0f, duration) else 0f,
-                onValueChange = {
-                    isSeeking = true
-                    seekPosition = it
-                },
-                onValueChangeFinished = {
-                    player.seekTo(seekPosition.toLong())
-                    isSeeking = false
-                },
-                valueRange = 0f..duration.coerceAtLeast(1f),
-                colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = MornyeColors.text,
-                    activeTrackColor = MornyeColors.text,
-                    inactiveTrackColor = MornyeColors.divider
-                )
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(if (isSeeking) seekPosition else position), color = MornyeColors.secondary, fontSize = 11.sp)
-                Text("-${formatTime((duration - (if (isSeeking) seekPosition else position)).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 11.sp)
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (player.shuffleModeEnabled) MornyeColors.accent else MornyeColors.secondary)
-                }
-                IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(32.dp))
-                }
-                MornyeGlassSurface(color = MornyeColors.text, shape = RoundedCornerShape(50), modifier = Modifier.size(68.dp).clickable { if (player.isPlaying) player.pause() else player.play() }) {
-                    Box(contentAlignment = Alignment.Center) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Reproducir o pausar", tint = MornyeColors.background, modifier = Modifier.size(36.dp)) }
-                }
-                IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text, modifier = Modifier.size(32.dp))
-                }
-                IconButton(onClick = {
-                    player.repeatMode = when (player.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        else -> Player.REPEAT_MODE_OFF
-                    }
-                }) {
-                    val repeatIcon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                    Icon(repeatIcon, contentDescription = "Repetición", tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MornyeColors.secondary else MornyeColors.accent)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-        }
-    }
-    if (showAudioSettings) MornyeAudioSettingsDialog(onDismiss = { showAudioSettings = false })
 }
 
 

@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,10 +102,13 @@ fun MornyeNowPlayingReference(
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("REPRODUCIENDO", color = MornyeColors.secondary, fontSize = 10.sp, letterSpacing = 2.sp)
-                Text("Biblioteca local", color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
+            Text(
+                "EN REPRODUCCIÓN",
+                color = MornyeColors.secondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.8.sp
+            )
             Spacer(Modifier.size(48.dp))
         }
 
@@ -165,9 +166,6 @@ fun MornyeNowPlayingReference(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                IconButton(onClick = { showAudioSettings = true }) {
-                    Text("•••", color = MornyeColors.text, fontSize = 20.sp)
-                }
             }
 
             Row(
@@ -176,7 +174,7 @@ fun MornyeNowPlayingReference(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(16.dp))
-                Text("  $audioFormat  ·  audio local", color = MornyeColors.secondary, fontSize = 12.sp)
+                Text("  $audioFormat", color = MornyeColors.secondary, fontSize = 12.sp)
             }
 
             Slider(

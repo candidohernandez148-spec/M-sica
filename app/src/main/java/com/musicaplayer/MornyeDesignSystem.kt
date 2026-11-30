@@ -24,14 +24,14 @@ import androidx.compose.ui.unit.sp
 
 /** Compact, dark Mornye-inspired palette and reusable library primitives. */
 object MornyeColors {
-    val background = Color(0xFF121212)
-    val surface = Color(0xFF181818)
-    val elevated = Color(0xFF242424)
+    val background = Color(0xFF0D1517)
+    val surface = Color(0xFF172124)
+    val elevated = Color(0xFF202D30)
     val text = Color(0xFFF4F5F2)
-    val secondary = Color(0xFFB3B3B3)
+    val secondary = Color(0xFFAABAB5)
     val accent = Color(0xFF1DB954)
-    val divider = Color(0xFF52606A)
-    val glassHighlight = Color(0x66FFFFFF)
+    val divider = Color(0xFF34484A)
+    val glassHighlight = Color(0x33FFFFFF)
 }
 
 @Composable
@@ -41,11 +41,11 @@ fun MornyeSectionHeader(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp),
+        modifier = modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         if (action != null) Text(action, color = MornyeColors.accent, fontSize = 13.sp)
     }
 }
@@ -58,7 +58,7 @@ fun MornyeSurface(
     MornyeGlassSurface(
         color = MornyeColors.surface,
         shape = RoundedCornerShape(18.dp),
-        modifier = modifier.padding(0.dp)
+        modifier = modifier
     ) { Column(Modifier.padding(14.dp), content = { content() }) }
 }
 
@@ -85,16 +85,16 @@ fun MornyeGlassSurface(
 ) {
     val glassBrush = Brush.linearGradient(
         colors = listOf(
-            color.copy(alpha = 0.86f),
-            color.copy(alpha = 0.70f),
-            color.copy(alpha = 0.78f)
+            color.copy(alpha = 0.84f),
+            color.copy(alpha = 0.72f),
+            color.copy(alpha = 0.80f)
         )
     )
     val edgeBrush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.34f),
-            Color.White.copy(alpha = 0.08f),
-            MornyeColors.accent.copy(alpha = 0.18f)
+            Color.White.copy(alpha = 0.22f),
+            Color.White.copy(alpha = 0.07f),
+            MornyeColors.accent.copy(alpha = 0.14f)
         )
     )
     androidx.compose.foundation.layout.Box(
@@ -107,7 +107,7 @@ fun MornyeGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color.White.copy(alpha = 0.10f))
+                .background(Color.White.copy(alpha = 0.08f))
         )
         content()
     }
