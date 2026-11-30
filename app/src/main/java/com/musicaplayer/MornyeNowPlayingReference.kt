@@ -168,7 +168,7 @@ fun MornyeNowPlayingReference(
                 Modifier.size(artworkSize).align(Alignment.CenterHorizontally)
                     .shadow(22.dp, RoundedCornerShape(26.dp)),
                 RoundedCornerShape(26.dp),
-                maxDecodeDimension = 1024
+                maxDecodeDimension = 1600
             )
             Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
 
