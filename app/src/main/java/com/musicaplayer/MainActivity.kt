@@ -262,7 +262,15 @@ private fun MornyeMusicApp(player: MediaController) {
     LaunchedEffect(Unit) {
         favoriteUris = runCatching { library.collections.favoriteUris().toSet() }
             .getOrDefault(emptySet())
-        if (hasAudioPermission) {
+
+        // Restore the persisted library immediately; opening the app must not
+        // trigger a full scan of shared storage on every launch.
+        val cached = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
+        if (cached.isNotEmpty()) {
+            tracks = cached
+            scanMessage = "${cached.size} pistas en tu biblioteca"
+        } else if (hasAudioPermission) {
+            // Build the initial local index only when no library exists yet.
             scanAllAudio()
         } else {
             audioPermissionLauncher.launch(audioPermission)
