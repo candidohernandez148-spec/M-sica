@@ -2,6 +2,8 @@ package com.musicaplayer
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.provider.MediaStore
+import android.os.Build
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
@@ -117,11 +119,43 @@ class LocalMusicLibrary(private val context: Context) {
             .edit().putString(TREE_URI, uri.toString()).apply()
     }
 
+    suspend fun scanDeviceAudio(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.MediaColumns.DISPLAY_NAME)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(MediaStore.MediaColumns.RELATIVE_PATH)
+        }.toTypedArray()
+        val scanned = mutableListOf<LocalMusicTrack>()
+        context.contentResolver.query(
+            collection, projection, null, null,
+            MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameColumn) ?: continue
+                if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
+                val id = cursor.getLong(idColumn)
+                val uri = Uri.withAppendedPath(collection, id.toString())
+                val file = DocumentFile.fromSingleUri(context, uri) ?: continue
+                val folder = if (pathColumn >= 0) cursor.getString(pathColumn).orEmpty().trimEnd('/') else "Música"
+                readTrack(file, folder)?.let(scanned::add)
+            }
+        }
+        persistScannedTracks(scanned)
+    }
+
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val files = mutableListOf<Pair<DocumentFile, String>>()
         collectAudioFiles(root, files, "")
-        val scanned = files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) }
+        persistScannedTracks(files.mapNotNull { (file, folderPath) -> readTrack(file, folderPath) })
+    }
+
+    private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
         val found = scanned.map { it.withOverride(overrides[it.uri.toString()]) }.sortedBy { it.title.lowercase() }
         database.withTransaction {
@@ -133,7 +167,7 @@ class LocalMusicLibrary(private val context: Context) {
                 )
             })
         }
-        found
+        return found
     }
 
     private fun collectAudioFiles(folder: DocumentFile, output: MutableList<Pair<DocumentFile, String>>, relativePath: String) {
