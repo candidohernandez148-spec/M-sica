@@ -1,6 +1,9 @@
 package com.musicaplayer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +29,8 @@ object MornyeColors {
     val text = Color(0xFFF4F5F2)
     val secondary = Color(0xFFB3B3B3)
     val accent = Color(0xFF1DB954)
-    val divider = Color(0xFF303030)
+    val divider = Color(0xFF52606A)
+    val glassHighlight = Color(0x66FFFFFF)
 }
 
 @Composable
@@ -50,10 +54,11 @@ fun MornyeSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(MornyeColors.surface).padding(14.dp),
-        content = { content() }
-    )
+    MornyeGlassSurface(
+        color = MornyeColors.surface,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.padding(0.dp)
+    ) { Column(Modifier.padding(14.dp), content = { content() }) }
 }
 
 @Composable
@@ -61,5 +66,48 @@ fun MornyeTrackText(title: String, subtitle: String, modifier: Modifier = Modifi
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(subtitle, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+
+/**
+ * Lightweight Liquid Glass treatment: translucent layered tint and a fine
+ * reflective stroke. It intentionally avoids per-card backdrop blur so lists
+ * remain smooth on mid-range devices.
+ */
+@Composable
+fun MornyeGlassSurface(
+    color: Color = MornyeColors.surface,
+    shape: Shape = RoundedCornerShape(20.dp),
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val glassBrush = Brush.linearGradient(
+        colors = listOf(
+            color.copy(alpha = 0.86f),
+            color.copy(alpha = 0.70f),
+            color.copy(alpha = 0.78f)
+        )
+    )
+    val edgeBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.34f),
+            Color.White.copy(alpha = 0.08f),
+            MornyeColors.accent.copy(alpha = 0.18f)
+        )
+    )
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .clip(shape)
+            .background(glassBrush)
+            .border(1.dp, edgeBrush, shape)
+    ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.10f))
+        )
+        content()
     }
 }
