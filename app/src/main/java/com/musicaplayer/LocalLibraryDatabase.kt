@@ -137,10 +137,10 @@ interface LocalTrackDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(tracks: List<LocalTrackEntity>)
 
-    @Query("SELECT uri FROM local_tracks WHERE folderPath = :folderPath OR substr(folderPath, 1, length(:descendantPrefix)) = :descendantPrefix")
+    @Query("SELECT uri FROM local_tracks WHERE COALESCE(folderPath, '') = :folderPath OR (:folderPath <> '' AND substr(COALESCE(folderPath, ''), 1, length(:descendantPrefix)) = :descendantPrefix)")
     suspend fun getUrisInFolder(folderPath: String, descendantPrefix: String): List<String>
 
-    @Query("DELETE FROM local_tracks WHERE folderPath = :folderPath OR substr(folderPath, 1, length(:descendantPrefix)) = :descendantPrefix")
+    @Query("DELETE FROM local_tracks WHERE COALESCE(folderPath, '') = :folderPath OR (:folderPath <> '' AND substr(COALESCE(folderPath, ''), 1, length(:descendantPrefix)) = :descendantPrefix)")
     suspend fun deleteFolderTracks(folderPath: String, descendantPrefix: String): Int
 
     @Query("DELETE FROM local_tracks")
