@@ -11,6 +11,13 @@ import androidx.media3.common.PlaybackException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -145,6 +152,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var scanning by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf("Selecciona una carpeta de música para comenzar") }
     var showPlayer by remember { mutableStateOf(false) }
+    var activeTrackUri by remember { mutableStateOf(player.currentMediaItem?.localConfiguration?.uri?.toString()) }
     var showQueue by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var currentTitle by remember { mutableStateOf(player.mediaMetadata.title?.toString() ?: "Nada reproduciéndose") }
@@ -169,6 +177,21 @@ private fun MornyeMusicApp(player: MediaController) {
     var showCrashReport by remember { mutableStateOf(crashReport != null) }
     val audioPermission = remember { if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE }
     var hasAudioPermission by remember { mutableStateOf(context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) }
+
+    fun playTrack(track: LocalMusicTrack) {
+        val index = tracks.indexOfFirst { it.uri == track.uri }
+        if (index < 0) return
+        // Publish the selected track immediately; the mini-player must not wait
+        // for ExoPlayer to finish preparing or emit its first transition event.
+        activeTrackUri = track.uri.toString()
+        currentTitle = track.title
+        currentArtist = track.artist
+        position = 0f
+        duration = track.durationMs.toFloat().coerceAtLeast(0f)
+        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+        player.prepare()
+        player.play()
+    }
 
     fun scan(uri: Uri) {
         scope.launch {
@@ -210,6 +233,49 @@ private fun MornyeMusicApp(player: MediaController) {
                 scanning = false
             }
         }
+    }
+
+    fun navigateBack(): Boolean {
+        keyboardController?.hide()
+        if (showPlayer) {
+            if (showQueue) showQueue = false else showPlayer = false
+            return true
+        }
+        if (selectedAlbum != null) {
+            selectedAlbum = null
+            return true
+        }
+        if (selectedFolder != null) {
+            selectedFolder = null
+            return true
+        }
+        val rootSection = when (activeTab) {
+            "Biblioteca" -> "Biblioteca"
+            "Repositorio" -> "Carpetas"
+            else -> "Pistas"
+        }
+        if (section != rootSection) {
+            section = rootSection
+            return true
+        }
+        if (activeTab != "Inicio") {
+            activeTab = "Inicio"
+            section = "Pistas"
+            query = ""
+            return true
+        }
+        return false
+    }
+
+    BackHandler(
+        enabled = showPlayer || selectedAlbum != null || selectedFolder != null ||
+            section != when (activeTab) {
+                "Biblioteca" -> "Biblioteca"
+                "Repositorio" -> "Carpetas"
+                else -> "Pistas"
+            } || activeTab != "Inicio"
+    ) {
+        navigateBack()
     }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -286,6 +352,7 @@ private fun MornyeMusicApp(player: MediaController) {
 
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                activeTrackUri = mediaItem?.localConfiguration?.uri?.toString()
                 syncCurrentMetadata(mediaItem)
                 position = 0f
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
@@ -298,6 +365,7 @@ private fun MornyeMusicApp(player: MediaController) {
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 queueVersion++
+                activeTrackUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
                 syncCurrentMetadata(player.currentMediaItem)
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -330,7 +398,7 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     // Keep the mini-player's track lookup out of the 500 ms progress recompositions.
-    val currentMediaUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+    val currentMediaUri = activeTrackUri ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
     val currentTrack = remember(tracks, currentMediaUri) {
         tracks.firstOrNull { it.uri.toString() == currentMediaUri }
     }
@@ -363,7 +431,7 @@ private fun MornyeMusicApp(player: MediaController) {
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
-            onBack = { showPlayer = false }
+            onBack = { showQueue = false; showPlayer = false }
         )
         return
     }
@@ -390,7 +458,7 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1A1917), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 22.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1A1917), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 22.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -448,7 +516,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             albums.take(12).forEach { album ->
                                 val first = album.value.first()
-                                Column(Modifier.width(142.dp).clickable { selectedAlbum = album.key; activeTab = "Biblioteca" }) {
+                                Column(Modifier.width(142.dp).clickable { selectedAlbum = album.key; activeTab = "Biblioteca"; section = "Biblioteca" }) {
                                     MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(16.dp)))
                                     Text(album.key.first, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
                                     Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -471,12 +539,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                 favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                             }
                         }) {
-                            val index = tracks.indexOf(track)
-                            if (index >= 0) {
-                                player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                                player.prepare()
-                                player.play()
-                            }
+                            playTrack(track)
                         }
                     }
 
@@ -526,9 +589,7 @@ private fun MornyeMusicApp(player: MediaController) {
                             favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
                         }
                     }) {
-                        val index = tracks.indexOf(track)
-                        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                        player.prepare(); player.play()
+                        playTrack(track)
                     }
                 }
             }
@@ -547,9 +608,7 @@ private fun MornyeMusicApp(player: MediaController) {
                             favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
                         }
                     }) {
-                        val index = tracks.indexOf(track)
-                        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                        player.prepare(); player.play()
+                        playTrack(track)
                     }
                 }
             }
@@ -618,9 +677,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                 favoriteUris = favoriteUris - track.uri.toString()
                             }
                         }) {
-                            val index = tracks.indexOf(track)
-                            player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                            player.prepare(); player.play()
+                            playTrack(track)
                         }
                     }
                 }
@@ -674,12 +731,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                                     Text(formatTime(track.durationMs.toFloat()), color = MornyeColors.text, fontSize = 12.sp)
                                                 }
                                                 IconButton(onClick = {
-                                                    val index = tracks.indexOf(track)
-                                                    if (index >= 0) {
-                                                        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                                                        player.prepare()
-                                                        player.play()
-                                                    }
+                                                    playTrack(track)
                                                 }) {
                                                     Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir para revisar", tint = MornyeColors.accent)
                                                 }
@@ -698,11 +750,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     collections = library.collections,
                     modifier = Modifier.weight(1f),
                     onPlay = { track ->
-                        val index = tracks.indexOf(track)
-                        if (index >= 0) {
-                            player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                            player.prepare(); player.play()
-                        }
+                        playTrack(track)
                     }
                 )
             }
@@ -747,16 +795,18 @@ private fun MornyeMusicApp(player: MediaController) {
                                 favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
                             }
                         }) {
-                            val index = tracks.indexOf(track)
-                            player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
-                            player.prepare(); player.play()
+                            playTrack(track)
                         }
                     }
                 }
             }
         }
         }
-        if (player.currentMediaItem != null) {
+        AnimatedVisibility(
+            visible = activeTrackUri != null || player.currentMediaItem != null,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 })
+        ) {
             MornyeGlassSurface(
                 color = MornyeColors.surface,
                 shape = RoundedCornerShape(18.dp),
@@ -839,6 +889,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     Spacer(Modifier.height(7.dp))
                 }
             }
+        }
         }
         MornyeGlassSurface(
             color = MornyeColors.surface,
@@ -1052,6 +1103,42 @@ fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, m
             }
         }
     }
+}
+
+
+private fun Modifier.edgeSwipeToBack(onBack: () -> Unit): Modifier = pointerInput(onBack) {
+    var startX = 0f
+    var dragDistance = 0f
+    var triggered = false
+    detectHorizontalDragGestures(
+        onDragStart = {
+            startX = it.x
+            dragDistance = 0f
+            triggered = false
+        },
+        onHorizontalDrag = { change, dragAmount ->
+            // Only reserve a narrow left-edge gesture so horizontal album rows
+            // and normal list interactions remain usable.
+            if (!triggered && startX <= 32.dp.toPx() && dragAmount > 0f) {
+                dragDistance += dragAmount
+                if (dragDistance >= 76.dp.toPx()) {
+                    triggered = true
+                    change.consume()
+                    onBack()
+                }
+            }
+        },
+        onDragEnd = {
+            startX = 0f
+            dragDistance = 0f
+            triggered = false
+        },
+        onDragCancel = {
+            startX = 0f
+            dragDistance = 0f
+            triggered = false
+        }
+    )
 }
 
 private fun formatTime(milliseconds: Float): String {
