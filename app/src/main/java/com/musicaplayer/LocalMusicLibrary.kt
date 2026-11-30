@@ -107,6 +107,103 @@ class LocalMusicLibrary(private val context: Context) {
         }
     }
 
+    /**
+     * Enriches rows created by older app versions once after the Room migration.
+     * The cached library is already visible before this IO-only pass starts.
+     * Each batch is committed so an interrupted pass resumes on the next launch.
+     */
+    suspend fun enrichCachedMetadata(): Int = withContext(Dispatchers.IO) {
+        val dao = database.localTrackDao()
+        val artworkByUri = dao.getAlbumArtworks().associate { it.uri to it.artworkBytes }
+        val processedArtworkAlbums = HashSet<String>()
+        dao.getAllMetadata().forEach { row ->
+            if (row.uri in artworkByUri) {
+                processedArtworkAlbums.add(albumArtworkKey(row.artist, row.album, row.uri))
+            }
+        }
+
+        var enriched = 0
+        while (true) {
+            val pending = dao.getTracksNeedingTagScan(24)
+            if (pending.isEmpty()) break
+            val updated = pending.map { row ->
+                runCatching {
+                    val uri = Uri.parse(row.uri)
+                    val fileName = resolveAudioFileName(uri) ?: "audio.\${row.codec?.lowercase() ?: "flac"}"
+                    val extension = fileName.substringAfterLast('.', "").lowercase()
+                    val tags = LocalAudioTagReader.read(context, uri, extension)
+                    val technical = readAudioTechnicalInfo(uri)
+                    val document = runCatching { DocumentFile.fromSingleUri(context, uri) }.getOrNull()
+                    val sidecarLyrics = document?.let { readSidecarLyrics(it) }
+                    val title = tags.title ?: row.title
+                    val artist = tags.artist ?: row.artist
+                    val album = tags.album ?: row.album
+                    val genre = tags.genre ?: row.genre
+                    val lyrics = sidecarLyrics ?: row.lyrics ?: tags.lyrics
+                    val lyricsSource = when {
+                        sidecarLyrics != null -> "sidecar"
+                        row.lyrics != null -> row.lyricsSource ?: "local"
+                        tags.lyrics != null -> "embedded"
+                        else -> row.lyricsSource
+                    }
+                    val artworkKey = albumArtworkKey(artist, album, row.uri)
+                    val parsedArtwork = tags.artwork?.let(::normalizeArtwork)
+                        ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+                    val artwork = row.artworkBytes ?: parsedArtwork?.takeIf {
+                        processedArtworkAlbums.add(artworkKey)
+                    }
+                    row.copy(
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        genre = genre,
+                        lyrics = lyrics,
+                        artworkBytes = artwork,
+                        albumArtist = tags.albumArtist ?: row.albumArtist,
+                        year = tags.year ?: row.year,
+                        trackNumber = tags.trackNumber.toTagNumber() ?: row.trackNumber,
+                        discNumber = tags.discNumber.toTagNumber() ?: row.discNumber,
+                        composer = tags.composer ?: row.composer,
+                        lyricist = tags.lyricist ?: row.lyricist,
+                        comment = tags.comment ?: row.comment,
+                        publisher = tags.publisher ?: row.publisher,
+                        copyright = tags.copyright ?: row.copyright,
+                        rawTagsJson = tags.toRawJson() ?: row.rawTagsJson,
+                        lyricsSource = lyricsSource,
+                        codec = technical?.mimeType ?: row.codec ?: extension.uppercase(),
+                        bitrateKbps = technical?.bitrateKbps ?: row.bitrateKbps,
+                        sampleRateHz = technical?.sampleRateHz ?: row.sampleRateHz,
+                        channels = technical?.channels ?: row.channels,
+                        bitDepth = technical?.bitDepth ?: row.bitDepth,
+                        isLossless = technical?.isLossless ?: row.isLossless
+                            ?: (extension in setOf("flac", "alac")),
+                        tagReadVersion = 1
+                    )
+                }.getOrElse { row.copy(tagReadVersion = 1) }
+            }
+            dao.insertAll(updated)
+            enriched += updated.size
+        }
+        enriched
+    }
+
+    private fun resolveAudioFileName(uri: Uri): String? {
+        val documentName = runCatching { DocumentFile.fromSingleUri(context, uri)?.name }
+            .getOrNull()?.takeIf { it.contains('.') }
+        if (documentName != null) return documentName
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.contains('.') }
+    }
+
     suspend fun saveMetadata(
         track: LocalMusicTrack,
         title: String,
