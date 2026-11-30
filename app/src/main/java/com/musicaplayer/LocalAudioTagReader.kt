@@ -36,8 +36,8 @@ data class AudioTagData(
 }
 
 object LocalAudioTagReader {
-    private const val MAX_TAG_BLOCK = 4 * 1024 * 1024
-    private const val MAX_ARTWORK_BYTES = 3 * 1024 * 1024
+    private const val MAX_TAG_BLOCK = 12 * 1024 * 1024
+    private const val MAX_ARTWORK_BYTES = 8 * 1024 * 1024
     private const val MAX_TEXT = 64 * 1024
 
     fun read(context: Context, uri: Uri, extension: String): AudioTagData {
