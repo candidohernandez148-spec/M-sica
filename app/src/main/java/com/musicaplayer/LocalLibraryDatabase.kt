@@ -166,7 +166,7 @@ interface LibraryCollectionsDao {
     @Insert
     suspend fun createPlaylist(playlist: PlaylistEntity): Long
 
-    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE playlistId = :playlistId")
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, name: String, updatedAt: Long)
 
     @Query("DELETE FROM playlists WHERE id = :playlistId")
