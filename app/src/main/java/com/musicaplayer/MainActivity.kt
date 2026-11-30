@@ -185,6 +185,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var dailyPlaylists by remember { mutableStateOf<List<DailyPlaylistMix>>(emptyList()) }
     var playbackPreferences by remember { mutableStateOf(PlaybackPreferences()) }
     var editingTrack by remember { mutableStateOf<LocalMusicTrack?>(null) }
     var editTitle by remember { mutableStateOf("") }
@@ -377,6 +378,44 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
+    LaunchedEffect(tracks) {
+        if (tracks.isEmpty()) {
+            dailyPlaylists = emptyList()
+        } else {
+            val dateKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val fingerprint = tracks.map { it.uri.toString() }.sorted().joinToString("|").hashCode().toString()
+            val preferences = context.getSharedPreferences("mornye_daily_recommendations", android.content.Context.MODE_PRIVATE)
+            val storedDate = preferences.getString("date", null)
+            val storedFingerprint = preferences.getString("fingerprint", null)
+            val mixes = DailyPlaylistRecommendations.create(tracks, dateKey)
+            val prefix = "Mornye Daily - "
+            val existing = runCatching { library.collections.playlists() }.getOrDefault(emptyList())
+            val isCurrent = storedDate == dateKey && storedFingerprint == fingerprint &&
+                mixes.all { mix -> existing.any { it.name == "$prefix$dateKey - ${mix.key}" } }
+            if (isCurrent) {
+                dailyPlaylists = mixes.mapNotNull { mix ->
+                    val playlist = existing.firstOrNull { it.name == "$prefix$dateKey - ${mix.key}" } ?: return@mapNotNull null
+                    val uris = runCatching { library.collections.playlistTrackUris(playlist.id) }.getOrDefault(emptyList()).toSet()
+                    mix.copy(tracks = mix.tracks.filter { it.uri.toString() in uris })
+                }.filter { it.tracks.isNotEmpty() }
+            } else {
+                existing.filter { it.name.startsWith(prefix) }.forEach { old ->
+                    runCatching { library.collections.deletePlaylist(old.id) }
+                }
+                val created = mutableListOf<DailyPlaylistMix>()
+                mixes.forEach { mix ->
+                    runCatching {
+                        val id = library.collections.createPlaylist("$prefix$dateKey - ${mix.key}")
+                        mix.tracks.forEach { track -> library.collections.addTrack(id, track.uri.toString()) }
+                        created += mix
+                    }
+                }
+                dailyPlaylists = created
+                preferences.edit().putString("date", dateKey).putString("fingerprint", fingerprint).apply()
+            }
+        }
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             private fun syncCurrentMetadata(mediaItem: MediaItem?) {
@@ -558,42 +597,60 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Álbumes", color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("Ver todos", color = MornyeColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { pushNavigationState(); activeTab = "Biblioteca"; section = "Álbumes" })
+                        Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
+                            Text("Recomendadas para ti", color = MornyeColors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Playlists creadas por Música · se renuevan cada día", color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                         }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            albums.take(12).forEach { album ->
-                                val first = album.value.first()
-                                Column(Modifier.width(136.dp).clickable { pushNavigationState(); selectedAlbum = album.key; activeTab = "Biblioteca"; section = "Biblioteca" }) {
-                                    MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(136.dp).clip(RoundedCornerShape(16.dp)))
-                                    Text(album.key.first, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-                                    Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (dailyPlaylists.isEmpty()) {
+                        item {
+                            MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), color = MornyeColors.accent, strokeWidth = 2.dp)
+                                    Text("Preparando tus selecciones diarias…", color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
                                 }
                             }
                         }
                     }
-                    item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Canciones", color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${tracks.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
-                        }
-                    }
-                    items(tracks.take(8), key = { "home-" + it.uri.toString() }) { track ->
-                        MornyeTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
-                            scope.launch {
-                                val uri = track.uri.toString()
-                                val next = uri !in favoriteUris
-                                library.collections.setFavorite(uri, next)
-                                favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
+                    items(dailyPlaylists, key = { it.key }) { mix ->
+                        val first = mix.tracks.firstOrNull()
+                        MornyeGlassSurface(
+                            color = MornyeColors.surface,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val playable = mix.tracks.filter { track -> tracks.any { it.uri == track.uri } }
+                                if (playable.isNotEmpty()) {
+                                    activeTrackUri = playable.first().uri.toString()
+                                    currentTitle = playable.first().title
+                                    currentArtist = playable.first().artist
+                                    position = 0f
+                                    duration = playable.first().durationMs.toFloat().coerceAtLeast(0f)
+                                    isPreparing = true
+                                    player.setMediaItems(playable.map { it.mediaItem }, 0, 0L)
+                                    player.prepare()
+                                    player.play()
+                                }
                             }
-                        }) {
-                            playTrack(track)
+                        ) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (first != null) {
+                                    MornyeArtwork(first.artworkBytes, Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)))
+                                } else {
+                                    Box(Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)).background(MornyeColors.elevated), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent)
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+                                    Text(mix.title, color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(mix.subtitle, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                                    Text("${mix.tracks.size} canciones", color = MornyeColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp))
+                                }
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir playlist", tint = MornyeColors.accent, modifier = Modifier.size(26.dp))
+                            }
                         }
                     }
-
                 }
             }
         } else {
