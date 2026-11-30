@@ -165,6 +165,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var activeTrackUri by remember { mutableStateOf(player.currentMediaItem?.localConfiguration?.uri?.toString()) }
     var showQueue by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
+    var isPreparing by remember { mutableStateOf(false) }
     var currentTitle by remember { mutableStateOf(player.mediaMetadata.title?.toString() ?: "Nada reproduciéndose") }
     var currentArtist by remember { mutableStateOf(player.mediaMetadata.artist?.toString() ?: "Tu música local") }
     var position by remember { mutableFloatStateOf(0f) }
@@ -199,6 +200,7 @@ private fun MornyeMusicApp(player: MediaController) {
         currentArtist = track.artist
         position = 0f
         duration = track.durationMs.toFloat().coerceAtLeast(0f)
+        isPreparing = true
         player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
         player.prepare()
         player.play()
@@ -390,7 +392,8 @@ private fun MornyeMusicApp(player: MediaController) {
                 syncCurrentMetadata(player.currentMediaItem)
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
+                isPreparing = playbackState == Player.STATE_BUFFERING
+                duration = player.duration.takeIf { it > 0 }?.toFloat() ?: duration
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 queueVersion++
@@ -398,6 +401,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 syncCurrentMetadata(player.currentMediaItem)
             }
             override fun onPlayerError(error: PlaybackException) {
+                isPreparing = false
                 crashReport = CrashReporter.recordPlaybackError(
                     context = context,
                     error = error,
@@ -892,15 +896,24 @@ private fun MornyeMusicApp(player: MediaController) {
                         }
                         IconButton(
                             onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            enabled = !isPreparing,
                             modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(MornyeColors.accent)
                         ) {
-                            Icon(
-                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Reproducir o pausar",
-                                tint = MornyeColors.background,
-                                modifier = Modifier.size(23.dp)
-                            )
+                            if (isPreparing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = MornyeColors.background,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = "Reproducir o pausar",
+                                    tint = MornyeColors.background,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
                         }
                         IconButton(
                             onClick = { player.seekToNextMediaItem() },
