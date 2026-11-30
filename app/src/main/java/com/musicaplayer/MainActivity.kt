@@ -224,9 +224,17 @@ private fun MornyeMusicApp(player: MediaController) {
             scanning = true
             scanMessage = "Añadiendo y actualizando canciones…"
             try {
+                val cachedBeforeScan = tracks.ifEmpty {
+                    runCatching { library.cachedTracks() }.getOrDefault(emptyList())
+                }
                 val found = library.scan(uri)
-                tracks = found
-                scanMessage = if (found.isEmpty()) "No se encontraron archivos compatibles en esta carpeta" else "${found.size} pistas en tu biblioteca"
+                tracks = preserveCachedTracksOnEmptyScan(found, cachedBeforeScan)
+                scanMessage = when {
+                    found.isNotEmpty() -> "${tracks.size} pistas en tu biblioteca"
+                    cachedBeforeScan.isNotEmpty() ->
+                        "La carpeta no respondió; conservamos tus ${cachedBeforeScan.size} canciones guardadas"
+                    else -> "No se encontraron archivos compatibles en esta carpeta"
+                }
             } catch (error: Exception) {
                 scanMessage = when (error) {
                     is SecurityException -> "Se perdió el permiso de la carpeta. Selecciónala nuevamente."
@@ -243,12 +251,16 @@ private fun MornyeMusicApp(player: MediaController) {
             scanning = true
             scanMessage = "Buscando canciones nuevas en el dispositivo y la tarjeta SD…"
             try {
+                val cachedBeforeScan = tracks.ifEmpty {
+                    runCatching { library.cachedTracks() }.getOrDefault(emptyList())
+                }
                 val found = library.scanMediaStore()
-                tracks = found
-                scanMessage = if (found.isEmpty()) {
-                    "No se encontraron FLAC compatibles. Comprueba que la tarjeta SD esté montada y que Android haya indexado la música."
-                } else {
-                    "${found.size} pistas encontradas en el dispositivo y la tarjeta SD"
+                tracks = preserveCachedTracksOnEmptyScan(found, cachedBeforeScan)
+                scanMessage = when {
+                    found.isNotEmpty() -> "${tracks.size} pistas encontradas en el dispositivo y la tarjeta SD"
+                    cachedBeforeScan.isNotEmpty() ->
+                        "No se pudo completar la búsqueda; conservamos tus ${cachedBeforeScan.size} canciones guardadas"
+                    else -> "No se encontraron FLAC compatibles. Comprueba que la tarjeta SD esté montada y que Android haya indexado la música."
                 }
             } catch (_: SecurityException) {
                 hasAudioPermission = false
