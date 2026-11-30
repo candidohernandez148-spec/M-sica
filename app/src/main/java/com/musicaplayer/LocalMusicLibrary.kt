@@ -184,7 +184,7 @@ private fun resolveReadableSafLibraryRoot(
     throw java.io.IOException("No se pudo confirmar el acceso a la carpeta de música", lastError)
 }
 
-/** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
+/** Scans only user-granted SAF folders. No global MediaStore scan, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
     private val database by lazy {
         Room.databaseBuilder(
@@ -701,9 +701,8 @@ class LocalMusicLibrary(private val context: Context) {
             val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() } else null
             val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
-            val sidecarLyrics = readSidecarLyrics(file)
-            val lyrics = sidecarLyrics ?: tags.lyrics
-            val lyricsSource = if (sidecarLyrics != null) "sidecar" else if (tags.lyrics != null) "embedded" else null
+            val lyrics = tags.lyrics
+            val lyricsSource = if (lyrics != null) "embedded" else null
             val metadata = MediaMetadata.Builder()
                 .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
             val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
