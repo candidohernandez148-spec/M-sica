@@ -19,6 +19,6 @@ class PreserveCachedLibraryTest {
 
     @Test
     fun emptyScanWithNoCacheRemainsEmpty() {
-        assertEquals(emptyList<String>(), preserveCachedTracksOnEmptyScan(emptyList(), emptyList()))
+        assertEquals(emptyList<String>(), preserveCachedTracksOnEmptyScan(emptyList<String>(), emptyList<String>()))
     }
 }
