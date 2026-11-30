@@ -3,6 +3,9 @@ package com.musicaplayer
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.AudioFormat
 import android.os.Build
 import android.provider.MediaStore
 import android.net.Uri
@@ -25,7 +28,24 @@ data class LocalMusicTrack(
     val mediaItem: MediaItem,
     val lyrics: String? = null,
     val genre: String? = null,
-    val folderPath: String = ""
+    val folderPath: String = "",
+    val albumArtist: String? = null,
+    val year: String? = null,
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null,
+    val composer: String? = null,
+    val lyricist: String? = null,
+    val comment: String? = null,
+    val publisher: String? = null,
+    val copyright: String? = null,
+    val rawTagsJson: String? = null,
+    val lyricsSource: String? = null,
+    val codec: String? = null,
+    val bitrateKbps: Int? = null,
+    val sampleRateHz: Int? = null,
+    val channels: Int? = null,
+    val bitDepth: Int? = null,
+    val isLossless: Boolean? = null
 )
 
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
@@ -36,7 +56,7 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7)
             .build()
     }
 
@@ -78,9 +98,111 @@ class LocalMusicLibrary(private val context: Context) {
                 .build()
             LocalMusicTrack(
                 Uri.parse(row.uri), title, artist, album, row.durationMs,
-                artwork, item, row.lyrics, genre, row.folderPath.orEmpty()
+                artwork, item, row.lyrics, genre, row.folderPath.orEmpty(),
+                row.albumArtist, row.year, row.trackNumber, row.discNumber, row.composer,
+                row.lyricist, row.comment, row.publisher, row.copyright, row.rawTagsJson,
+                row.lyricsSource, row.codec, row.bitrateKbps, row.sampleRateHz, row.channels,
+                row.bitDepth, row.isLossless
             )
         }
+    }
+
+    /**
+     * Enriches rows created by older app versions once after the Room migration.
+     * The cached library is already visible before this IO-only pass starts.
+     * Each batch is committed so an interrupted pass resumes on the next launch.
+     */
+    suspend fun enrichCachedMetadata(onBatch: suspend () -> Unit = {}): Int = withContext(Dispatchers.IO) {
+        val dao = database.localTrackDao()
+        val artworkByUri = dao.getAlbumArtworks().associate { it.uri to it.artworkBytes }
+        val processedArtworkAlbums = HashSet<String>()
+        dao.getAllMetadata().forEach { row ->
+            if (row.uri in artworkByUri) {
+                processedArtworkAlbums.add(albumArtworkKey(row.artist, row.album, row.uri))
+            }
+        }
+
+        var enriched = 0
+        while (true) {
+            val pending = dao.getTracksNeedingTagScan(24)
+            if (pending.isEmpty()) break
+            val updated = pending.map { row ->
+                runCatching {
+                    val uri = Uri.parse(row.uri)
+                    val fileName = resolveAudioFileName(uri) ?: "audio.bin"
+                    val extension = fileName.substringAfterLast('.', "").lowercase()
+                    val tags = LocalAudioTagReader.read(context, uri, extension)
+                    val technical = readAudioTechnicalInfo(uri)
+                    val document = runCatching { DocumentFile.fromSingleUri(context, uri) }.getOrNull()
+                    val sidecarLyrics = document?.let { readSidecarLyrics(it) }
+                    val title = tags.title ?: row.title
+                    val artist = tags.artist ?: row.artist
+                    val album = tags.album ?: row.album
+                    val genre = tags.genre ?: row.genre
+                    val lyrics = sidecarLyrics ?: row.lyrics ?: tags.lyrics
+                    val lyricsSource = when {
+                        sidecarLyrics != null -> "sidecar"
+                        row.lyrics != null -> row.lyricsSource ?: "local"
+                        tags.lyrics != null -> "embedded"
+                        else -> row.lyricsSource
+                    }
+                    val artworkKey = albumArtworkKey(artist, album, row.uri)
+                    val parsedArtwork = tags.artwork?.let(::normalizeArtwork)
+                        ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+                    val artwork = row.artworkBytes ?: parsedArtwork?.takeIf {
+                        processedArtworkAlbums.add(artworkKey)
+                    }
+                    row.copy(
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        genre = genre,
+                        lyrics = lyrics,
+                        artworkBytes = artwork,
+                        albumArtist = tags.albumArtist ?: row.albumArtist,
+                        year = tags.year ?: row.year,
+                        trackNumber = tags.trackNumber.toTagNumber() ?: row.trackNumber,
+                        discNumber = tags.discNumber.toTagNumber() ?: row.discNumber,
+                        composer = tags.composer ?: row.composer,
+                        lyricist = tags.lyricist ?: row.lyricist,
+                        comment = tags.comment ?: row.comment,
+                        publisher = tags.publisher ?: row.publisher,
+                        copyright = tags.copyright ?: row.copyright,
+                        rawTagsJson = tags.toRawJson() ?: row.rawTagsJson,
+                        lyricsSource = lyricsSource,
+                        codec = technical?.mimeType ?: row.codec ?: extension.uppercase(),
+                        bitrateKbps = technical?.bitrateKbps ?: row.bitrateKbps,
+                        sampleRateHz = technical?.sampleRateHz ?: row.sampleRateHz,
+                        channels = technical?.channels ?: row.channels,
+                        bitDepth = technical?.bitDepth ?: row.bitDepth,
+                        isLossless = technical?.isLossless ?: row.isLossless
+                            ?: (extension in setOf("flac", "alac")),
+                        tagReadVersion = 1
+                    )
+                }.getOrElse { row.copy(tagReadVersion = 1) }
+            }
+            dao.insertAll(updated)
+            enriched += updated.size
+            withContext(Dispatchers.Main) { onBatch() }
+        }
+        enriched
+    }
+
+    private fun resolveAudioFileName(uri: Uri): String? {
+        val documentName = runCatching { DocumentFile.fromSingleUri(context, uri)?.name }
+            .getOrNull()?.takeIf { it.contains('.') }
+        if (documentName != null) return documentName
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.contains('.') }
     }
 
     suspend fun saveMetadata(
@@ -133,7 +255,11 @@ class LocalMusicLibrary(private val context: Context) {
             .build()
         return LocalMusicTrack(
             Uri.parse(row.uri), row.title, row.artist, row.album,
-            row.durationMs, row.artworkBytes, item, row.lyrics, row.genre, row.folderPath.orEmpty()
+            row.durationMs, row.artworkBytes, item, row.lyrics, row.genre, row.folderPath.orEmpty(),
+            row.albumArtist, row.year, row.trackNumber, row.discNumber, row.composer,
+            row.lyricist, row.comment, row.publisher, row.copyright, row.rawTagsJson,
+            row.lyricsSource, row.codec, row.bitrateKbps, row.sampleRateHz, row.channels,
+            row.bitDepth, row.isLossless
         )
     }
 
@@ -233,30 +359,33 @@ class LocalMusicLibrary(private val context: Context) {
     private fun readTrackFromUri(uri: Uri, fileName: String, folderPath: String): LocalMusicTrack? {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, uri)
-            val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                ?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
-            val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                ?.takeIf(String::isNotBlank) ?: "Artista desconocido"
-            val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                ?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
-            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L
-            val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                ?.trim()?.takeIf { it.isNotEmpty() }
-            val artwork = retriever.embeddedPicture?.let(::normalizeArtwork)?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
+            val technical = readAudioTechnicalInfo(uri)
+            val retrieverReady = runCatching { retriever.setDataSource(context, uri); true }.getOrDefault(false)
+            val mediaTitle = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) else null
+            val mediaArtist = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) else null
+            val mediaAlbum = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) else null
+            val title = tags.title ?: mediaTitle?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
+            val artist = tags.artist ?: mediaArtist?.takeIf(String::isNotBlank) ?: "Artista desconocido"
+            val album = tags.album ?: mediaAlbum?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
+            val duration = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L else 0L
+            val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                ?.trim()?.takeIf { it.isNotEmpty() } else null
+            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::normalizeArtwork)
+                ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
             val metadata = MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setGenre(genre)
-                .build()
-            val item = MediaItem.Builder()
-                .setMediaId(uri.toString())
-                .setUri(uri)
-                .setMediaMetadata(metadata)
-                .build()
-            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, null, genre, folderPath)
+                .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
+            val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
+            LocalMusicTrack(
+                uri, title, artist, album, duration, artwork, item, tags.lyrics, genre, folderPath,
+                tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
+                tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
+                tags.toRawJson(), if (tags.lyrics != null) "embedded" else null,
+                technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
+                technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
+            )
         } catch (_: Exception) {
             null
         } finally {
@@ -276,7 +405,11 @@ class LocalMusicLibrary(private val context: Context) {
                 }
                 LocalTrackEntity(
                     track.uri.toString(), track.title, track.artist, track.album,
-                    track.durationMs, artwork, track.lyrics, track.genre, track.folderPath
+                    track.durationMs, artwork, track.lyrics, track.genre, track.folderPath,
+                    track.albumArtist, track.year, track.trackNumber, track.discNumber, track.composer,
+                    track.lyricist, track.comment, track.publisher, track.copyright, track.rawTagsJson,
+                    track.lyricsSource, track.codec, track.bitrateKbps, track.sampleRateHz, track.channels,
+                    track.bitDepth, track.isLossless
                 )
             })
         }
@@ -399,35 +532,101 @@ class LocalMusicLibrary(private val context: Context) {
         }.getOrNull()
     }
 
+    private data class AudioTechnicalInfo(
+        val mimeType: String?,
+        val bitrateKbps: Int?,
+        val sampleRateHz: Int?,
+        val channels: Int?,
+        val bitDepth: Int?,
+        val isLossless: Boolean
+    )
+
+    private fun readAudioTechnicalInfo(uri: Uri): AudioTechnicalInfo? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (!mime.startsWith("audio/")) continue
+                val bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                    format.getInteger(MediaFormat.KEY_BIT_RATE).takeIf { it > 0 }?.div(1000)
+                } else null
+                val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    format.getInteger(MediaFormat.KEY_SAMPLE_RATE).takeIf { it > 0 }
+                } else null
+                val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).takeIf { it > 0 }
+                } else null
+                val pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                    format.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                } else 0
+                val bitDepth = when (pcmEncoding) {
+                    AudioFormat.ENCODING_PCM_8BIT -> 8
+                    AudioFormat.ENCODING_PCM_16BIT -> 16
+                    AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                    AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 32
+                    else -> if (format.containsKey("bits-per-sample")) {
+                        format.getInteger("bits-per-sample").takeIf { it > 0 }
+                    } else null
+                }
+                val lossless = mime in setOf("audio/flac", "audio/alac", "audio/raw", "audio/wav", "audio/x-wav")
+                return AudioTechnicalInfo(mime, bitrate, sampleRate, channels, bitDepth, lossless)
+            }
+            null
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun String?.toTagNumber(): Int? = this?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+
+    private fun AudioTagData.toRawJson(): String? = runCatching {
+        val json = org.json.JSONObject()
+        values.forEach { (key, entries) ->
+            val array = org.json.JSONArray()
+            entries.forEach { value -> array.put(value) }
+            json.put(key, array)
+        }
+        json.toString()
+    }.getOrNull()
+
     private fun readTrack(file: DocumentFile, folderPath: String): LocalMusicTrack? {
         val uri = file.uri
+        val fileName = file.name ?: "Pista sin título"
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, uri)
-            val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                ?.takeIf(String::isNotBlank) ?: file.name?.substringBeforeLast('.') ?: "Pista sin título"
-            val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                ?.takeIf(String::isNotBlank) ?: "Artista desconocido"
-            val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                ?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
-            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L
-            val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                ?.trim()?.takeIf { it.isNotEmpty() }
-            val artwork = retriever.embeddedPicture?.let(::normalizeArtwork)?.takeIf { it.size <= MAX_ARTWORK_BYTES }
-            val lyrics = readSidecarLyrics(file)
+            val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
+            val technical = readAudioTechnicalInfo(uri)
+            val retrieverReady = runCatching { retriever.setDataSource(context, uri); true }.getOrDefault(false)
+            val mediaTitle = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) else null
+            val mediaArtist = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) else null
+            val mediaAlbum = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) else null
+            val title = tags.title ?: mediaTitle?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
+            val artist = tags.artist ?: mediaArtist?.takeIf(String::isNotBlank) ?: "Artista desconocido"
+            val album = tags.album ?: mediaAlbum?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
+            val duration = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L else 0L
+            val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                ?.trim()?.takeIf { it.isNotEmpty() } else null
+            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::normalizeArtwork)
+                ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val sidecarLyrics = readSidecarLyrics(file)
+            val lyrics = sidecarLyrics ?: tags.lyrics
+            val lyricsSource = if (sidecarLyrics != null) "sidecar" else if (tags.lyrics != null) "embedded" else null
             val metadata = MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setGenre(genre)
-                .build()
-            val item = MediaItem.Builder()
-                .setMediaId(uri.toString())
-                .setUri(uri)
-                .setMediaMetadata(metadata)
-                .build()
-            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, lyrics, genre, folderPath)
+                .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
+            val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
+            LocalMusicTrack(
+                uri, title, artist, album, duration, artwork, item, lyrics, genre, folderPath,
+                tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
+                tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
+                tags.toRawJson(), lyricsSource, technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
+                technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
+            )
         } catch (_: Exception) {
             null
         } finally {
