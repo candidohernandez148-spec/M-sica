@@ -297,7 +297,7 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     BackHandler(
-        enabled = showPlayer || selectedAlbum != null || selectedFolder != null ||
+        enabled = showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedFolder != null ||
             section != when (activeTab) {
                 "Biblioteca" -> "Biblioteca"
                 "Repositorio" -> "Carpetas"
