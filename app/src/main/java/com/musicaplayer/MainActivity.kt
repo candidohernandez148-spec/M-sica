@@ -752,7 +752,7 @@ private fun MornyeMusicApp(player: MediaController) {
         if (player.currentMediaItem != null) {
             MornyeGlassSurface(
                 color = MornyeColors.elevated,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(19.dp),
                 modifier = Modifier.fillMaxWidth()
                     .padding(top = 8.dp, bottom = 8.dp)
                     .pointerInput(showPlayer) {
@@ -766,23 +766,70 @@ private fun MornyeMusicApp(player: MediaController) {
                     .clickable { showPlayer = true }
             ) {
                 Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 11.dp, end = 9.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MornyeArtwork(
+                            currentArtworkBytes,
+                            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                        Column(
+                            Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                currentTitle,
+                                color = MornyeColors.text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                currentArtist,
+                                color = MornyeColors.secondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(MornyeColors.accent)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "Reproducir o pausar",
+                                tint = MornyeColors.background,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { player.seekToNextMediaItem() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = "Siguiente",
+                                tint = MornyeColors.text,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                    }
                     val miniProgress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(MornyeColors.divider)) {
-                        Box(Modifier.fillMaxWidth(miniProgress).height(2.dp).background(MornyeColors.accent))
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp)
+                            .clip(RoundedCornerShape(50)).background(MornyeColors.divider)
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(miniProgress).height(3.dp)
+                                .clip(RoundedCornerShape(50)).background(MornyeColors.accent)
+                        )
                     }
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MornyeArtwork(currentArtworkBytes, Modifier.size(44.dp))
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(currentTitle, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(currentArtist, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1)
-                        }
-                        IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
-                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Reproducir o pausar", tint = MornyeColors.text)
-                        }
-                        IconButton(onClick = { player.seekToNextMediaItem() }) {
-                            Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text)
-                        }
-                    }
+                    Spacer(Modifier.height(7.dp))
                 }
             }
         }
