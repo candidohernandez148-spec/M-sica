@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -100,20 +101,14 @@ fun MornyeNowPlayingReference(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                "‹",
-                color = MornyeColors.text,
-                fontSize = 34.sp,
-                modifier = Modifier.clip(RoundedCornerShape(24.dp)).padding(horizontal = 10.dp, vertical = 2.dp)
-                    .then(Modifier),
-            )
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text)
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("REPRODUCIENDO", color = MornyeColors.secondary, fontSize = 10.sp, letterSpacing = 2.sp)
                 Text("Biblioteca local", color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-            IconButton(onClick = onBack) {
-                Text("⌄", color = MornyeColors.text, fontSize = 28.sp)
-            }
+            Spacer(Modifier.size(48.dp))
         }
 
         if (showQueue) {
@@ -196,8 +191,8 @@ fun MornyeNowPlayingReference(
                 )
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(displayedPosition), color = MornyeColors.secondary, fontSize = 12.sp)
-                Text("-${formatTime((duration - displayedPosition).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 12.sp)
+                Text(formatNowPlayingTime(displayedPosition), color = MornyeColors.secondary, fontSize = 12.sp)
+                Text("-${formatNowPlayingTime((duration - displayedPosition).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 12.sp)
             }
 
             Row(
@@ -274,4 +269,9 @@ fun MornyeNowPlayingReference(
         }
     }
     if (showAudioSettings) MornyeAudioSettingsDialog(onDismiss = { showAudioSettings = false })
+}
+
+private fun formatNowPlayingTime(milliseconds: Float): String {
+    val total = (milliseconds / 1000).toInt().coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
 }
