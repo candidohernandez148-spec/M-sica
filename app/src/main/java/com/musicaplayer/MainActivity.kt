@@ -364,9 +364,13 @@ private fun MornyeMusicApp(player: MediaController) {
                     it.uri == uri && it.isReadPermission
                 }
             }.getOrDefault(false)
-            library.rememberTree(uri)
-            if (permissionPersisted) MusicLibraryScanScheduler.ensureScheduled(context)
-            scan(uri)
+            if (permissionPersisted) {
+                library.rememberTree(uri)
+                MusicLibraryScanScheduler.ensureScheduled(context)
+                scan(uri)
+            } else {
+                scanMessage = "Android no conservó el permiso de esta carpeta. Vuelve a seleccionarla y acepta el acceso."
+            }
         }
     }
 
