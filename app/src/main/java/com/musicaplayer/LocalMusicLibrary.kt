@@ -30,6 +30,16 @@ internal fun <T> preserveCachedTracksOnEmptyScan(
 internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
     uri !in indexedUris && uri !in excludedUris
 
+/** Providers may omit either field; refresh only when at least one reported value changed. */
+internal fun isTrackSourceChanged(
+    previousModifiedAt: Long,
+    previousSizeBytes: Long,
+    currentModifiedAt: Long,
+    currentSizeBytes: Long
+): Boolean =
+    (currentModifiedAt > 0L && currentModifiedAt != previousModifiedAt) ||
+        (currentSizeBytes > 0L && currentSizeBytes != previousSizeBytes)
+
 internal fun normalizeLibraryFolderPath(path: String): String =
     path.trim().trim('/').replace(Regex("/+"), "/")
 
@@ -69,7 +79,9 @@ data class LocalMusicTrack(
     val sampleRateHz: Int? = null,
     val channels: Int? = null,
     val bitDepth: Int? = null,
-    val isLossless: Boolean? = null
+    val isLossless: Boolean? = null,
+    val sourceModifiedAt: Long = 0L,
+    val sourceSizeBytes: Long = 0L
 )
 
 
@@ -192,7 +204,7 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7, LocalLibraryDatabase.MIGRATION_7_8, LocalLibraryDatabase.MIGRATION_8_9)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7, LocalLibraryDatabase.MIGRATION_7_8, LocalLibraryDatabase.MIGRATION_8_9, LocalLibraryDatabase.MIGRATION_9_10)
             .build()
     }
 
@@ -459,7 +471,8 @@ class LocalMusicLibrary(private val context: Context) {
         val excludedPaths = excludedFolderPaths()
         val excludedUris = excludedTrackUris()
         // Existing URIs are loaded once; metadata/artwork/codec extraction is reserved for new files.
-        val indexedUris = database.localTrackDao().getIndexedTrackUris().toHashSet()
+        val sourceStates = database.localTrackDao().getTrackSourceStates().associateBy { it.uri }.toMutableMap()
+        val indexedUris = sourceStates.keys.toHashSet()
         val pending = ArrayDeque<Pair<DocumentFile, String>>()
         val visitedFolders = HashSet<String>()
         pending.addLast(root to "")
@@ -476,13 +489,29 @@ class LocalMusicLibrary(private val context: Context) {
                     }
                 } else if (LocalAudioFormatPolicy.isSupportedFileName(childName) &&
                     !isLibraryFolderExcluded(relativePath, excludedPaths) &&
-                    shouldIndexLibraryTrack(child.document.uri.toString(), indexedUris, excludedUris)
+                    child.document.uri.toString() !in excludedUris
                 ) {
-                    runCatching { readTrack(child.document, relativePath) }.getOrNull()
-                        ?.let { track ->
-                            indexedUris.add(track.uri.toString())
-                            scanned.add(shareArtwork(track, artworkByAlbum))
-                        }
+                    val childUri = child.document.uri.toString()
+                    val previous = sourceStates[childUri]
+                    val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
+                    val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
+                    val isNew = childUri !in indexedUris
+                    val changed = previous != null && isTrackSourceChanged(
+                        previous.sourceModifiedAt,
+                        previous.sourceSizeBytes,
+                        currentModifiedAt,
+                        currentSizeBytes
+                    )
+                    if (isNew || changed) {
+                        runCatching { readTrack(child.document, relativePath) }.getOrNull()
+                            ?.let { track ->
+                                indexedUris.add(childUri)
+                                sourceStates[childUri] = LocalTrackSourceState(
+                                    childUri, track.sourceModifiedAt, track.sourceSizeBytes
+                                )
+                                scanned.add(shareArtwork(track, artworkByAlbum))
+                            }
+                    }
                 }
             }
         }
@@ -505,7 +534,9 @@ class LocalMusicLibrary(private val context: Context) {
                     track.albumArtist, track.year, track.trackNumber, track.discNumber, track.composer,
                     track.lyricist, track.comment, track.publisher, track.copyright, track.rawTagsJson,
                     track.lyricsSource, track.codec, track.bitrateKbps, track.sampleRateHz, track.channels,
-                    track.bitDepth, track.isLossless
+                    track.bitDepth, track.isLossless,
+                    sourceModifiedAt = track.sourceModifiedAt,
+                    sourceSizeBytes = track.sourceSizeBytes
                 )
             })
         }
@@ -676,7 +707,9 @@ class LocalMusicLibrary(private val context: Context) {
                 tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
                 tags.toRawJson(), lyricsSource, technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
                 technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
-                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac")),
+                runCatching { file.lastModified() }.getOrDefault(0L),
+                runCatching { file.length() }.getOrDefault(0L)
             )
         } catch (_: Exception) {
             null
