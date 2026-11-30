@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -79,6 +80,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -145,6 +149,8 @@ private fun MornyeMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val library = remember(context) { LocalMusicLibrary(context) }
     val scope = rememberCoroutineScope()
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
     var tracks by remember { mutableStateOf<List<LocalMusicTrack>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf("Selecciona una carpeta de música para comenzar") }
@@ -365,7 +371,7 @@ private fun MornyeMusicApp(player: MediaController) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
                 singleLine = true,
                 placeholder = { Text("Buscar en tu música") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -666,6 +672,50 @@ private fun MornyeMusicApp(player: MediaController) {
                         IconButton(onClick = { player.seekToNextMediaItem() }) {
                             Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text)
                         }
+                    }
+                }
+            }
+        }
+        Surface(
+            color = MornyeColors.surface,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val destinations = listOf(
+                    Triple("Inicio", Icons.Default.Home, "Pistas"),
+                    Triple("Biblioteca", Icons.Default.LibraryMusic, "Álbumes"),
+                    Triple("Repositorio", Icons.Default.FolderOpen, "Carpetas"),
+                    Triple("Buscar", Icons.Default.Search, "Buscar")
+                )
+                destinations.forEach { (label, icon, destination) ->
+                    val selected = when (destination) {
+                        "Buscar" -> false
+                        else -> section == destination && selectedAlbum == null && selectedFolder == null
+                    }
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                            .clickable {
+                                selectedAlbum = null
+                                selectedFolder = null
+                                when (destination) {
+                                    "Buscar" -> {
+                                        section = "Pistas"
+                                        searchFocusRequester.requestFocus()
+                                        keyboardController?.show()
+                                    }
+                                    else -> section = destination
+                                }
+                            }
+                            .padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(icon, contentDescription = label, tint = if (selected) MornyeColors.accent else MornyeColors.secondary, modifier = Modifier.size(23.dp))
+                        Text(label, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
