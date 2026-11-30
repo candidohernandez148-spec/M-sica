@@ -56,7 +56,7 @@ class LocalMusicLibrary(private val context: Context) {
             if (compactArtwork == null) {
                 dao.updateArtwork(uri, null)
             } else {
-                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album), compactArtwork)
+                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album, row.uri), compactArtwork)
                 dao.updateArtwork(uri, compactArtwork)
             }
         }
