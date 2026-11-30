@@ -312,14 +312,20 @@ private fun MornyeMusicApp(player: MediaController) {
 
     LaunchedEffect(player) {
         while (true) {
-            if (player.isPlaying) position = player.currentPosition.coerceAtLeast(0).toFloat()
-            duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
+            if (player.isPlaying) {
+                val nextPosition = player.currentPosition.coerceAtLeast(0).toFloat()
+                if (position != nextPosition) position = nextPosition
+            }
+            val nextDuration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
+            if (duration != nextDuration) duration = nextDuration
             delay(500)
         }
     }
 
-    val currentTrack = tracks.firstOrNull {
-        it.uri.toString() == player.currentMediaItem?.localConfiguration?.uri?.toString()
+    // Keep the mini-player's track lookup out of the 500 ms progress recompositions.
+    val currentMediaUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+    val currentTrack = remember(tracks, currentMediaUri) {
+        tracks.firstOrNull { it.uri.toString() == currentMediaUri }
     }
     val currentLyrics = currentTrack?.lyrics
     val currentArtworkBytes = currentTrack?.artworkBytes ?: player.mediaMetadata.artworkData
@@ -355,12 +361,22 @@ private fun MornyeMusicApp(player: MediaController) {
         return
     }
 
-    val visibleTracks = tracks.filter {
-        query.isBlank() || listOfNotNull(it.title, it.artist, it.album, it.genre).any { value -> value.contains(query, ignoreCase = true) }
+    // Memoize library projections: playback progress updates must not regroup the
+    // entire library while the mini-player is visible.
+    val visibleTracks = remember(tracks, query) {
+        tracks.filter {
+            query.isBlank() || listOfNotNull(it.title, it.artist, it.album, it.genre).any { value -> value.contains(query, ignoreCase = true) }
+        }
     }
-    val albums = visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
-    val artists = visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
-    val folders = visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
+    val albums = remember(visibleTracks) {
+        visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
+    }
+    val artists = remember(visibleTracks) {
+        visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
+    }
+    val folders = remember(visibleTracks) {
+        visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
+    }
     val duplicateGroups = remember(tracks) {
         DuplicateTrackDetector.findGroups(tracks.map {
             DuplicateCandidate(it.uri.toString(), it.title, it.artist, it.durationMs)
