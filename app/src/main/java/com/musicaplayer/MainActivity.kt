@@ -1,12 +1,9 @@
 package com.musicaplayer
 
-import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
-import android.content.pm.PackageManager
 import androidx.media3.common.PlaybackException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -199,8 +196,6 @@ private fun MornyeMusicApp(player: MediaController) {
     var metadataSaveError by remember { mutableStateOf<String?>(null) }
     var crashReport by remember { mutableStateOf(CrashReporter.read(context)) }
     var showCrashReport by remember { mutableStateOf(crashReport != null) }
-    val audioPermission = remember { if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE }
-    var hasAudioPermission by remember { mutableStateOf(context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) }
 
     fun playTrack(track: LocalMusicTrack) {
         val index = tracks.indexOfFirst { it.uri == track.uri }
@@ -224,37 +219,22 @@ private fun MornyeMusicApp(player: MediaController) {
             scanning = true
             scanMessage = "Añadiendo y actualizando canciones…"
             try {
+                val cachedBeforeScan = tracks.ifEmpty {
+                    runCatching { library.cachedTracks() }.getOrDefault(emptyList())
+                }
                 val found = library.scan(uri)
-                tracks = found
-                scanMessage = if (found.isEmpty()) "No se encontraron archivos compatibles en esta carpeta" else "${found.size} pistas en tu biblioteca"
+                tracks = preserveCachedTracksOnEmptyScan(found, cachedBeforeScan)
+                scanMessage = when {
+                    found.isNotEmpty() -> "${tracks.size} pistas en tu biblioteca"
+                    cachedBeforeScan.isNotEmpty() ->
+                        "La carpeta no respondió; conservamos tus ${cachedBeforeScan.size} canciones guardadas"
+                    else -> "No se encontraron archivos compatibles en esta carpeta"
+                }
             } catch (error: Exception) {
                 scanMessage = when (error) {
                     is SecurityException -> "Se perdió el permiso de la carpeta. Selecciónala nuevamente."
                     else -> "No se pudo leer esta carpeta. Comprueba el acceso e inténtalo otra vez."
                 }
-            } finally {
-                scanning = false
-            }
-        }
-    }
-
-    fun scanAllAudio() {
-        scope.launch {
-            scanning = true
-            scanMessage = "Buscando canciones nuevas en el dispositivo y la tarjeta SD…"
-            try {
-                val found = library.scanMediaStore()
-                tracks = found
-                scanMessage = if (found.isEmpty()) {
-                    "No se encontraron FLAC compatibles. Comprueba que la tarjeta SD esté montada y que Android haya indexado la música."
-                } else {
-                    "${found.size} pistas encontradas en el dispositivo y la tarjeta SD"
-                }
-            } catch (_: SecurityException) {
-                hasAudioPermission = false
-                scanMessage = "Falta el permiso para leer música. Concédelo para buscar tus FLAC."
-            } catch (_: Exception) {
-                scanMessage = "No se pudo explorar la biblioteca. Puedes seleccionar la carpeta de la tarjeta SD manualmente."
             } finally {
                 scanning = false
             }
@@ -322,25 +302,6 @@ private fun MornyeMusicApp(player: MediaController) {
         navigateBack()
     }
 
-    val audioPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasAudioPermission = granted
-        if (granted) {
-            scanAllAudio()
-        } else {
-            scanMessage = "Permiso de música denegado. Puedes concederlo en Ajustes o elegir la carpeta de la tarjeta SD."
-            library.savedTreeUri()?.let { savedUri ->
-                val persisted = runCatching {
-                    context.contentResolver.persistedUriPermissions.any {
-                        it.uri == savedUri && it.isReadPermission
-                    }
-                }.getOrDefault(false)
-                if (persisted) scan(savedUri)
-            }
-        }
-    }
-
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val permissionPersisted = runCatching {
@@ -352,9 +313,13 @@ private fun MornyeMusicApp(player: MediaController) {
                     it.uri == uri && it.isReadPermission
                 }
             }.getOrDefault(false)
-            library.rememberTree(uri)
-            if (permissionPersisted) MusicLibraryScanScheduler.ensureScheduled(context)
-            scan(uri)
+            if (permissionPersisted) {
+                library.rememberTree(uri)
+                MusicLibraryScanScheduler.ensureScheduled(context)
+                scan(uri)
+            } else {
+                scanMessage = "Android no conservó el permiso de esta carpeta. Vuelve a seleccionarla y acepta el acceso."
+            }
         }
     }
 
@@ -389,13 +354,14 @@ private fun MornyeMusicApp(player: MediaController) {
                 it.uri == savedTreeUri && it.isReadPermission
             }
         if (savedTreeUri != null && hasSavedTreeGrant) {
+            // Keep the Room snapshot on screen; background work discovers additions
+            // without making every app launch look like a fresh full-library scan.
             MusicLibraryScanScheduler.ensureScheduled(context)
-            scan(savedTreeUri)
-        } else if (cached.isEmpty() && hasAudioPermission) {
-            // Legacy first-run path only; a selected SAF folder takes precedence.
-            scanAllAudio()
+            if (cached.isEmpty()) scan(savedTreeUri)
+        } else if (savedTreeUri != null) {
+            scanMessage = "La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso."
         } else if (cached.isEmpty()) {
-            audioPermissionLauncher.launch(audioPermission)
+            scanMessage = "Selecciona tu carpeta de música para crear la biblioteca local"
         }
     }
 
@@ -731,11 +697,6 @@ private fun MornyeMusicApp(player: MediaController) {
                     Spacer(Modifier.height(12.dp))
                     Text("Tu biblioteca empieza aquí", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(scanMessage, color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    if (!hasAudioPermission) {
-                        MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 18.dp).clickable { audioPermissionLauncher.launch(audioPermission) }) {
-                            Text("Permitir acceso a música", color = MornyeColors.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                        }
-                    }
                     MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 10.dp).clickable { folderPicker.launch(null) }) {
                         Text("Elegir carpeta de la SD", color = MornyeColors.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     }

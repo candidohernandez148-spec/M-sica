@@ -1,12 +1,13 @@
 package com.musicaplayer
 
 import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.AudioFormat
-import android.os.Build
-import android.provider.MediaStore
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
@@ -17,8 +18,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
 
+/**
+ * An unavailable or temporarily unreadable SAF root can produce an empty scan.
+ * Never let that transient result hide a previously restored local library.
+ */
+internal fun <T> preserveCachedTracksOnEmptyScan(
+    scanned: List<T>,
+    cached: List<T>
+): List<T> = if (scanned.isEmpty() && cached.isNotEmpty()) cached else scanned
+
 internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
     uri !in indexedUris && uri !in excludedUris
+
+/** Providers may omit either field; refresh only when at least one reported value changed. */
+internal fun isTrackSourceChanged(
+    previousModifiedAt: Long,
+    previousSizeBytes: Long,
+    currentModifiedAt: Long,
+    currentSizeBytes: Long
+): Boolean =
+    (currentModifiedAt > 0L && currentModifiedAt != previousModifiedAt) ||
+        (currentSizeBytes > 0L && currentSizeBytes != previousSizeBytes)
 
 internal fun normalizeLibraryFolderPath(path: String): String =
     path.trim().trim('/').replace(Regex("/+"), "/")
@@ -59,10 +79,124 @@ data class LocalMusicTrack(
     val sampleRateHz: Int? = null,
     val channels: Int? = null,
     val bitDepth: Int? = null,
-    val isLossless: Boolean? = null
+    val isLossless: Boolean? = null,
+    val sourceModifiedAt: Long = 0L,
+    val sourceSizeBytes: Long = 0L
 )
 
-/** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
+
+/** SAF directory entry built from one DocumentsProvider cursor row. */
+private data class SafLibraryChild(
+    val document: DocumentFile,
+    val name: String,
+    val isDirectory: Boolean
+)
+
+/**
+ * Lists children through DocumentsContract instead of DocumentFile.listFiles().
+ * Some SD-card and remote providers return a null cursor, partial rows, or
+ * EXTRA_LOADING while mounting. Those are failures to retry, never empty scans.
+ */
+private fun listSafLibraryChildren(context: Context, folder: DocumentFile): List<SafLibraryChild> {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+        folder.uri,
+        DocumentsContract.getDocumentId(folder.uri)
+    )
+    var lastError: Exception? = null
+    repeat(3) { attempt ->
+        try {
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            val cursor = try {
+                context.contentResolver.query(childrenUri, projection, null, null, null)
+            } catch (_: Exception) {
+                context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                    null,
+                    null,
+                    null
+                )
+            } ?: throw java.io.IOException("El proveedor SAF no devolvió el contenido de ${folder.uri}")
+
+            val children = cursor.use { rows ->
+                if (rows.extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) {
+                    throw java.io.IOException("La carpeta todavía se está cargando")
+                }
+                val idColumn = rows.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                buildList {
+                    while (rows.moveToNext()) {
+                        val documentId = rows.getString(idColumn)
+                        val childUri = DocumentsContract.buildDocumentUriUsingTree(folder.uri, documentId)
+                        val document = DocumentFile.fromSingleUri(context, childUri)
+                            ?: throw java.io.IOException("Documento SAF no válido: ${childUri}")
+                        val name = if (nameColumn >= 0 && !rows.isNull(nameColumn)) {
+                            rows.getString(nameColumn)
+                        } else {
+                            runCatching { document.name }.getOrNull()
+                        }?.trim().orEmpty()
+                        val mime = if (mimeColumn >= 0 && !rows.isNull(mimeColumn)) rows.getString(mimeColumn) else null
+                        val directory = if (mime != null) {
+                            mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        } else {
+                            runCatching { document.isDirectory }.getOrDefault(false)
+                        }
+                        add(SafLibraryChild(document, name, directory))
+                    }
+                }
+            }
+            return children
+        } catch (error: Exception) {
+            lastError = error
+            if (attempt < 2) Thread.sleep(300L * (attempt + 1))
+        }
+    }
+    throw java.io.IOException("No se pudo leer la carpeta de música; el proveedor SAF no está listo", lastError)
+}
+
+/** A selected tree is usable only with a read grant and a confirmed root. */
+private fun resolveReadableSafLibraryRoot(
+    context: Context,
+    treeUri: Uri
+): Pair<DocumentFile, List<SafLibraryChild>> {
+    require(treeUri.toString().isNotBlank()) { "La URI de la carpeta está vacía" }
+    val root = DocumentFile.fromTreeUri(context, treeUri)
+        ?: throw java.io.IOException("No se pudo abrir la carpeta seleccionada")
+    val persistedGrant = context.contentResolver.persistedUriPermissions.any {
+        it.uri == treeUri && it.isReadPermission
+    }
+    val transientGrant = context.checkUriPermission(
+        root.uri,
+        android.os.Process.myPid(),
+        android.os.Process.myUid(),
+        Intent.FLAG_GRANT_READ_URI_PERMISSION
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (!persistedGrant && !transientGrant) {
+        throw SecurityException("Se perdió el permiso de lectura de la carpeta seleccionada")
+    }
+
+    var lastError: Exception? = null
+    repeat(3) { attempt ->
+        try {
+            val children = listSafLibraryChildren(context, root)
+            if (children.isNotEmpty() || runCatching { root.exists() }.getOrDefault(false)) {
+                return root to children
+            }
+            lastError = java.io.IOException("Android todavía no confirma que la carpeta esté disponible")
+        } catch (error: Exception) {
+            lastError = error
+        }
+        if (attempt < 2) Thread.sleep(300L * (attempt + 1))
+    }
+    throw java.io.IOException("No se pudo confirmar el acceso a la carpeta de música", lastError)
+}
+
+/** Scans only user-granted SAF folders. No global MediaStore scan, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
     private val database by lazy {
         Room.databaseBuilder(
@@ -70,7 +204,7 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7, LocalLibraryDatabase.MIGRATION_7_8)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7, LocalLibraryDatabase.MIGRATION_7_8, LocalLibraryDatabase.MIGRATION_8_9, LocalLibraryDatabase.MIGRATION_9_10)
             .build()
     }
 
@@ -147,18 +281,15 @@ class LocalMusicLibrary(private val context: Context) {
                     val extension = fileName.substringAfterLast('.', "").lowercase()
                     val tags = LocalAudioTagReader.read(context, uri, extension)
                     val technical = readAudioTechnicalInfo(uri)
-                    val document = runCatching { DocumentFile.fromSingleUri(context, uri) }.getOrNull()
-                    val sidecarLyrics = document?.let { readSidecarLyrics(it) }
                     val title = tags.title ?: row.title
                     val artist = tags.artist ?: row.artist
                     val album = tags.album ?: row.album
                     val genre = tags.genre ?: row.genre
-                    val lyrics = sidecarLyrics ?: row.lyrics ?: tags.lyrics
+                    val lyrics = if (row.lyricsSource == "sidecar") tags.lyrics else row.lyrics ?: tags.lyrics
                     val lyricsSource = when {
-                        sidecarLyrics != null -> "sidecar"
-                        row.lyrics != null -> row.lyricsSource ?: "local"
+                        row.lyrics != null && row.lyricsSource != "sidecar" -> row.lyricsSource ?: "embedded"
                         tags.lyrics != null -> "embedded"
-                        else -> row.lyricsSource
+                        else -> null
                     }
                     val artworkKey = albumArtworkKey(artist, album, row.uri)
                     val parsedArtwork = tags.artwork?.let(::preserveEmbeddedArtwork)
@@ -208,7 +339,7 @@ class LocalMusicLibrary(private val context: Context) {
         return runCatching {
             context.contentResolver.query(
                 uri,
-                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                arrayOf(OpenableColumns.DISPLAY_NAME),
                 null,
                 null,
                 null
@@ -277,8 +408,7 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     companion object {
-        private const val MAX_LYRICS_CHARS = 200_000
-        private const val MAX_EMBEDDED_ARTWORK_BYTES = 16 * 1024 * 1024
+        private const val MAX_EMBEDDED_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
         private const val EXCLUDED_FOLDERS = "excluded_folder_paths"
@@ -333,136 +463,59 @@ class LocalMusicLibrary(private val context: Context) {
             .orEmpty()
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
+        // Verify the persisted SAF grant before touching the tree. A provider
+        // that is still mounting/loading must fail, not look like an empty folder.
+        val (root, rootChildren) = resolveReadableSafLibraryRoot(context, treeUri)
         val scanned = mutableListOf<LocalMusicTrack>()
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
         val excludedUris = excludedTrackUris()
         // Existing URIs are loaded once; metadata/artwork/codec extraction is reserved for new files.
-        val indexedUris = database.localTrackDao().getIndexedTrackUris().toHashSet()
+        val sourceStates = database.localTrackDao().getTrackSourceStates().associateBy { it.uri }.toMutableMap()
+        val indexedUris = sourceStates.keys.toHashSet()
         val pending = ArrayDeque<Pair<DocumentFile, String>>()
+        val visitedFolders = HashSet<String>()
         pending.addLast(root to "")
         while (pending.isNotEmpty()) {
             val (folder, relativePath) = pending.removeLast()
-            val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+            if (!visitedFolders.add(folder.uri.toString())) continue
+            val children = if (folder.uri == root.uri) rootChildren else listSafLibraryChildren(context, folder)
             for (child in children) {
-                val childName = child.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Sin nombre"
+                val childName = child.name.ifBlank { "Sin nombre" }
                 if (child.isDirectory) {
                     val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
                     if (!isLibraryFolderExcluded(nextPath, excludedPaths)) {
-                        pending.addLast(child to nextPath)
+                        pending.addLast(child.document to nextPath)
                     }
-                } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name) &&
+                } else if (LocalAudioFormatPolicy.isSupportedFileName(childName) &&
                     !isLibraryFolderExcluded(relativePath, excludedPaths) &&
-                    shouldIndexLibraryTrack(child.uri.toString(), indexedUris, excludedUris)
+                    child.document.uri.toString() !in excludedUris
                 ) {
-                    runCatching { readTrack(child, relativePath) }.getOrNull()
-                        ?.let { track ->
-                            indexedUris.add(track.uri.toString())
-                            scanned.add(shareArtwork(track, artworkByAlbum))
-                        }
-                }
-            }
-        }
-        persistScannedTracks(scanned)
-    }
-
-    /**
-     * Scans Android's indexed audio library across shared external volumes,
-     * which includes removable SD-card storage when it has been indexed by MediaStore.
-     */
-    suspend fun scanMediaStore(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        } else {
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        }
-        val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            arrayOf(
-                MediaStore.Audio.Media._ID,
-                MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.RELATIVE_PATH
-            )
-        } else {
-            arrayOf(
-                MediaStore.Audio.Media._ID,
-                MediaStore.Audio.Media.DISPLAY_NAME
-            )
-        }
-        val scanned = mutableListOf<LocalMusicTrack>()
-        val artworkByAlbum = HashMap<String, ByteArray>()
-        val excludedPaths = excludedFolderPaths()
-        val excludedUris = excludedTrackUris()
-        val indexedUris = database.localTrackDao().getIndexedTrackUris().toHashSet()
-        context.contentResolver.query(
-            collection,
-            projection,
-            null,
-            null,
-            "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-            val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-            } else -1
-            while (cursor.moveToNext()) {
-                val name = cursor.getString(nameColumn) ?: continue
-                if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
-                val id = cursor.getLong(idColumn)
-                val uri = Uri.withAppendedPath(collection, id.toString())
-                val folderPath = if (pathColumn >= 0) {
-                    cursor.getString(pathColumn).orEmpty().trimEnd('/')
-                } else {
-                    "Almacenamiento compartido"
-                }
-                if (isLibraryFolderExcluded(folderPath, excludedPaths) ||
-                    !shouldIndexLibraryTrack(uri.toString(), indexedUris, excludedUris)
-                ) continue
-                runCatching { readTrackFromUri(uri, name, folderPath) }
-                    .getOrNull()?.let { track ->
-                        indexedUris.add(track.uri.toString())
-                        scanned.add(shareArtwork(track, artworkByAlbum))
+                    val childUri = child.document.uri.toString()
+                    val previous = sourceStates[childUri]
+                    val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
+                    val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
+                    val isNew = childUri !in indexedUris
+                    val changed = previous != null && isTrackSourceChanged(
+                        previous.sourceModifiedAt,
+                        previous.sourceSizeBytes,
+                        currentModifiedAt,
+                        currentSizeBytes
+                    )
+                    if (isNew || changed) {
+                        runCatching { readTrack(child.document, relativePath) }.getOrNull()
+                            ?.let { track ->
+                                indexedUris.add(childUri)
+                                sourceStates[childUri] = LocalTrackSourceState(
+                                    childUri, track.sourceModifiedAt, track.sourceSizeBytes
+                                )
+                                scanned.add(shareArtwork(track, artworkByAlbum))
+                            }
                     }
+                }
             }
         }
         persistScannedTracks(scanned)
-    }
-
-    private fun readTrackFromUri(uri: Uri, fileName: String, folderPath: String): LocalMusicTrack? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            val tags = LocalAudioTagReader.read(context, uri, fileName.substringAfterLast('.', ""))
-            val technical = readAudioTechnicalInfo(uri)
-            val retrieverReady = runCatching { retriever.setDataSource(context, uri); true }.getOrDefault(false)
-            val mediaTitle = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) else null
-            val mediaArtist = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) else null
-            val mediaAlbum = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) else null
-            val title = tags.title ?: mediaTitle?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
-            val artist = tags.artist ?: mediaArtist?.takeIf(String::isNotBlank) ?: "Artista desconocido"
-            val album = tags.album ?: mediaAlbum?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
-            val duration = if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L else 0L
-            val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
-            val metadata = MediaMetadata.Builder()
-                .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
-            val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
-            LocalMusicTrack(
-                uri, title, artist, album, duration, artwork, item, tags.lyrics, genre, folderPath,
-                tags.albumArtist, tags.year, tags.trackNumber.toTagNumber(), tags.discNumber.toTagNumber(),
-                tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
-                tags.toRawJson(), if (tags.lyrics != null) "embedded" else null,
-                technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
-                technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
-                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
-            )
-        } catch (_: Exception) {
-            null
-        } finally {
-            runCatching { retriever.release() }
-        }
     }
 
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
@@ -481,7 +534,9 @@ class LocalMusicLibrary(private val context: Context) {
                     track.albumArtist, track.year, track.trackNumber, track.discNumber, track.composer,
                     track.lyricist, track.comment, track.publisher, track.copyright, track.rawTagsJson,
                     track.lyricsSource, track.codec, track.bitrateKbps, track.sampleRateHz, track.channels,
-                    track.bitDepth, track.isLossless
+                    track.bitDepth, track.isLossless,
+                    sourceModifiedAt = track.sourceModifiedAt,
+                    sourceSizeBytes = track.sourceSizeBytes
                 )
             })
         }
@@ -560,37 +615,6 @@ class LocalMusicLibrary(private val context: Context) {
         android.graphics.BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else source
     }.getOrNull()
-
-    /** Reads only adjacent user-owned lyric files; never performs an online lookup. */
-    private fun readSidecarLyrics(audioFile: DocumentFile): String? {
-        val parent = audioFile.parentFile ?: return null
-        val baseName = audioFile.name
-            ?.substringBeforeLast('.', "")
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val candidate = runCatching {
-            parent.listFiles().firstOrNull { sibling ->
-                val name = sibling.name ?: return@firstOrNull false
-                val extension = name.substringAfterLast('.', "").lowercase()
-                val stem = name.substringBeforeLast('.', "")
-                stem.equals(baseName, ignoreCase = true) &&
-                    extension in setOf("lrc", "mlrc", "txt") &&
-                    sibling.isFile
-            }
-        }.getOrNull() ?: return null
-        return runCatching {
-            context.contentResolver.openInputStream(candidate.uri)?.bufferedReader()?.use { reader ->
-                val buffer = CharArray(8_192)
-                val content = StringBuilder()
-                while (content.length < MAX_LYRICS_CHARS) {
-                    val remaining = (MAX_LYRICS_CHARS - content.length).coerceAtMost(buffer.size)
-                    val count = reader.read(buffer, 0, remaining)
-                    if (count <= 0) break
-                    content.append(buffer, 0, count)
-                }
-                content.toString().takeIf(String::isNotBlank)
-            }
-        }.getOrNull()
-    }
 
     private data class AudioTechnicalInfo(
         val mimeType: String?,
@@ -671,10 +695,9 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L else 0L
             val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
-            val sidecarLyrics = readSidecarLyrics(file)
-            val lyrics = sidecarLyrics ?: tags.lyrics
-            val lyricsSource = if (sidecarLyrics != null) "sidecar" else if (tags.lyrics != null) "embedded" else null
+            val artwork = tags.artwork?.let(::preserveEmbeddedArtwork)
+            val lyrics = tags.lyrics
+            val lyricsSource = if (lyrics != null) "embedded" else null
             val metadata = MediaMetadata.Builder()
                 .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
             val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
@@ -684,7 +707,9 @@ class LocalMusicLibrary(private val context: Context) {
                 tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
                 tags.toRawJson(), lyricsSource, technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
                 technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
-                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac"))
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac")),
+                runCatching { file.lastModified() }.getOrDefault(0L),
+                runCatching { file.length() }.getOrDefault(0L)
             )
         } catch (_: Exception) {
             null
