@@ -354,8 +354,12 @@ private fun MornyeMusicApp(player: MediaController) {
                 it.uri == savedTreeUri && it.isReadPermission
             }
         if (savedTreeUri != null && hasSavedTreeGrant) {
+            // Keep the Room snapshot on screen; background work discovers additions
+            // without making every app launch look like a fresh full-library scan.
             MusicLibraryScanScheduler.ensureScheduled(context)
-            scan(savedTreeUri)
+            if (cached.isEmpty()) scan(savedTreeUri)
+        } else if (savedTreeUri != null) {
+            scanMessage = "La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso."
         } else if (cached.isEmpty()) {
             scanMessage = "Selecciona tu carpeta de música para crear la biblioteca local"
         }
