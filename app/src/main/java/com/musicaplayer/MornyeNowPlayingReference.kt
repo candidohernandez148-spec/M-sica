@@ -206,7 +206,7 @@ fun MornyeNowPlayingReference(
                 IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
                 }
-                Surface(
+                MornyeGlassSurface(
                     color = MornyeColors.text,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.size(76.dp).clip(RoundedCornerShape(50)).then(Modifier)
