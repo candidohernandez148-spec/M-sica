@@ -88,7 +88,7 @@ object LocalAudioTagReader {
         }
         val vendorLength = readInt().coerceIn(0, bytes.size - offset)
         offset += vendorLength
-        if (offset + 4 > bytes.size) return
+        if (offset + 4 > bytes.size) return null
         val count = readInt().coerceIn(0, 20_000)
         var picture: ByteArray? = null
         repeat(count) {
@@ -198,6 +198,7 @@ object LocalAudioTagReader {
                 }
             }
         }
+        return null
     }
 
     private fun readWav(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
