@@ -270,10 +270,6 @@ class LocalMusicLibrary(private val context: Context) {
 
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
         val artworkSharedTracks = deduplicateArtwork(scanned)
-        val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
-        val found = artworkSharedTracks
-            .map { it.withOverride(overrides[it.uri.toString()]) }
-            .sortedBy { it.title.lowercase() }
         database.withTransaction {
             // Upsert discovered files without clearing the existing library.
             // Previously indexed tracks remain available when the user adds music.
@@ -288,7 +284,10 @@ class LocalMusicLibrary(private val context: Context) {
                 )
             })
         }
-        return found
+        // Return the complete persisted library, not only the folder just scanned.
+        // This keeps Inicio, Biblioteca, Buscar, queue and mini-player in sync
+        // after adding music from a second folder or removable SD card.
+        return cachedTracks()
     }
 
     /**
