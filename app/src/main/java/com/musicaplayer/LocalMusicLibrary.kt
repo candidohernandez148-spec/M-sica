@@ -112,7 +112,7 @@ class LocalMusicLibrary(private val context: Context) {
      * The cached library is already visible before this IO-only pass starts.
      * Each batch is committed so an interrupted pass resumes on the next launch.
      */
-    suspend fun enrichCachedMetadata(): Int = withContext(Dispatchers.IO) {
+    suspend fun enrichCachedMetadata(onBatch: suspend () -> Unit = {}): Int = withContext(Dispatchers.IO) {
         val dao = database.localTrackDao()
         val artworkByUri = dao.getAlbumArtworks().associate { it.uri to it.artworkBytes }
         val processedArtworkAlbums = HashSet<String>()
@@ -183,6 +183,7 @@ class LocalMusicLibrary(private val context: Context) {
             }
             dao.insertAll(updated)
             enriched += updated.size
+            onBatch()
         }
         enriched
     }
