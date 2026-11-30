@@ -20,13 +20,13 @@ import androidx.compose.ui.unit.sp
 
 /** Compact, dark Mornye-inspired palette and reusable library primitives. */
 object MornyeColors {
-    val background = Color(0xFF0B0D0E)
-    val surface = Color(0xFF171A1B)
-    val elevated = Color(0xFF202425)
+    val background = Color(0xFF121212)
+    val surface = Color(0xFF181818)
+    val elevated = Color(0xFF242424)
     val text = Color(0xFFF4F5F2)
-    val secondary = Color(0xFFA4AAA7)
-    val accent = Color(0xFF8CC7B5)
-    val divider = Color(0xFF303635)
+    val secondary = Color(0xFFB3B3B3)
+    val accent = Color(0xFF1DB954)
+    val divider = Color(0xFF303030)
 }
 
 @Composable
