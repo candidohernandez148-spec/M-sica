@@ -2,16 +2,12 @@ package com.musicaplayer
 
 import android.content.ComponentName
 import android.content.Intent
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
@@ -176,34 +172,12 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
-    fun scanDeviceAudio() {
-        scope.launch {
-            scanning = true
-            scanMessage = "Buscando música en el dispositivo…"
-            runCatching { library.scanDeviceAudio() }
-                .onSuccess { found ->
-                    tracks = found
-                    scanMessage = if (found.isEmpty()) "No hay archivos FLAC, ALAC/M4A, WAV, OGG u OPUS disponibles" else "${found.size} pistas encontradas en el dispositivo"
-                }
-                .onFailure {
-                    scanMessage = "No se pudo leer la música del dispositivo. Revisa el permiso de audio."
-                }
-            scanning = false
-        }
-    }
-
-    val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scanDeviceAudio()
-        else scanMessage = "Permite el acceso a música para detectar las canciones del teléfono, o elige una carpeta."
-    }
-
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
             library.rememberTree(uri)
@@ -216,13 +190,13 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     LaunchedEffect(Unit) {
-        tracks = library.cachedTracks()
         favoriteUris = library.collections.favoriteUris().toSet()
-        val permissionGranted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
-        if (permissionGranted) {
-            scanDeviceAudio()
-        } else {
-            audioPermissionLauncher.launch(audioPermission)
+        library.savedTreeUri()?.let { selectedFolderUri ->
+            val hasPersistedGrant = context.contentResolver.persistedUriPermissions.any {
+                it.uri == selectedFolderUri && it.isReadPermission
+            }
+            if (hasPersistedGrant) scan(selectedFolderUri)
+            else scanMessage = "Vuelve a seleccionar la carpeta para conceder acceso."
         }
     }
 
