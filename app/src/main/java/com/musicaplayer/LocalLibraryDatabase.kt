@@ -1,6 +1,7 @@
 package com.musicaplayer
 
 import androidx.room.Dao
+import androidx.room.ColumnInfo
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
@@ -41,8 +42,8 @@ data class LocalTrackEntity(
     val bitDepth: Int? = null,
     val isLossless: Boolean? = null,
     val tagReadVersion: Int = 1,
-    val sourceModifiedAt: Long = 0L,
-    val sourceSizeBytes: Long = 0L
+    @ColumnInfo(defaultValue = "0") val sourceModifiedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val sourceSizeBytes: Long = 0L
 )
 
 @Entity(tableName = "track_metadata_overrides")
