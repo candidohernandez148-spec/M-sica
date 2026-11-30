@@ -158,7 +158,7 @@ fun MornyeNowPlayingReference(
                 }
             }
         } else if (showLyrics) {
-            MornyeLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.58f).coerceAtLeast(240.dp)))
+            MornyeLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             MornyeArtwork(
