@@ -18,6 +18,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
 
+internal fun normalizeLibraryFolderPath(path: String): String =
+    path.trim().trim('/').replace(Regex("/+"), "/")
+
+/** Matches a folder itself or any descendant; an empty path matches root files only. */
+internal fun isLibraryFolderExcluded(path: String, excludedPaths: Set<String>): Boolean {
+    val normalized = normalizeLibraryFolderPath(path)
+    return excludedPaths.any { excluded ->
+        val parent = normalizeLibraryFolderPath(excluded)
+        normalized == parent || (parent.isNotBlank() && normalized.startsWith("$parent/"))
+    }
+}
+
 data class LocalMusicTrack(
     val uri: Uri,
     val title: String,
