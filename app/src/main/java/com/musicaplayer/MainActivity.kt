@@ -383,7 +383,7 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF142023), MornyeColors.background, Color(0xFF080D0F)))).padding(horizontal = 22.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1A1917), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 22.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -751,8 +751,8 @@ private fun MornyeMusicApp(player: MediaController) {
         }
         if (player.currentMediaItem != null) {
             MornyeGlassSurface(
-                color = MornyeColors.elevated,
-                shape = RoundedCornerShape(19.dp),
+                color = MornyeColors.surface,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
                     .padding(top = 8.dp, bottom = 8.dp)
                     .pointerInput(showPlayer) {
@@ -767,12 +767,12 @@ private fun MornyeMusicApp(player: MediaController) {
             ) {
                 Column {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 11.dp, end = 9.dp, top = 10.dp, bottom = 10.dp),
+                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         MornyeArtwork(
                             currentArtworkBytes,
-                            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.size(50.dp).clip(RoundedCornerShape(11.dp))
                         )
                         Column(
                             Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
