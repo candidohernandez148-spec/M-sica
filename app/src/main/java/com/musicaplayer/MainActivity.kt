@@ -163,6 +163,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var duration by remember { mutableFloatStateOf(0f) }
     var queueVersion by remember { mutableStateOf(0) }
     var section by remember { mutableStateOf("Pistas") }
+    var activeTab by remember { mutableStateOf("Inicio") }
     var query by remember { mutableStateOf("") }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
@@ -357,8 +358,8 @@ private fun MornyeMusicApp(player: MediaController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Biblioteca", color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                Text("Tu música, en tu dispositivo", color = MornyeColors.secondary, fontSize = 13.sp)
+                Text(activeTab, color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                Text(when (activeTab) { "Inicio" -> "Tu música, en tu dispositivo"; "Biblioteca" -> "Explora tus canciones y colecciones"; "Repositorio" -> "Tu música organizada por carpetas"; else -> "Encuentra música en tu biblioteca" }, color = MornyeColors.secondary, fontSize = 13.sp)
             }
             IconButton(onClick = { showCrashReport = true }) {
                 Icon(Icons.Default.BugReport, contentDescription = "Reporte de fallos", tint = if (crashReport != null) MaterialTheme.colorScheme.error else MornyeColors.secondary)
@@ -388,22 +389,10 @@ private fun MornyeMusicApp(player: MediaController) {
                     cursorColor = MornyeColors.accent
                 )
             )
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pistas", "Álbumes", "Artistas", "Géneros", "Carpetas", "Favoritos", "Listas", "Duplicados", "Metadatos").forEach { item ->
-                    val selected = section == item
-                    Surface(
-                        color = if (selected) MornyeColors.elevated else MornyeColors.surface,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.clickable { section = item; selectedAlbum = null; selectedFolder = null }
-                    ) {
-                        Text(item, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
-                    }
-                }
-            }
         }
         MornyeSectionHeader(
-            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: section,
-            action = if (selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
+            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: if (section == "Biblioteca") "Explorar biblioteca" else section,
+            action = if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
         )
         if (scanning) {
             Surface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
@@ -472,6 +461,40 @@ private fun MornyeMusicApp(player: MediaController) {
                 }
             }
         } else when (section) {
+            "Biblioteca" -> {
+                val categories = listOf(
+                    "Canciones" to ("Pistas" to "Todas las canciones de tu dispositivo"),
+                    "Álbumes" to ("Álbumes" to "Explora por portada y álbum"),
+                    "Artistas" to ("Artistas" to "Toda tu música por intérprete"),
+                    "Géneros" to ("Géneros" to "Organiza por estilo musical"),
+                    "Favoritos" to ("Favoritos" to "Tus canciones favoritas"),
+                    "Listas" to ("Listas" to "Tus listas de reproducción"),
+                    "Duplicados" to ("Duplicados" to "Revisa posibles canciones repetidas"),
+                    "Metadatos" to ("Metadatos" to "Edita título, artista y álbum")
+                )
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categories, key = { it.first }) { item ->
+                        Surface(
+                            color = MornyeColors.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                section = item.second.first
+                                selectedAlbum = null
+                                selectedFolder = null
+                            }
+                        ) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(25.dp))
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text(item.first, color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(item.second.second, color = MornyeColors.secondary, fontSize = 12.sp)
+                                }
+                                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
             "Carpetas" -> {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(folders, key = { it.key }) { folder ->
@@ -687,28 +710,28 @@ private fun MornyeMusicApp(player: MediaController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val destinations = listOf(
-                    Triple("Inicio", Icons.Default.Home, "Pistas"),
-                    Triple("Biblioteca", Icons.Default.LibraryMusic, "Álbumes"),
-                    Triple("Repositorio", Icons.Default.FolderOpen, "Carpetas"),
+                    Triple("Inicio", Icons.Default.Home, "Inicio"),
+                    Triple("Biblioteca", Icons.Default.LibraryMusic, "Biblioteca"),
+                    Triple("Repositorio", Icons.Default.FolderOpen, "Repositorio"),
                     Triple("Buscar", Icons.Default.Search, "Buscar")
                 )
                 destinations.forEach { (label, icon, destination) ->
-                    val selected = when (destination) {
-                        "Buscar" -> false
-                        else -> section == destination && selectedAlbum == null && selectedFolder == null
-                    }
+                    val selected = activeTab == destination
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
                             .clickable {
+                                activeTab = destination
                                 selectedAlbum = null
                                 selectedFolder = null
                                 when (destination) {
+                                    "Inicio" -> section = "Pistas"
+                                    "Biblioteca" -> section = "Biblioteca"
+                                    "Repositorio" -> section = "Carpetas"
                                     "Buscar" -> {
                                         section = "Pistas"
                                         searchFocusRequester.requestFocus()
                                         keyboardController?.show()
                                     }
-                                    else -> section = destination
                                 }
                             }
                             .padding(vertical = 5.dp),
