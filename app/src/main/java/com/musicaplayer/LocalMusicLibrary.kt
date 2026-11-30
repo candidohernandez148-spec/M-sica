@@ -275,7 +275,8 @@ class LocalMusicLibrary(private val context: Context) {
             .map { it.withOverride(overrides[it.uri.toString()]) }
             .sortedBy { it.title.lowercase() }
         database.withTransaction {
-            database.localTrackDao().deleteAll()
+            // Upsert discovered files without clearing the existing library.
+            // Previously indexed tracks remain available when the user adds music.
             val persistedArtworkAlbums = HashSet<String>()
             database.localTrackDao().insertAll(artworkSharedTracks.map { track ->
                 val artwork = track.artworkBytes?.takeIf {
