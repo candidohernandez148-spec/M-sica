@@ -22,7 +22,24 @@ data class LocalTrackEntity(
     val artworkBytes: ByteArray?,
     val lyrics: String? = null,
     val genre: String? = null,
-    val folderPath: String? = null
+    val folderPath: String? = null,
+    val albumArtist: String? = null,
+    val year: String? = null,
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null,
+    val composer: String? = null,
+    val lyricist: String? = null,
+    val comment: String? = null,
+    val publisher: String? = null,
+    val copyright: String? = null,
+    val rawTagsJson: String? = null,
+    val lyricsSource: String? = null,
+    val codec: String? = null,
+    val bitrateKbps: Int? = null,
+    val sampleRateHz: Int? = null,
+    val channels: Int? = null,
+    val bitDepth: Int? = null,
+    val isLossless: Boolean? = null
 )
 
 @Entity(tableName = "track_metadata_overrides")
@@ -68,7 +85,24 @@ data class LocalTrackMetadataRow(
     val durationMs: Long,
     val lyrics: String?,
     val genre: String?,
-    val folderPath: String?
+    val folderPath: String?,
+    val albumArtist: String?,
+    val year: String?,
+    val trackNumber: Int?,
+    val discNumber: Int?,
+    val composer: String?,
+    val lyricist: String?,
+    val comment: String?,
+    val publisher: String?,
+    val copyright: String?,
+    val rawTagsJson: String?,
+    val lyricsSource: String?,
+    val codec: String?,
+    val bitrateKbps: Int?,
+    val sampleRateHz: Int?,
+    val channels: Int?,
+    val bitDepth: Int?,
+    val isLossless: Boolean?
 )
 
 data class LocalTrackArtworkRow(
@@ -81,7 +115,7 @@ interface LocalTrackDao {
     @Query("SELECT * FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAll(): List<LocalTrackEntity>
 
-    @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath FROM local_tracks ORDER BY title COLLATE NOCASE")
+    @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, rawTagsJson, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 
     @Query("SELECT track.uri AS uri, track.artworkBytes AS artworkBytes FROM local_tracks AS track INNER JOIN (SELECT MIN(uri) AS uri FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END) AS artwork_tracks ON artwork_tracks.uri = track.uri")
@@ -132,7 +166,7 @@ interface LibraryCollectionsDao {
     @Insert
     suspend fun createPlaylist(playlist: PlaylistEntity): Long
 
-    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :playlistId")
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE playlistId = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, name: String, updatedAt: Long)
 
     @Query("DELETE FROM playlists WHERE id = :playlistId")
@@ -162,7 +196,7 @@ interface LibraryCollectionsDao {
         PlaylistEntity::class,
         PlaylistTrackEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -171,6 +205,28 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun collectionsDao(): LibraryCollectionsDao
 
     companion object {
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN albumArtist TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN year TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN trackNumber INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN discNumber INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN composer TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN lyricist TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN comment TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN publisher TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN copyright TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN rawTagsJson TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN lyricsSource TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN codec TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN bitrateKbps INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN sampleRateHz INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN channels INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN bitDepth INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN isLossless INTEGER")
+            }
+        }
+
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
