@@ -314,7 +314,7 @@ class LocalMusicLibrary(private val context: Context) {
                         channels = technical?.channels ?: row.channels,
                         bitDepth = technical?.bitDepth ?: row.bitDepth,
                         isLossless = technical?.isLossless ?: row.isLossless
-                            ?: (extension in setOf("flac", "alac")),
+                            ?: (extension == "flac"),
                         tagReadVersion = 1
                     )
                 }.getOrElse { row.copy(tagReadVersion = 1) }
@@ -658,7 +658,7 @@ class LocalMusicLibrary(private val context: Context) {
                         format.getInteger("bits-per-sample").takeIf { it > 0 }
                     } else null
                 }
-                val lossless = mime in setOf("audio/flac", "audio/alac", "audio/raw", "audio/wav", "audio/x-wav")
+                val lossless = mime == "audio/flac"
                 return AudioTechnicalInfo(mime, bitrate, sampleRate, channels, bitDepth, lossless)
             }
             null
@@ -711,7 +711,7 @@ class LocalMusicLibrary(private val context: Context) {
                 tags.composer, tags.lyricist, tags.comment, tags.publisher, tags.copyright,
                 tags.toRawJson(), lyricsSource, technical?.mimeType ?: fileName.substringAfterLast('.', "").uppercase(),
                 technical?.bitrateKbps, technical?.sampleRateHz, technical?.channels, technical?.bitDepth,
-                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() in setOf("flac", "alac")),
+                technical?.isLossless ?: (fileName.substringAfterLast('.', "").lowercase() == "flac"),
                 runCatching { file.lastModified() }.getOrDefault(0L),
                 runCatching { file.length() }.getOrDefault(0L)
             )
