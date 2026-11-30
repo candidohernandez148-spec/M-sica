@@ -1,6 +1,7 @@
 package com.musicaplayer
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.provider.MediaStore
@@ -379,7 +380,7 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L
             val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() }
-            val artwork = retriever.embeddedPicture?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val artwork = retriever.embeddedPicture?.let(::normalizeArtwork)?.takeIf { it.size <= MAX_ARTWORK_BYTES }
             val lyrics = readSidecarLyrics(file)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
