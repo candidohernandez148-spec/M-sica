@@ -200,14 +200,8 @@ private fun resolveReadableSafLibraryRoot(
 
 /** Scans only user-granted SAF folders. No global MediaStore scan, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
-    private val database by lazy {
-        Room.databaseBuilder(
-            context.applicationContext,
-            LocalLibraryDatabase::class.java,
-            "mornye-local-library.db"
-        )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7, LocalLibraryDatabase.MIGRATION_7_8, LocalLibraryDatabase.MIGRATION_8_9, LocalLibraryDatabase.MIGRATION_9_10)
-            .build()
+    private val database by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        sharedDatabase(context.applicationContext)
     }
 
     val collections by lazy { LibraryCollectionsRepository(database) }
@@ -402,9 +396,33 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     companion object {
+        @Volatile private var databaseInstance: LocalLibraryDatabase? = null
+
+        private fun sharedDatabase(context: Context): LocalLibraryDatabase =
+            databaseInstance ?: synchronized(LocalMusicLibrary::class.java) {
+                databaseInstance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    LocalLibraryDatabase::class.java,
+                    "mornye-local-library.db"
+                )
+                    .addMigrations(
+                        LocalLibraryDatabase.MIGRATION_1_2,
+                        LocalLibraryDatabase.MIGRATION_2_3,
+                        LocalLibraryDatabase.MIGRATION_3_4,
+                        LocalLibraryDatabase.MIGRATION_4_5,
+                        LocalLibraryDatabase.MIGRATION_5_6,
+                        LocalLibraryDatabase.MIGRATION_6_7,
+                        LocalLibraryDatabase.MIGRATION_7_8,
+                        LocalLibraryDatabase.MIGRATION_8_9,
+                        LocalLibraryDatabase.MIGRATION_9_10
+                    )
+                    .build()
+                    .also { databaseInstance = it }
+            }
+
         private const val SCAN_BATCH_SIZE = 6
         private val scanMutex = Mutex()
-        private const val MAX_EMBEDDED_ARTWORK_BYTES = 4 * 1024 * 1024
+        private const val MAX_EMBEDDED_ARTWORK_BYTES = 3 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
         private const val EXCLUDED_FOLDERS = "excluded_folder_paths"
