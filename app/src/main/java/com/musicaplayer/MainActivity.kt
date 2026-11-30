@@ -864,6 +864,8 @@ private fun MornyeMusicApp(player: MediaController) {
     editingTrack?.let { selected ->
         AlertDialog(
             onDismissRequest = { editingTrack = null },
+            containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+            tonalElevation = 0.dp,
             title = { Text("Editar metadatos") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -898,6 +900,8 @@ private fun MornyeMusicApp(player: MediaController) {
         val report = crashReport
         AlertDialog(
             onDismissRequest = { showCrashReport = false },
+            containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+            tonalElevation = 0.dp,
             title = { Text(if (report == null) "Diagnóstico de Música" else "Reporte de fallo") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
