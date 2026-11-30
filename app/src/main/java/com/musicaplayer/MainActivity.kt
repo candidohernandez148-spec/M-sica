@@ -975,20 +975,45 @@ private fun MornyeTrackRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 5.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MornyeArtwork(track.artworkBytes, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
-        Column(Modifier.weight(1f).padding(start = 13.dp)) {
-            Text(track.title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${track.artist} · ${track.album}", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MornyeArtwork(
+            track.artworkBytes,
+            Modifier.size(50.dp).clip(RoundedCornerShape(11.dp))
+        )
+        Column(
+            Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                track.title,
+                color = MornyeColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.15).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Artista desconocido" },
+                color = MornyeColors.secondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (onFavorite != null) {
-            IconButton(onClick = onFavorite) {
+            IconButton(onClick = onFavorite, modifier = Modifier.size(40.dp)) {
                 Icon(
                     if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
-                    tint = if (isFavorite) MornyeColors.accent else MornyeColors.secondary
+                    tint = if (isFavorite) MornyeColors.accent else MornyeColors.secondary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
