@@ -85,6 +85,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalConfiguration
@@ -378,7 +379,7 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().background(MornyeColors.background).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111A20), MornyeColors.background, Color(0xFF090B0D)))).padding(horizontal = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -418,13 +419,13 @@ private fun MornyeMusicApp(player: MediaController) {
         }
         if (activeTab == "Inicio" && selectedAlbum == null && selectedFolder == null) {
             if (tracks.isEmpty()) {
-                Surface(color = MornyeColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
+                MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         if (scanning) CircularProgressIndicator(color = MornyeColors.accent)
                         else Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(48.dp))
                         Text(if (scanning) "Preparando tu biblioteca" else "Tu música empieza aquí", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                         Text(scanMessage, color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        if (!scanning) Surface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 18.dp).clickable { folderPicker.launch(library.savedTreeUri()) }) {
+                        if (!scanning) MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 18.dp).clickable { folderPicker.launch(library.savedTreeUri()) }) {
                             Text("Elegir carpeta de música", color = MornyeColors.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                         }
                     }
@@ -432,7 +433,7 @@ private fun MornyeMusicApp(player: MediaController) {
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     item {
-                        Surface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { activeTab = "Buscar"; searchFocusRequester.requestFocus(); keyboardController?.show() }) {
+                        MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { activeTab = "Buscar"; searchFocusRequester.requestFocus(); keyboardController?.show() }) {
                             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Search, contentDescription = null, tint = MornyeColors.secondary)
                                 Text("¿Qué quieres escuchar?", color = MornyeColors.secondary, modifier = Modifier.padding(start = 12.dp), fontSize = 14.sp)
@@ -442,7 +443,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             listOf("Canciones" to "Pistas", "Álbumes" to "Álbumes", "Artistas" to "Artistas", "Listas" to "Listas").forEach { item ->
-                                Surface(color = MornyeColors.elevated, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).clickable { activeTab = "Biblioteca"; section = item.second }) {
+                                MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).clickable { activeTab = "Biblioteca"; section = item.second }) {
                                     Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(22.dp))
                                         Text(item.first, color = MornyeColors.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
@@ -488,7 +489,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         }
                     }
                     item {
-                        Surface(color = MornyeColors.elevated, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable {
+                        MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable {
                             if (tracks.isNotEmpty()) {
                                 player.setMediaItems(tracks.map { it.mediaItem }, 0, 0L)
                                 player.shuffleModeEnabled = true
@@ -510,25 +511,25 @@ private fun MornyeMusicApp(player: MediaController) {
             action = if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
         )
         if (scanning) {
-            Surface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = MornyeColors.accent, strokeWidth = 2.dp)
                     Text(scanMessage, color = MornyeColors.secondary, modifier = Modifier.padding(start = 14.dp))
                 }
             }
         } else if (tracks.isEmpty()) {
-            Surface(color = MornyeColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("Tu biblioteca empieza aquí", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(scanMessage, color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     if (!hasAudioPermission) {
-                        Surface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 18.dp).clickable { audioPermissionLauncher.launch(audioPermission) }) {
+                        MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 18.dp).clickable { audioPermissionLauncher.launch(audioPermission) }) {
                             Text("Permitir acceso a música", color = MornyeColors.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                         }
                     }
-                    Surface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 10.dp).clickable { folderPicker.launch(null) }) {
+                    MornyeGlassSurface(color = MornyeColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 10.dp).clickable { folderPicker.launch(null) }) {
                         Text("Elegir carpeta de la SD", color = MornyeColors.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     }
                 }
@@ -589,7 +590,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 )
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(categories, key = { it.first }) { item ->
-                        Surface(
+                        MornyeGlassSurface(
                             color = MornyeColors.surface,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
@@ -613,7 +614,7 @@ private fun MornyeMusicApp(player: MediaController) {
             "Carpetas" -> {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(folders, key = { it.key }) { folder ->
-                        Surface(
+                        MornyeGlassSurface(
                             color = MornyeColors.surface,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().clickable { selectedFolder = folder.key }
@@ -683,7 +684,7 @@ private fun MornyeMusicApp(player: MediaController) {
                             Text("${duplicateGroups.size} grupos para revisar · Sin eliminación automática", color = MornyeColors.secondary, fontSize = 12.sp)
                         }
                         items(duplicateGroups, key = { it.key + it.tracks.first().uri }) { group ->
-                            Surface(color = MornyeColors.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                            MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp)) {
                                     Text(group.tracks.first().title, color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text(group.tracks.first().artist, color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
@@ -779,7 +780,7 @@ private fun MornyeMusicApp(player: MediaController) {
         }
         }
         if (player.currentMediaItem != null) {
-            Surface(
+            MornyeGlassSurface(
                 color = MornyeColors.elevated,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -815,7 +816,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 }
             }
         }
-        Surface(
+        MornyeGlassSurface(
             color = MornyeColors.surface,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
@@ -1093,7 +1094,7 @@ private fun MornyeNowPlaying(
                 IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(32.dp))
                 }
-                Surface(color = MornyeColors.text, shape = RoundedCornerShape(50), modifier = Modifier.size(68.dp).clickable { if (player.isPlaying) player.pause() else player.play() }) {
+                MornyeGlassSurface(color = MornyeColors.text, shape = RoundedCornerShape(50), modifier = Modifier.size(68.dp).clickable { if (player.isPlaying) player.pause() else player.play() }) {
                     Box(contentAlignment = Alignment.Center) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Reproducir o pausar", tint = MornyeColors.background, modifier = Modifier.size(36.dp)) }
                 }
                 IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(48.dp)) {
