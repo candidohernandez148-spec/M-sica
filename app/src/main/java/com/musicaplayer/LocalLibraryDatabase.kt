@@ -40,7 +40,9 @@ data class LocalTrackEntity(
     val channels: Int? = null,
     val bitDepth: Int? = null,
     val isLossless: Boolean? = null,
-    val tagReadVersion: Int = 1
+    val tagReadVersion: Int = 1,
+    val sourceModifiedAt: Long = 0L,
+    val sourceSizeBytes: Long = 0L
 )
 
 @Entity(tableName = "track_metadata_overrides")
@@ -76,6 +78,12 @@ data class PlaylistTrackEntity(
     val trackUri: String,
     val position: Int,
     val addedAt: Long
+)
+
+data class LocalTrackSourceState(
+    val uri: String,
+    val sourceModifiedAt: Long,
+    val sourceSizeBytes: Long
 )
 
 data class LocalTrackMetadataRow(
@@ -118,6 +126,9 @@ interface LocalTrackDao {
 
     @Query("SELECT uri FROM local_tracks")
     suspend fun getIndexedTrackUris(): List<String>
+
+    @Query("SELECT uri, sourceModifiedAt, sourceSizeBytes FROM local_tracks")
+    suspend fun getTrackSourceStates(): List<LocalTrackSourceState>
 
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, rawTagsJson, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
@@ -218,7 +229,7 @@ interface LibraryCollectionsDao {
         PlaylistEntity::class,
         PlaylistTrackEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -241,6 +252,14 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE local_tracks SET lyrics = NULL, lyricsSource = NULL WHERE lyricsSource = 'sidecar'")
+            }
+        }
+
+        /** Store SAF file fingerprints so changed files can be re-indexed incrementally. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN sourceModifiedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN sourceSizeBytes INTEGER NOT NULL DEFAULT 0")
             }
         }
 
