@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -172,16 +173,26 @@ fun MornyeNowPlayingReference(
             Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = MornyeColors.text, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(artist, color = MornyeColors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        title,
+                        color = MornyeColors.text,
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.25).sp,
+                        maxLines = 3,
+                        softWrap = true,
+                        overflow = TextOverflow.Clip
+                    )
+                    Text(artist, color = MornyeColors.secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 }
-                IconButton(onClick = onFavorite) {
+                IconButton(onClick = onFavorite, modifier = Modifier.offset(y = (-7).dp)) {
                     Icon(
                         if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
                         tint = if (isFavorite) MornyeColors.accent else MornyeColors.text,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
