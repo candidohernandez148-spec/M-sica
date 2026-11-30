@@ -43,11 +43,49 @@ class LocalMusicLibrary(private val context: Context) {
     val collections by lazy { LibraryCollectionsRepository(database) }
 
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
-        val cached = database.localTrackDao().getAll().map { row ->
-            toLocalTrack(row).withOverride(overrides[row.uri])
+        val dao = database.localTrackDao()
+        val rows = dao.getAllMetadata()
+        val rowsByUri = rows.associateBy { it.uri }
+
+        // Compact legacy databases without ever loading every full-size BLOB at once.
+        dao.keepOneArtworkPerAlbum()
+        val artworkByAlbum = HashMap<String, ByteArray>()
+        for (uri in dao.getArtworkTrackUris()) {
+            val row = rowsByUri[uri] ?: continue
+            val compactArtwork = dao.getArtwork(uri)?.let(::normalizeArtwork)
+            if (compactArtwork == null) {
+                dao.updateArtwork(uri, null)
+            } else {
+                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album), compactArtwork)
+                dao.updateArtwork(uri, compactArtwork)
+            }
         }
-        deduplicateArtwork(cached)
+
+        val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
+        rows.map { row ->
+            val override = overrides[row.uri]
+            val title = override?.title ?: row.title
+            val artist = override?.artist ?: row.artist
+            val album = override?.album ?: row.album
+            val genre = override?.genre ?: row.genre
+            val artwork = artworkByAlbum[albumArtworkKey(row.artist, row.album)]
+            val metadata = MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .setGenre(genre)
+                .apply { artwork?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }
+                .build()
+            val item = MediaItem.Builder()
+                .setMediaId(row.uri)
+                .setUri(Uri.parse(row.uri))
+                .setMediaMetadata(metadata)
+                .build()
+            LocalMusicTrack(
+                Uri.parse(row.uri), title, artist, album, row.durationMs,
+                artwork, item, row.lyrics, genre, row.folderPath.orEmpty()
+            )
+        }
     }
 
     suspend fun saveMetadata(
@@ -264,7 +302,10 @@ class LocalMusicLibrary(private val context: Context) {
      * same array, so the queue does not keep duplicate cover payloads either.
      */
     private fun albumArtworkKey(track: LocalMusicTrack): String =
-        "${track.artist.trim().lowercase()}|${track.album.trim().lowercase()}"
+        albumArtworkKey(track.artist, track.album)
+
+    private fun albumArtworkKey(artist: String, album: String): String =
+        "${artist.trim().lowercase()}|${album.trim().lowercase()}"
 
     private fun shareArtwork(
         track: LocalMusicTrack,
