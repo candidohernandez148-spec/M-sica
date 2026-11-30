@@ -2,8 +2,6 @@ package com.musicaplayer
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
-import android.provider.MediaStore
-import android.os.Build
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
@@ -117,35 +115,6 @@ class LocalMusicLibrary(private val context: Context) {
     fun rememberTree(uri: Uri) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(TREE_URI, uri.toString()).apply()
-    }
-
-    suspend fun scanDeviceAudio(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = buildList {
-            add(MediaStore.Audio.Media._ID)
-            add(MediaStore.MediaColumns.DISPLAY_NAME)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(MediaStore.MediaColumns.RELATIVE_PATH)
-        }.toTypedArray()
-        val scanned = mutableListOf<LocalMusicTrack>()
-        context.contentResolver.query(
-            collection, projection, null, null,
-            MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC"
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-            val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
-            while (cursor.moveToNext()) {
-                val name = cursor.getString(nameColumn) ?: continue
-                if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
-                val id = cursor.getLong(idColumn)
-                val uri = Uri.withAppendedPath(collection, id.toString())
-                val file = DocumentFile.fromSingleUri(context, uri) ?: continue
-                val folder = if (pathColumn >= 0) cursor.getString(pathColumn).orEmpty().trimEnd('/') else "Música"
-                readTrack(file, folder)?.let(scanned::add)
-            }
-        }
-        persistScannedTracks(scanned)
     }
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
