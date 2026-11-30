@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -115,4 +116,22 @@ fun MornyeArtwork(
             )
         }
     }
+}
+
+
+/** Fetches only the requested track's embedded cover, keeping the library cache lightweight. */
+@Composable
+fun MornyeTrackArtwork(
+    trackUri: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION
+) {
+    val context = LocalContext.current
+    val bytes by produceState<ByteArray?>(initialValue = null, trackUri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { LocalMusicLibrary(context).artworkFor(trackUri) }.getOrNull()
+        }
+    }
+    MornyeArtwork(bytes, modifier, shape, maxDecodeDimension)
 }
