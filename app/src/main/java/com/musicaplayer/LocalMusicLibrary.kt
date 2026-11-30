@@ -45,19 +45,15 @@ class LocalMusicLibrary(private val context: Context) {
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val dao = database.localTrackDao()
         val rows = dao.getAllMetadata()
-        val rowsByUri = rows.associateBy { it.uri }
 
-        // Compact legacy databases without ever loading every full-size BLOB at once.
-        dao.keepOneArtworkPerAlbum()
+        // Read only one already-normalized cover per album in a single query.
+        // Opening the app must be a read-only cache restore: no rescanning,
+        // artwork rewriting, or database cleanup on the startup path.
+        val artworkByUri = dao.getAlbumArtworks().associate { it.uri to it.artworkBytes }
         val artworkByAlbum = HashMap<String, ByteArray>()
-        for (uri in dao.getArtworkTrackUris()) {
-            val row = rowsByUri[uri] ?: continue
-            val compactArtwork = dao.getArtwork(uri)?.let(::normalizeArtwork)
-            if (compactArtwork == null) {
-                dao.updateArtwork(uri, null)
-            } else {
-                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album, row.uri), compactArtwork)
-                dao.updateArtwork(uri, compactArtwork)
+        rows.forEach { row ->
+            artworkByUri[row.uri]?.let { artwork ->
+                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album, row.uri), artwork)
             }
         }
 

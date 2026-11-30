@@ -71,6 +71,11 @@ data class LocalTrackMetadataRow(
     val folderPath: String?
 )
 
+data class LocalTrackArtworkRow(
+    val uri: String,
+    val artworkBytes: ByteArray?
+)
+
 @Dao
 interface LocalTrackDao {
     @Query("SELECT * FROM local_tracks ORDER BY title COLLATE NOCASE")
@@ -79,8 +84,8 @@ interface LocalTrackDao {
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 
-    @Query("SELECT MIN(uri) FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END")
-    suspend fun getArtworkTrackUris(): List<String>
+    @Query("SELECT track.uri AS uri, track.artworkBytes AS artworkBytes FROM local_tracks AS track INNER JOIN (SELECT MIN(uri) AS uri FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END) AS artwork_tracks ON artwork_tracks.uri = track.uri")
+    suspend fun getAlbumArtworks(): List<LocalTrackArtworkRow>
 
     @Query("SELECT artworkBytes FROM local_tracks WHERE uri = :uri")
     suspend fun getArtwork(uri: String): ByteArray?

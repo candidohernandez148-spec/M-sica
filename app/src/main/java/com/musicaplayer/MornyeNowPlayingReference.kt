@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +79,7 @@ fun MornyeNowPlayingReference(
     var seekPosition by remember { mutableFloatStateOf(position) }
     var volume by remember { mutableFloatStateOf(player.volume.coerceIn(0f, 1f)) }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val artworkSize = (screenHeight * 0.29f).coerceIn(176.dp, 270.dp)
+    val artworkSize = (screenHeight * 0.32f).coerceIn(190.dp, 286.dp)
     val displayedPosition = if (isSeeking) seekPosition else position
 
     LaunchedEffect(position) {
@@ -95,7 +96,7 @@ fun MornyeNowPlayingReference(
             .padding(horizontal = 26.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -145,18 +146,19 @@ fun MornyeNowPlayingReference(
         } else if (showLyrics) {
             MornyeLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.58f).coerceAtLeast(240.dp)))
         } else {
-            Spacer(Modifier.height((screenHeight * 0.045f).coerceIn(18.dp, 40.dp)))
+            Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             MornyeArtwork(
                 artworkBytes,
-                Modifier.size(artworkSize).align(Alignment.CenterHorizontally),
-                RoundedCornerShape(22.dp)
+                Modifier.size(artworkSize).align(Alignment.CenterHorizontally)
+                    .shadow(22.dp, RoundedCornerShape(26.dp)),
+                RoundedCornerShape(26.dp)
             )
-            Spacer(Modifier.height((screenHeight * 0.045f).coerceIn(20.dp, 42.dp)))
+            Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = MornyeColors.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(artist, color = MornyeColors.secondary, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                    Text(title, color = MornyeColors.text, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(artist, color = MornyeColors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 }
                 IconButton(onClick = onFavorite) {
                     Icon(
@@ -169,12 +171,14 @@ fun MornyeNowPlayingReference(
             }
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp),
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(16.dp))
-                Text("  $audioFormat", color = MornyeColors.secondary, fontSize = 12.sp)
+                MornyeGlassSurface(color = MornyeColors.surface.copy(alpha = 0.72f), shape = RoundedCornerShape(50), modifier = Modifier.padding(start = 6.dp)) {
+                    Text(audioFormat, color = MornyeColors.secondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                }
             }
 
             Slider(
@@ -183,9 +187,9 @@ fun MornyeNowPlayingReference(
                 onValueChangeFinished = { player.seekTo(seekPosition.toLong()); isSeeking = false },
                 valueRange = 0f..duration.coerceAtLeast(1f),
                 colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = MornyeColors.text,
-                    activeTrackColor = MornyeColors.text,
-                    inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.35f)
+                    thumbColor = MornyeColors.accent,
+                    activeTrackColor = MornyeColors.accent,
+                    inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.28f)
                 )
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -194,7 +198,7 @@ fun MornyeNowPlayingReference(
             }
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 18.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -205,18 +209,18 @@ fun MornyeNowPlayingReference(
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
                 }
                 MornyeGlassSurface(
-                    color = MornyeColors.text,
+                    color = MornyeColors.accent,
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(50)).then(Modifier)
+                    modifier = Modifier.size(70.dp).shadow(12.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
                 ) {
                     Box(
-                        Modifier.fillMaxSize().background(MornyeColors.text)
+                        Modifier.fillMaxSize().background(MornyeColors.accent)
                             .clip(RoundedCornerShape(50))
                             .then(Modifier),
                         contentAlignment = Alignment.Center
                     ) {
                         IconButton(onClick = { if (isPlaying) player.pause() else player.play() }, modifier = Modifier.fillMaxSize()) {
-                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir", tint = MornyeColors.background, modifier = Modifier.size(44.dp))
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir", tint = MornyeColors.background, modifier = Modifier.size(38.dp))
                         }
                     }
                 }
@@ -235,22 +239,22 @@ fun MornyeNowPlayingReference(
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.VolumeDown, contentDescription = "Volumen bajo", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
                 Slider(
                     value = volume,
                     onValueChange = { volume = it; player.volume = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                     colors = androidx.compose.material3.SliderDefaults.colors(
-                        thumbColor = MornyeColors.secondary,
-                        activeTrackColor = MornyeColors.secondary,
-                        inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.25f)
+                        thumbColor = MornyeColors.accent,
+                        activeTrackColor = MornyeColors.accent.copy(alpha = 0.78f),
+                        inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.22f)
                     )
                 )
                 Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 20.dp),
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
