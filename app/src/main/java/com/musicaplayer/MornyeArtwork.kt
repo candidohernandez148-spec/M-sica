@@ -1,6 +1,8 @@
 package com.musicaplayer
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -14,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Shape
@@ -22,35 +25,62 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val MAX_ARTWORK_DECODE_DIMENSION = 512
+private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 512
+private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1024
+private const val ARTWORK_CACHE_BYTES = 6 * 1024 * 1024
+
+/**
+ * A small process-local cache prevents the same embedded cover from being
+ * decoded repeatedly in library rows and playback surfaces.
+ */
+private val artworkBitmapCache = object : LruCache<String, Bitmap>(ARTWORK_CACHE_BYTES) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+}
+
+private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
+    if (bytes == null || bytes.isEmpty()) return null
+    val cacheKey = "${bytes.size}:${bytes.contentHashCode()}:$maxDimension"
+    artworkBitmapCache.get(cacheKey)?.let { cached ->
+        if (!cached.isRecycled) return cached
+    }
+
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (largestDimension / (sampleSize * 2) >= maxDimension) {
+            sampleSize *= 2
+        }
+
+        val decoded = BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+        ) ?: return null
+        artworkBitmapCache.put(cacheKey, decoded)
+        decoded
+    }.getOrNull()
+}
 
 @Composable
 fun MornyeArtwork(
     bytes: ByteArray?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp)
+    shape: Shape = RoundedCornerShape(12.dp),
+    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION
 ) {
-    // Decode embedded album art off the main thread so opening/updating the
-    // mini-player never waits for bitmap decoding.
-    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, bytes) {
+    // Keep bitmap work off the main thread and reuse decoded embedded artwork.
+    val bitmap by produceState<Bitmap?>(initialValue = null, bytes, maxDecodeDimension) {
         value = withContext(Dispatchers.IO) {
-            bytes?.let { artwork ->
-                runCatching {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(artwork, 0, artwork.size, bounds)
-                    val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
-                    var sampleSize = 1
-                    while (largestDimension / sampleSize > MAX_ARTWORK_DECODE_DIMENSION) {
-                        sampleSize *= 2
-                    }
-                    BitmapFactory.decodeByteArray(
-                        artwork,
-                        0,
-                        artwork.size,
-                        BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                    )
-                }.getOrNull()
-            }
+            decodeArtwork(bytes, maxDecodeDimension.coerceIn(128, NOW_PLAYING_ARTWORK_DECODE_DIMENSION))
         }
     }
     val decodedBitmap = bitmap
@@ -58,12 +88,13 @@ fun MornyeArtwork(
         modifier = modifier.clip(shape).background(MornyeColors.elevated),
         contentAlignment = Alignment.Center
     ) {
-        if (decodedBitmap != null) {
+        if (decodedBitmap != null && !decodedBitmap.isRecycled) {
             Image(
                 bitmap = decodedBitmap.asImageBitmap(),
                 contentDescription = "Carátula del álbum",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High
             )
         } else {
             Icon(
