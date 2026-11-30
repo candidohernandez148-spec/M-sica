@@ -92,7 +92,7 @@ fun MornyePlaylistsScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(playlists, key = { it.id }) { playlist ->
-                        Surface(
+                        MornyeGlassSurface(
                             color = MornyeColors.surface,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
