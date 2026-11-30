@@ -16,6 +16,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.ArrayDeque
 
 /**
@@ -214,16 +216,8 @@ class LocalMusicLibrary(private val context: Context) {
         val dao = database.localTrackDao()
         val rows = dao.getAllMetadata()
 
-        // Read only one already-normalized cover per album in a single query.
-        // Opening the app must be a read-only cache restore: no rescanning,
-        // artwork rewriting, or database cleanup on the startup path.
-        val artworkByUri = dao.getAlbumArtworks().associate { it.uri to it.artworkBytes }
-        val artworkByAlbum = HashMap<String, ByteArray>()
-        rows.forEach { row ->
-            artworkByUri[row.uri]?.let { artwork ->
-                artworkByAlbum.putIfAbsent(albumArtworkKey(row.artist, row.album, row.uri), artwork)
-            }
-        }
+        // Restore lightweight metadata only. Artwork bytes are fetched on demand
+        // for the visible/current track instead of loading every album cover at startup.
 
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
         rows.map { row ->
@@ -232,7 +226,6 @@ class LocalMusicLibrary(private val context: Context) {
             val artist = override?.artist ?: row.artist
             val album = override?.album ?: row.album
             val genre = if (override != null) override.genre else row.genre
-            val artwork = artworkByAlbum[albumArtworkKey(row.artist, row.album, row.uri)]
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
@@ -246,13 +239,18 @@ class LocalMusicLibrary(private val context: Context) {
                 .build()
             LocalMusicTrack(
                 Uri.parse(row.uri), title, artist, album, row.durationMs,
-                artwork, item, row.lyrics, genre, row.folderPath.orEmpty(),
+                null, item, row.lyrics, genre, row.folderPath.orEmpty(),
                 row.albumArtist, row.year, row.trackNumber, row.discNumber, row.composer,
                 row.lyricist, row.comment, row.publisher, row.copyright, row.rawTagsJson,
                 row.lyricsSource, row.codec, row.bitrateKbps, row.sampleRateHz, row.channels,
                 row.bitDepth, row.isLossless
             )
         }
+    }
+
+    /** Loads one embedded cover only when a UI surface actually needs it. */
+    suspend fun artworkFor(uri: String): ByteArray? = withContext(Dispatchers.IO) {
+        database.localTrackDao().getArtwork(uri)
     }
 
     /**
@@ -408,6 +406,8 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     companion object {
+        private const val SCAN_BATCH_SIZE = 24
+        private val scanMutex = Mutex()
         private const val MAX_EMBEDDED_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
@@ -462,11 +462,15 @@ class LocalMusicLibrary(private val context: Context) {
             .getStringSet(EXCLUDED_TRACK_URIS, emptySet())
             .orEmpty()
 
-    suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
+    suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = scanMutex.withLock {
+        scanInternal(treeUri)
+    }
+
+    private suspend fun scanInternal(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         // Verify the persisted SAF grant before touching the tree. A provider
         // that is still mounting/loading must fail, not look like an empty folder.
         val (root, rootChildren) = resolveReadableSafLibraryRoot(context, treeUri)
-        val scanned = mutableListOf<LocalMusicTrack>()
+        val scanned = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
         val excludedUris = excludedTrackUris()
@@ -510,15 +514,21 @@ class LocalMusicLibrary(private val context: Context) {
                                     childUri, track.sourceModifiedAt, track.sourceSizeBytes
                                 )
                                 scanned.add(shareArtwork(track, artworkByAlbum))
+                                if (scanned.size >= SCAN_BATCH_SIZE) {
+                                    persistScannedTracks(scanned)
+                                    scanned.clear()
+                                    artworkByAlbum.clear()
+                                }
                             }
                     }
                 }
             }
         }
-        persistScannedTracks(scanned)
+        if (scanned.isNotEmpty()) persistScannedTracks(scanned)
+        cachedTracks()
     }
 
-    private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
+    private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>) {
         val artworkSharedTracks = deduplicateArtwork(scanned)
         database.withTransaction {
             // Upsert discovered files without clearing the existing library.
@@ -540,10 +550,8 @@ class LocalMusicLibrary(private val context: Context) {
                 )
             })
         }
-        // Return the complete persisted library, not only the folder just scanned.
-        // This keeps Inicio, Biblioteca, Buscar, queue and mini-player in sync
-        // after adding music from another selected storage folder.
-        return cachedTracks()
+        // The caller refreshes the complete lightweight Room snapshot once after
+        // all bounded batches have been committed.
     }
 
     /**
