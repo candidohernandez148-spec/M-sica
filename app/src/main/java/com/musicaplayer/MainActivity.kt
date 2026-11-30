@@ -46,6 +46,12 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Favorite
@@ -449,8 +455,9 @@ private fun MornyeMusicApp(player: MediaController) {
             artworkBytes = currentArtworkBytes,
             position = position,
             duration = duration,
-            audioFormat = currentTrack?.uri?.lastPathSegment
-                ?.substringAfterLast('.', "AUDIO")?.uppercase() ?: "AUDIO",
+            audioFormat = currentTrack?.codec?.substringAfter('/')?.uppercase()
+                ?: currentTrack?.uri?.lastPathSegment?.substringAfterLast('.', "")?.uppercase()?.takeIf { it.isNotBlank() }
+                ?: "FORMATO DESCONOCIDO",
             isFavorite = currentTrack?.uri?.toString()?.let { it in favoriteUris } == true,
             isPlaying = isPlaying,
             onFavorite = {
@@ -671,12 +678,22 @@ private fun MornyeMusicApp(player: MediaController) {
                             }
                         ) {
                             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(25.dp))
+                                val categoryIcon = when (item.first) {
+                                    "Canciones" -> Icons.Default.MusicNote
+                                    "Álbumes" -> Icons.Default.Album
+                                    "Artistas" -> Icons.Default.Person
+                                    "Géneros" -> Icons.Default.Category
+                                    "Favoritos" -> Icons.Default.Favorite
+                                    "Listas" -> Icons.Default.MusicNote
+                                    "Duplicados" -> Icons.Default.ContentCopy
+                                    else -> Icons.Default.Edit
+                                }
+                                Icon(categoryIcon, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(25.dp))
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                     Text(item.first, color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text(item.second.second, color = MornyeColors.secondary, fontSize = 12.sp)
                                 }
-                                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Abrir categoría", tint = MornyeColors.secondary, modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -696,7 +713,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                     Text(folder.key.ifBlank { "Carpeta raíz" }, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text("${folder.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
                                 }
-                                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Abrir carpeta", tint = MornyeColors.secondary, modifier = Modifier.size(22.dp))
                             }
                         }
                     }

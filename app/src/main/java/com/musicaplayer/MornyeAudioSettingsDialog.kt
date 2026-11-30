@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -40,12 +43,16 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MornyeColors.surface.copy(alpha = 0.94f),
-        tonalElevation = 0.dp,
-        title = { Text("Audio y reproducción", fontWeight = FontWeight.Bold) },
+        containerColor = MornyeColors.surface,
+        tonalElevation = 8.dp,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Audio y reproducción", fontWeight = FontWeight.Bold, color = MornyeColors.text) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Temporizador", fontWeight = FontWeight.SemiBold)
+            Column(
+                Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Temporizador", fontWeight = FontWeight.SemiBold, color = MornyeColors.text)
                 Text(
                     playback.sleepTimerEndAt?.let { endAt ->
                         "Se detendrá en aproximadamente ${((endAt - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L)} min"
@@ -101,7 +108,7 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
                     steps = 99
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MornyeColors.text)
                     Checkbox(checked = equalizer.enabled, onCheckedChange = { enabled ->
                         equalizer = equalizer.copy(enabled = enabled)
                         scope.launch { EqualizerSettings.save(context, equalizer) }
