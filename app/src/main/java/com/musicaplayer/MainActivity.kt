@@ -271,17 +271,30 @@ private fun MornyeMusicApp(player: MediaController) {
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            private fun syncCurrentMetadata(mediaItem: MediaItem?) {
+                currentTitle = mediaItem?.mediaMetadata?.title?.toString()
+                    ?: player.mediaMetadata.title?.toString()
+                    ?: "Nada reproduciéndose"
+                currentArtist = mediaItem?.mediaMetadata?.artist?.toString()
+                    ?: player.mediaMetadata.artist?.toString()
+                    ?: "Tu música local"
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                currentTitle = mediaItem?.mediaMetadata?.title?.toString() ?: "Nada reproduciéndose"
-                currentArtist = mediaItem?.mediaMetadata?.artist?.toString() ?: "Tu música local"
+                syncCurrentMetadata(mediaItem)
                 position = 0f
+                duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
+            }
+            override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+                syncCurrentMetadata(player.currentMediaItem)
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 queueVersion++
+                syncCurrentMetadata(player.currentMediaItem)
             }
             override fun onPlayerError(error: PlaybackException) {
                 crashReport = CrashReporter.recordPlaybackError(
@@ -293,6 +306,10 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
         player.addListener(listener)
+        isPlaying = player.isPlaying
+        currentTitle = player.mediaMetadata.title?.toString() ?: "Nada reproduciéndose"
+        currentArtist = player.mediaMetadata.artist?.toString() ?: "Tu música local"
+        duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
         onDispose { player.removeListener(listener) }
     }
 
@@ -308,7 +325,7 @@ private fun MornyeMusicApp(player: MediaController) {
         it.uri.toString() == player.currentMediaItem?.localConfiguration?.uri?.toString()
     }
     val currentLyrics = currentTrack?.lyrics
-    val currentArtworkBytes = currentTrack?.artworkBytes
+    val currentArtworkBytes = currentTrack?.artworkBytes ?: player.mediaMetadata.artworkData
 
     if (showPlayer) {
         MornyeNowPlayingReference(
@@ -753,7 +770,7 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
         }
-        if (player.mediaItemCount > 0) {
+        if (player.currentMediaItem != null) {
             Surface(
                 color = MornyeColors.elevated,
                 shape = RoundedCornerShape(16.dp),
