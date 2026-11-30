@@ -1,5 +1,7 @@
 package com.musicaplayer
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +83,17 @@ fun MornyeNowPlayingReference(
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val artworkSize = (screenHeight * 0.32f).coerceIn(190.dp, 286.dp)
     val displayedPosition = if (isSeeking) seekPosition else position
+    val handleBack: () -> Unit = {
+        when {
+            showQueue -> onQueue()
+            showLyrics -> showLyrics = false
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = showQueue || showLyrics) {
+        handleBack()
+    }
+
 
     LaunchedEffect(position) {
         if (!isSeeking) seekPosition = position
@@ -91,6 +104,7 @@ fun MornyeNowPlayingReference(
 
     Column(
         Modifier.fillMaxSize()
+            .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
             .background(rememberMornyePlayerBackdrop(artworkBytes))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 26.dp)
@@ -100,7 +114,7 @@ fun MornyeNowPlayingReference(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = handleBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text)
             }
             Text(
