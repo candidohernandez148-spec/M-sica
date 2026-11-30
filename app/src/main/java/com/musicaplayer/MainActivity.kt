@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -959,8 +960,17 @@ private fun MornyeMusicApp(player: MediaController) {
                 )
                 destinations.forEach { (label, icon, destination) ->
                     val selected = activeTab == destination
+                    val navTint by animateColorAsState(
+                        targetValue = if (selected) MornyeColors.accent else MornyeColors.secondary,
+                        label = "navigation tint"
+                    )
+                    val navSurface by animateColorAsState(
+                        targetValue = if (selected) MornyeColors.elevated.copy(alpha = 0.62f) else Color.Transparent,
+                        label = "navigation surface"
+                    )
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                            .background(navSurface)
                             .clickable {
                                 navigationHistory.clear()
                                 activeTab = destination
@@ -980,8 +990,8 @@ private fun MornyeMusicApp(player: MediaController) {
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(icon, contentDescription = label, tint = if (selected) MornyeColors.accent else MornyeColors.secondary, modifier = Modifier.size(22.dp))
-                        Text(label, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                        Icon(icon, contentDescription = label, tint = navTint, modifier = Modifier.size(22.dp))
+                        Text(label, color = navTint, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
@@ -1085,6 +1095,7 @@ private fun MornyeTrackRow(
 ) {
     Row(
         Modifier.fillMaxWidth()
+            .animateContentSize()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 5.dp, vertical = 8.dp),
