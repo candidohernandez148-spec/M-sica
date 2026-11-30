@@ -1,0 +1,277 @@
+package com.musicaplayer
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+
+@Composable
+fun MornyeNowPlayingReference(
+    player: MediaController,
+    title: String,
+    artist: String,
+    artworkBytes: ByteArray?,
+    lyrics: String?,
+    lyricsOffsetMs: Int,
+    position: Float,
+    duration: Float,
+    audioFormat: String,
+    isFavorite: Boolean,
+    isPlaying: Boolean,
+    onFavorite: () -> Unit,
+    showQueue: Boolean,
+    queueVersion: Int,
+    onQueue: () -> Unit,
+    onBack: () -> Unit
+) {
+    var showLyrics by remember { mutableStateOf(false) }
+    var showAudioSettings by remember { mutableStateOf(false) }
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekPosition by remember { mutableFloatStateOf(position) }
+    var volume by remember { mutableFloatStateOf(player.volume.coerceIn(0f, 1f)) }
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val artworkSize = (screenHeight * 0.29f).coerceIn(176.dp, 270.dp)
+    val displayedPosition = if (isSeeking) seekPosition else position
+
+    LaunchedEffect(position) {
+        if (!isSeeking) seekPosition = position
+    }
+    LaunchedEffect(player) {
+        volume = player.volume.coerceIn(0f, 1f)
+    }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(rememberMornyePlayerBackdrop(artworkBytes))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 26.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("REPRODUCIENDO", color = MornyeColors.secondary, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("Biblioteca local", color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.size(48.dp))
+        }
+
+        if (showQueue) {
+            MornyeSectionHeader("A continuación")
+            if (player.mediaItemCount == 0) {
+                Text("La cola está vacía", color = MornyeColors.secondary, modifier = Modifier.padding(vertical = 28.dp))
+            } else {
+                val queueItems = remember(queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it) } }
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height((screenHeight * 0.58f).coerceAtLeast(240.dp)),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(queueItems.size) { index ->
+                        val item = queueItems[index]
+                        val current = index == player.currentMediaItemIndex
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (current) MornyeColors.elevated else Color.Transparent)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (current) MornyeColors.accent else MornyeColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.mediaMetadata.artist?.toString().orEmpty(), color = MornyeColors.secondary, fontSize = 12.sp)
+                            }
+                            IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MornyeColors.text)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (showLyrics) {
+            MornyeLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.58f).coerceAtLeast(240.dp)))
+        } else {
+            Spacer(Modifier.height((screenHeight * 0.045f).coerceIn(18.dp, 40.dp)))
+            MornyeArtwork(
+                artworkBytes,
+                Modifier.size(artworkSize).align(Alignment.CenterHorizontally),
+                RoundedCornerShape(22.dp)
+            )
+            Spacer(Modifier.height((screenHeight * 0.045f).coerceIn(20.dp, 42.dp)))
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = MornyeColors.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(artist, color = MornyeColors.secondary, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                }
+                IconButton(onClick = onFavorite) {
+                    Icon(
+                        if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
+                        tint = if (isFavorite) MornyeColors.accent else MornyeColors.text,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                IconButton(onClick = { showAudioSettings = true }) {
+                    Text("•••", color = MornyeColors.text, fontSize = 20.sp)
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(16.dp))
+                Text("  $audioFormat  ·  audio local", color = MornyeColors.secondary, fontSize = 12.sp)
+            }
+
+            Slider(
+                value = if (duration > 0f) displayedPosition.coerceIn(0f, duration) else 0f,
+                onValueChange = { isSeeking = true; seekPosition = it },
+                onValueChangeFinished = { player.seekTo(seekPosition.toLong()); isSeeking = false },
+                valueRange = 0f..duration.coerceAtLeast(1f),
+                colors = androidx.compose.material3.SliderDefaults.colors(
+                    thumbColor = MornyeColors.text,
+                    activeTrackColor = MornyeColors.text,
+                    inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.35f)
+                )
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatNowPlayingTime(displayedPosition), color = MornyeColors.secondary, fontSize = 12.sp)
+                Text("-${formatNowPlayingTime((duration - displayedPosition).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 12.sp)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 18.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
+                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (player.shuffleModeEnabled) MornyeColors.accent else MornyeColors.text, modifier = Modifier.size(25.dp))
+                }
+                IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
+                }
+                Surface(
+                    color = MornyeColors.text,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(50)).then(Modifier)
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().background(MornyeColors.text)
+                            .clip(RoundedCornerShape(50))
+                            .then(Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IconButton(onClick = { if (isPlaying) player.pause() else player.play() }, modifier = Modifier.fillMaxSize()) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir", tint = MornyeColors.background, modifier = Modifier.size(44.dp))
+                        }
+                    }
+                }
+                IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(54.dp)) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
+                }
+                IconButton(onClick = {
+                    player.repeatMode = when (player.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                }) {
+                    val icon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                    Icon(icon, contentDescription = "Repetición", tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MornyeColors.text else MornyeColors.accent, modifier = Modifier.size(24.dp))
+                }
+            }
+
+            Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.VolumeDown, contentDescription = "Volumen bajo", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
+                Slider(
+                    value = volume,
+                    onValueChange = { volume = it; player.volume = it },
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = MornyeColors.secondary,
+                        activeTrackColor = MornyeColors.secondary,
+                        inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.25f)
+                    )
+                )
+                Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { showLyrics = true }) {
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MornyeColors.secondary else MornyeColors.text, modifier = Modifier.size(27.dp))
+                }
+                IconButton(onClick = { showAudioSettings = true }) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = "Audio y salida", tint = MornyeColors.text, modifier = Modifier.size(27.dp))
+                }
+                IconButton(onClick = onQueue) {
+                    Icon(Icons.Default.QueueMusic, contentDescription = "Cola de reproducción", tint = MornyeColors.text, modifier = Modifier.size(27.dp))
+                }
+            }
+        }
+    }
+    if (showAudioSettings) MornyeAudioSettingsDialog(onDismiss = { showAudioSettings = false })
+}
+
+private fun formatNowPlayingTime(milliseconds: Float): String {
+    val total = (milliseconds / 1000).toInt().coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
+}

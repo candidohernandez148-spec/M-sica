@@ -303,7 +303,7 @@ private fun MornyeMusicApp(player: MediaController) {
     val currentArtworkBytes = currentTrack?.artworkBytes
 
     if (showPlayer) {
-        MornyeNowPlaying(
+        MornyeNowPlayingReference(
             player = player,
             lyrics = currentLyrics,
             lyricsOffsetMs = playbackPreferences.lyricsOffsetMs,
@@ -312,6 +312,19 @@ private fun MornyeMusicApp(player: MediaController) {
             artworkBytes = currentArtworkBytes,
             position = position,
             duration = duration,
+            audioFormat = currentTrack?.uri?.lastPathSegment
+                ?.substringAfterLast('.', "AUDIO")?.uppercase() ?: "AUDIO",
+            isFavorite = currentTrack?.uri?.toString()?.let { it in favoriteUris } == true,
+            isPlaying = isPlaying,
+            onFavorite = {
+                currentTrack?.uri?.toString()?.let { uri ->
+                    scope.launch {
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
+                    }
+                }
+            },
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
@@ -916,7 +929,7 @@ private fun MornyeNowPlaying(
 
 
 @Composable
-private fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
+fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
     val lines = remember(lyrics) { LocalLyricsParser.parse(lyrics) }
     val activeIndex = remember(lines, positionMs, lyricsOffsetMs) {
         LocalLyricsParser.activeLineIndex(lines, positionMs, lyricsOffsetMs)
