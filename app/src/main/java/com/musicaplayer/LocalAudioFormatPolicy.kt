@@ -1,8 +1,8 @@
 package com.musicaplayer
 
-/** Product allowlist: MP3 and all unlisted formats are intentionally excluded. */
+/** This build indexes and reads FLAC files only. */
 object LocalAudioFormatPolicy {
-    val supportedExtensions: Set<String> = setOf("flac", "m4a", "alac", "wav", "ogg", "opus")
+    val supportedExtensions: Set<String> = setOf("flac")
 
     fun isSupportedFileName(fileName: String?): Boolean {
         if (fileName.isNullOrBlank()) return false
