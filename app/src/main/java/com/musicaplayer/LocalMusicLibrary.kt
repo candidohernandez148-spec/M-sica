@@ -121,7 +121,7 @@ private fun listSafLibraryChildren(context: Context, folder: DocumentFile): List
                     while (rows.moveToNext()) {
                         val documentId = rows.getString(idColumn)
                         val childUri = DocumentsContract.buildDocumentUriUsingTree(folder.uri, documentId)
-                        val document = DocumentFile.fromTreeUri(context, childUri)
+                        val document = DocumentFile.fromSingleUri(context, childUri)
                             ?: throw java.io.IOException("Documento SAF no válido: ${childUri}")
                         val name = if (nameColumn >= 0 && !rows.isNull(nameColumn)) {
                             rows.getString(nameColumn)
@@ -505,7 +505,7 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L else 0L
             val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
+            val artwork = tags.artwork?.let(::preserveEmbeddedArtwork)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
             val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
