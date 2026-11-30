@@ -388,10 +388,17 @@ private fun MornyeMusicApp(player: MediaController) {
             val preferences = context.getSharedPreferences("mornye_daily_recommendations", android.content.Context.MODE_PRIVATE)
             val storedDate = preferences.getString("date", null)
             val storedFingerprint = preferences.getString("fingerprint", null)
-            val mixes = DailyPlaylistRecommendations.create(tracks, dateKey)
+            val listeningHistory = ListeningHistory.read(context)
+            val historyFingerprint = listeningHistory.entries
+                .sortedBy { it.key }
+                .joinToString("|") { "${it.key}:${it.value.playCount}:${it.value.lastPlayedAt}" }
+                .hashCode().toString()
+            val mixes = DailyPlaylistRecommendations.create(tracks, dateKey, listeningHistory)
             val prefix = "Mornye Daily - "
             val existing = runCatching { library.collections.playlists() }.getOrDefault(emptyList())
+            val storedHistoryFingerprint = preferences.getString("historyFingerprint", null)
             val isCurrent = storedDate == dateKey && storedFingerprint == fingerprint &&
+                storedHistoryFingerprint == historyFingerprint &&
                 mixes.all { mix -> existing.any { it.name == "$prefix$dateKey - ${mix.key}" } }
             if (isCurrent) {
                 dailyPlaylists = mixes.mapNotNull { mix ->
@@ -412,7 +419,11 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
                 dailyPlaylists = created
-                preferences.edit().putString("date", dateKey).putString("fingerprint", fingerprint).apply()
+                preferences.edit()
+                    .putString("date", dateKey)
+                    .putString("fingerprint", fingerprint)
+                    .putString("historyFingerprint", historyFingerprint)
+                    .apply()
             }
         }
     }
@@ -431,6 +442,8 @@ private fun MornyeMusicApp(player: MediaController) {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 activeTrackUri = mediaItem?.localConfiguration?.uri?.toString()
+                val transitionedUri = activeTrackUri
+                tracks.firstOrNull { it.uri.toString() == transitionedUri }?.let { ListeningHistory.record(context, it) }
                 syncCurrentMetadata(mediaItem)
                 position = 0f
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
