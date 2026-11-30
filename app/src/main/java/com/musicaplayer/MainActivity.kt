@@ -367,14 +367,14 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF17262A), MornyeColors.background, Color(0xFF080D0F)))).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF142023), MornyeColors.background, Color(0xFF080D0F)))).padding(horizontal = 22.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                Text(when (activeTab) { "Inicio" -> "Tu colección, a tu manera"; "Biblioteca" -> "Tu música y colecciones"; "Repositorio" -> "Carpetas del dispositivo y SD"; else -> "Busca en tu colección local" }, color = MornyeColors.secondary, fontSize = 13.sp)
+                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                Text(when (activeTab) { "Inicio" -> "Tu colección, a tu manera"; "Biblioteca" -> "Tu música y colecciones"; "Repositorio" -> "Carpetas del dispositivo y SD"; else -> "Busca en tu colección local" }, color = MornyeColors.secondary, fontSize = 14.sp)
             }
             IconButton(onClick = { folderPicker.launch(library.savedTreeUri()) }) {
                 Icon(Icons.Default.FolderOpen, contentDescription = "Agregar música desde una carpeta", tint = MornyeColors.accent)
@@ -416,26 +416,26 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Álbumes", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("Ver todos", color = MornyeColors.accent, fontSize = 12.sp, modifier = Modifier.clickable { activeTab = "Biblioteca"; section = "Álbumes" })
+                            Text("Álbumes", color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("Ver todos", color = MornyeColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { activeTab = "Biblioteca"; section = "Álbumes" })
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             albums.take(12).forEach { album ->
                                 val first = album.value.first()
-                                Column(Modifier.width(148.dp).clickable { selectedAlbum = album.key; activeTab = "Biblioteca" }) {
-                                    MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(148.dp))
-                                    Text(album.key.first, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                                    Text(album.key.second, color = MornyeColors.secondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(Modifier.width(142.dp).clickable { selectedAlbum = album.key; activeTab = "Biblioteca" }) {
+                                    MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(16.dp)))
+                                    Text(album.key.first, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+                                    Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Canciones", color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("Canciones", color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${tracks.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
                         }
                     }
@@ -772,11 +772,11 @@ private fun MornyeMusicApp(player: MediaController) {
         }
         MornyeGlassSurface(
             color = MornyeColors.surface,
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -805,11 +805,11 @@ private fun MornyeMusicApp(player: MediaController) {
                                     }
                                 }
                             }
-                            .padding(vertical = 5.dp),
+                            .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(icon, contentDescription = label, tint = if (selected) MornyeColors.accent else MornyeColors.secondary, modifier = Modifier.size(23.dp))
-                        Text(label, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                        Icon(icon, contentDescription = label, tint = if (selected) MornyeColors.accent else MornyeColors.secondary, modifier = Modifier.size(22.dp))
+                        Text(label, color = if (selected) MornyeColors.accent else MornyeColors.secondary, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
@@ -912,11 +912,11 @@ private fun MornyeTrackRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MornyeArtwork(track.artworkBytes, Modifier.size(50.dp))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        MornyeArtwork(track.artworkBytes, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
+        Column(Modifier.weight(1f).padding(start = 13.dp)) {
             Text(track.title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${track.artist} · ${track.album}", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
