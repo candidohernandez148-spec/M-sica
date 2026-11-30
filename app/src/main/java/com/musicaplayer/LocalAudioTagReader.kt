@@ -399,7 +399,7 @@ object LocalAudioTagReader {
             val payloadSize = size - headerSize
             if (payloadSize < 0 || payloadSize > Int.MAX_VALUE) break
             val isContainer = type in setOf("moov", "udta", "meta", "ilst", "trak", "mdia", "minf", "stbl")
-            if (isContainer && payloadSize <= 32L * 1024 * 1024) {
+            if (isContainer && payloadSize <= 8L * 1024 * 1024) {
                 val payload = ByteArray(payloadSize.toInt())
                 if (runCatching { data.readFully(payload) }.isFailure) break
                 val found = parseMp4Children(payload, type, tags, null, 0)
@@ -417,50 +417,70 @@ object LocalAudioTagReader {
         tags: MutableMap<String, MutableList<String>>,
         itemKey: String?,
         depth: Int
+    ): ByteArray? = parseMp4ChildrenRange(payload, 0, payload.size, parentType, tags, itemKey, depth)
+
+    private fun parseMp4ChildrenRange(
+        payload: ByteArray,
+        start: Int,
+        end: Int,
+        parentType: String,
+        tags: MutableMap<String, MutableList<String>>,
+        itemKey: String?,
+        depth: Int
     ): ByteArray? {
-        if (depth > 10) return null
-        var offset = if (parentType == "meta") 4 else 0
+        if (depth > 10 || start < 0 || end > payload.size || start > end) return null
+        var offset = start + if (parentType == "meta") 4 else 0
         var artwork: ByteArray? = null
-        while (offset + 8 <= payload.size) {
+        while (offset + 8 <= end) {
             var atomSize = be32(payload, offset).toLong() and 0xffffffffL
             val atomType = String(payload, offset + 4, 4, Charsets.ISO_8859_1)
             var headerSize = 8
             if (atomSize == 1L) {
-                if (offset + 16 > payload.size) break
+                if (offset + 16 > end) break
                 atomSize = be64(payload, offset + 8)
                 headerSize = 16
             } else if (atomSize == 0L) {
-                atomSize = (payload.size - offset).toLong()
+                atomSize = (end - offset).toLong()
             }
-            if (atomSize < headerSize || atomSize > payload.size - offset) break
+            if (atomSize < headerSize || atomSize > end - offset) break
             val bodyStart = offset + headerSize
             val bodyEnd = offset + atomSize.toInt()
-            val body = payload.copyOfRange(bodyStart, bodyEnd)
+            val bodyLength = bodyEnd - bodyStart
             val childKey = if (parentType == "ilst") atomType else itemKey
             when {
-                atomType == "data" && itemKey != null -> {
-                    if (body.size >= 8) {
-                        val dataType = be32(body, 0) and 0x00ffffff
-                        val value = body.copyOfRange(8, body.size)
-                        when (itemKey) {
-                            "covr" -> if (artwork == null && value.isNotEmpty()) artwork = value
-                            "trkn" -> if (value.size >= 6) put(tags, "TRKN", (((value[2].toInt() and 255) shl 8) or (value[3].toInt() and 255)).toString())
-                            "disk" -> if (value.size >= 6) put(tags, "DISK", (((value[2].toInt() and 255) shl 8) or (value[3].toInt() and 255)).toString())
-                            else -> {
-                                val text = when (dataType) {
-                                    2 -> String(value, Charsets.UTF_16)
-                                    21, 22 -> value.joinToString("") { "%02x".format(it) }
-                                    else -> String(value, Charsets.UTF_8)
-                                }.trim('\u0000', '\uFEFF', ' ', '\r', '\n')
-                                put(tags, mp4Key(itemKey), text)
-                            }
+                atomType == "data" && itemKey != null && bodyLength >= 8 -> {
+                    val dataType = be32(payload, bodyStart) and 0x00ffffff
+                    val valueStart = bodyStart + 8
+                    val valueLength = bodyEnd - valueStart
+                    when (itemKey) {
+                        "covr" -> if (artwork == null && valueLength > 0 && valueLength <= MAX_TAG_BLOCK) {
+                            artwork = payload.copyOfRange(valueStart, bodyEnd)
+                        }
+                        "trkn" -> if (valueLength >= 6) {
+                            val track = ((payload[valueStart + 2].toInt() and 255) shl 8) or
+                                (payload[valueStart + 3].toInt() and 255)
+                            put(tags, "TRKN", track.toString())
+                        }
+                        "disk" -> if (valueLength >= 6) {
+                            val disc = ((payload[valueStart + 2].toInt() and 255) shl 8) or
+                                (payload[valueStart + 3].toInt() and 255)
+                            put(tags, "DISK", disc.toString())
+                        }
+                        else -> {
+                            val text = when (dataType) {
+                                2 -> String(payload, valueStart, valueLength, Charsets.UTF_16)
+                                21, 22 -> payload.copyOfRange(valueStart, bodyEnd)
+                                    .joinToString("") { "%02x".format(it) }
+                                else -> String(payload, valueStart, valueLength, Charsets.UTF_8)
+                            }.trim('\u0000', '\uFEFF', ' ', '\r', '\n')
+                            put(tags, mp4Key(itemKey), text)
                         }
                     }
                 }
                 atomType in setOf("moov", "udta", "meta", "ilst", "trak", "mdia", "minf", "stbl") ||
-                    (parentType == "ilst" || atomType == "----") -> {
-                    val found = parseMp4Children(body, atomType, tags, childKey, depth + 1)
-                    if (found != null) artwork = found
+                    parentType == "ilst" || atomType == "----" -> {
+                    val found = parseMp4ChildrenRange(payload, bodyStart, bodyEnd, atomType, tags, childKey, depth + 1)
+                    if (found != null && artwork == null) artwork = found
                 }
             }
             offset = bodyEnd
