@@ -2,6 +2,8 @@ package com.musicaplayer
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.provider.MediaStore
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
@@ -139,6 +141,93 @@ class LocalMusicLibrary(private val context: Context) {
             }
         }
         persistScannedTracks(scanned)
+    }
+
+    /**
+     * Scans Android's indexed audio library across shared external volumes,
+     * which includes removable SD-card storage when it has been indexed by MediaStore.
+     */
+    suspend fun scanMediaStore(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+        val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DISPLAY_NAME,
+                MediaStore.Audio.Media.RELATIVE_PATH
+            )
+        } else {
+            arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DISPLAY_NAME
+            )
+        }
+        val scanned = mutableListOf<LocalMusicTrack>()
+        context.contentResolver.query(
+            collection,
+            projection,
+            null,
+            null,
+            "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else -1
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameColumn) ?: continue
+                if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
+                val id = cursor.getLong(idColumn)
+                val uri = Uri.withAppendedPath(collection, id.toString())
+                val folderPath = if (pathColumn >= 0) {
+                    cursor.getString(pathColumn).orEmpty().trimEnd('/')
+                } else {
+                    "Almacenamiento compartido"
+                }
+                runCatching { readTrackFromUri(uri, name, folderPath) }
+                    .getOrNull()?.let(scanned::add)
+            }
+        }
+        persistScannedTracks(scanned)
+    }
+
+    private fun readTrackFromUri(uri: Uri, fileName: String, folderPath: String): LocalMusicTrack? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?.takeIf(String::isNotBlank) ?: fileName.substringBeforeLast('.')
+            val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?.takeIf(String::isNotBlank) ?: "Artista desconocido"
+            val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                ?.takeIf(String::isNotBlank) ?: "Álbum desconocido"
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+            val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                ?.trim()?.takeIf { it.isNotEmpty() }
+            val artwork = retriever.embeddedPicture?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val metadata = MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .setGenre(genre)
+                .apply { if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+                .build()
+            val item = MediaItem.Builder()
+                .setMediaId(uri.toString())
+                .setUri(uri)
+                .setMediaMetadata(metadata)
+                .build()
+            LocalMusicTrack(uri, title, artist, album, duration, artwork, item, null, genre, folderPath)
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>): List<LocalMusicTrack> {
