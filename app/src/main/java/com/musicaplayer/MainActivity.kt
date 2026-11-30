@@ -79,6 +79,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -487,7 +488,13 @@ private fun MornyeMusicApp(player: MediaController) {
         tracks.firstOrNull { it.uri.toString() == currentMediaUri }
     }
     val currentLyrics = currentTrack?.lyrics
-    val currentArtworkBytes = currentTrack?.artworkBytes ?: player.mediaMetadata.artworkData
+    val currentArtworkBytes by produceState<ByteArray?>(
+        initialValue = player.mediaMetadata.artworkData,
+        currentTrack?.uri?.toString()
+    ) {
+        value = currentTrack?.uri?.toString()?.let { library.artworkFor(it) }
+            ?: player.mediaMetadata.artworkData
+    }
 
     if (showPlayer) {
         MornyeNowPlayingReference(
@@ -837,7 +844,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(visibleTracks, key = { it.uri.toString() }) { track ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MornyeArtwork(track.artworkBytes, Modifier.size(48.dp))
+                            MornyeTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(track.title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${track.artist} · ${track.album}", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -915,7 +922,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     gridItems(albums, key = { it.key.toString() }) { album ->
                         val first = album.value.first()
                         Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
-                            MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(160.dp))
+                            MornyeTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().height(160.dp))
                             Text(album.key.first, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                             Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -927,7 +934,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     items(artists, key = { it.key }) { artist ->
                         val first = artist.value.first()
                         Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MornyeArtwork(first.artworkBytes, Modifier.size(54.dp), RoundedCornerShape(50))
+                            MornyeTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(50))
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(artist.key, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text("${artist.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
@@ -1315,8 +1322,8 @@ private fun MornyeTrackRow(
             .padding(horizontal = 5.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MornyeArtwork(
-            track.artworkBytes,
+        MornyeTrackArtwork(
+            track.uri.toString(),
             Modifier.size(50.dp).clip(RoundedCornerShape(11.dp))
         )
         Column(
