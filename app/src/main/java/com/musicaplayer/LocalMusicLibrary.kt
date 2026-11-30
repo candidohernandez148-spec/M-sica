@@ -74,7 +74,6 @@ class LocalMusicLibrary(private val context: Context) {
                 .setArtist(artist)
                 .setAlbumTitle(album)
                 .setGenre(genre)
-                .apply { artwork?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }
                 .build()
             val item = MediaItem.Builder()
                 .setMediaId(row.uri)
@@ -113,7 +112,6 @@ class LocalMusicLibrary(private val context: Context) {
             .setArtist(override.artist)
             .setAlbumTitle(override.album)
             .setGenre(override.genre)
-            .apply { artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }
             .build()
         val updatedItem = mediaItem.buildUpon().setMediaMetadata(metadata).build()
         return copy(
@@ -131,9 +129,6 @@ class LocalMusicLibrary(private val context: Context) {
             .setArtist(row.artist)
             .setAlbumTitle(row.album)
             .setGenre(row.genre)
-            .apply {
-                row.artworkBytes?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
-            }
             .build()
         val item = MediaItem.Builder()
             .setMediaId(row.uri)
@@ -259,7 +254,6 @@ class LocalMusicLibrary(private val context: Context) {
                 .setArtist(artist)
                 .setAlbumTitle(album)
                 .setGenre(genre)
-                .apply { if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
                 .build()
             val item = MediaItem.Builder()
                 .setMediaId(uri.toString())
@@ -324,7 +318,6 @@ class LocalMusicLibrary(private val context: Context) {
             .setArtist(track.artist)
             .setAlbumTitle(track.album)
             .setGenre(track.genre)
-            .setArtworkData(sharedArtwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             .build()
         return track.copy(
             artworkBytes = sharedArtwork,
@@ -346,7 +339,6 @@ class LocalMusicLibrary(private val context: Context) {
                     .setArtist(track.artist)
                     .setAlbumTitle(track.album)
                     .setGenre(track.genre)
-                    .setArtworkData(sharedArtwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .build()
                 track.copy(
                     artworkBytes = sharedArtwork,
@@ -433,9 +425,6 @@ class LocalMusicLibrary(private val context: Context) {
                 .setArtist(artist)
                 .setAlbumTitle(album)
                 .setGenre(genre)
-                .apply {
-                    if (artwork != null) setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                }
                 .build()
             val item = MediaItem.Builder()
                 .setMediaId(uri.toString())
