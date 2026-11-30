@@ -30,7 +30,7 @@ class MusicLibraryScanWorker(
             library.scan(treeUri)
             Result.success()
         } catch (_: SecurityException) {
-            // A removed SD card or revoked SAF grant should not create a retry loop.
+            // An unavailable storage location or revoked SAF grant should not create a retry loop.
             Result.success()
         } catch (_: Exception) {
             Result.retry()

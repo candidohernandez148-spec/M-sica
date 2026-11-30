@@ -94,8 +94,8 @@ private data class SafLibraryChild(
 
 /**
  * Lists children through DocumentsContract instead of DocumentFile.listFiles().
- * Some SD-card and remote providers return a null cursor, partial rows, or
- * EXTRA_LOADING while mounting. Those are failures to retry, never empty scans.
+ * Some storage providers return a null cursor, partial rows, or EXTRA_LOADING
+ * while mounting. Those are failures to retry, never empty scans.
  */
 private fun listSafLibraryChildren(context: Context, folder: DocumentFile): List<SafLibraryChild> {
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -542,7 +542,7 @@ class LocalMusicLibrary(private val context: Context) {
         }
         // Return the complete persisted library, not only the folder just scanned.
         // This keeps Inicio, Biblioteca, Buscar, queue and mini-player in sync
-        // after adding music from a second folder or removable SD card.
+        // after adding music from another selected storage folder.
         return cachedTracks()
     }
 
