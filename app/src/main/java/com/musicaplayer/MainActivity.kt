@@ -258,6 +258,13 @@ private fun MornyeMusicApp(player: MediaController) {
         if (cached.isNotEmpty()) {
             tracks = cached
             scanMessage = "${cached.size} pistas en tu biblioteca"
+            // Re-read older library rows once after the schema upgrade without
+            // blocking first paint or rescanning the whole music collection.
+            scope.launch {
+                runCatching { library.enrichCachedMetadata() }
+                val refreshed = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
+                if (refreshed.isNotEmpty()) tracks = refreshed
+            }
         } else if (hasAudioPermission) {
             // Build the initial local index only when no library exists yet.
             scanAllAudio()
