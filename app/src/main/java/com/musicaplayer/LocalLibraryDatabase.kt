@@ -218,7 +218,7 @@ interface LibraryCollectionsDao {
         PlaylistEntity::class,
         PlaylistTrackEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -234,6 +234,13 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE local_tracks SET artworkBytes = NULL, tagReadVersion = 0")
+            }
+        }
+
+        /** Remove lyrics that older versions imported from adjacent sidecar files. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE local_tracks SET lyrics = NULL, lyricsSource = NULL WHERE lyricsSource = 'sidecar'")
             }
         }
 
