@@ -53,3 +53,33 @@ gradle :app:testDebugUnitTest
 ## Referencia y licencia
 
 Mornye se distribuye bajo LGPL-3.0. Esta reconstrucción usa el repositorio como referencia de diseño y comportamiento; los componentes Kotlin se implementan/adaptan para Android y no se incorpora código Dart directamente. Si se porta código fuente cubierto por LGPL, se conservarán avisos, licencia y las obligaciones de distribución de fuente correspondientes.
+
+
+## Versiones e instalación de actualizaciones
+
+Las compilaciones de GitHub Actions calculan automáticamente la versión con el número de commits que contiene la rama. Cada nuevo commit integrado en `main` incrementa `versionCode` y genera un `versionName` con formato `1.1.N`. Android podrá instalar el APK nuevo encima de la versión anterior siempre que conserve el mismo identificador de aplicación (`com.musicaplayer`) y la misma clave de firma.
+
+### Configurar la firma una sola vez en GitHub
+
+La clave privada no se guarda en el repositorio. Crea un keystore de distribución una sola vez y conserva una copia segura fuera de GitHub:
+
+```bash
+keytool -genkeypair -v -keystore musica-release.jks -alias musica -keyalg RSA -keysize 4096 -validity 10000
+```
+
+En Windows PowerShell, convierte el keystore a Base64 y copia el resultado:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("musica-release.jks")) | Set-Clipboard
+```
+
+En GitHub abre **Settings → Secrets and variables → Actions → New repository secret** y crea estos cuatro secretos:
+
+- `ANDROID_KEYSTORE_BASE64`: contenido Base64 del archivo `musica-release.jks`.
+- `ANDROID_KEYSTORE_PASSWORD`: contraseña del keystore.
+- `ANDROID_KEY_ALIAS`: `musica` (o el alias elegido al crear la clave).
+- `ANDROID_KEY_PASSWORD`: contraseña de la clave.
+
+No compartas estos valores ni los escribas en archivos del repositorio. Guarda una copia de seguridad del keystore y sus contraseñas: si se pierde la clave, las versiones firmadas con otra clave no podrán instalarse como actualización sobre las anteriores.
+
+Los Pull Requests compilan y publican un APK de depuración para validar cambios. Al integrar cambios en `main`, GitHub Actions compila el APK de distribución firmado y lo publica como artefacto descargable de esa ejecución. La firma se realiza en el runner de GitHub; el keystore se elimina al terminar el trabajo.
