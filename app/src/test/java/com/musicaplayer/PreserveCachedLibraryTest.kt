@@ -7,7 +7,7 @@ class PreserveCachedLibraryTest {
     @Test
     fun emptyScanKeepsPreviouslyCachedSongs() {
         val cached = listOf("one.flac", "two.flac")
-        assertEquals(cached, preserveCachedTracksOnEmptyScan(emptyList(), cached))
+        assertEquals(cached, preserveCachedTracksOnEmptyScan(emptyList<String>(), cached))
     }
 
     @Test
