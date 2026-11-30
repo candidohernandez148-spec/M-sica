@@ -695,7 +695,7 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L else 0L
             val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
+            val artwork = tags.artwork?.let(::preserveEmbeddedArtwork)
             val lyrics = tags.lyrics
             val lyricsSource = if (lyrics != null) "embedded" else null
             val metadata = MediaMetadata.Builder()
