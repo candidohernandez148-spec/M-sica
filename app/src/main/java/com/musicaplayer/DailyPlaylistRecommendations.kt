@@ -43,7 +43,12 @@ object DailyPlaylistRecommendations {
 
         return listOf(
             DailyPlaylistMix("today", "Tu selección de hoy", "Una mezcla para empezar el día", daily),
-            DailyPlaylistMix("quality", "Calidad sin pérdidas", "FLAC, ALAC y WAV de tu colección", highQuality),
+            DailyPlaylistMix(
+                "quality",
+                if (lossless.isNotEmpty()) "Calidad sin pérdidas" else "Tu música en rotación",
+                if (lossless.isNotEmpty()) "FLAC, ALAC y WAV de tu colección" else "Una selección variada de tu biblioteca",
+                highQuality
+            ),
             DailyPlaylistMix("discovery", "Un poco de todo", "Artistas y estilos variados", variety)
         ).filter { it.tracks.isNotEmpty() }
     }
