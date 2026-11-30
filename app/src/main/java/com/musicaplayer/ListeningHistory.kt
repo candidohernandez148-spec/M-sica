@@ -53,17 +53,19 @@ object ListeningHistory {
         // tracks that have not been heard for more than one year.
         val cutoff = now - RETENTION_MS
         val entries = mutableListOf<Pair<String, Long>>()
+        val expiredKeys = mutableListOf<String>()
         val keys = json.keys()
         while (keys.hasNext()) {
             val key = keys.next()
             val item = json.optJSONObject(key)
             val timestamp = item?.optLong("last", 0L) ?: 0L
             if (key != uri && (timestamp <= cutoff || timestamp <= 0L)) {
-                json.remove(key)
+                expiredKeys += key
             } else if (key != uri) {
                 entries += key to timestamp
             }
         }
+        expiredKeys.forEach(json::remove)
         val excess = (entries.size + 1 - MAX_TRACKS).coerceAtLeast(0)
         if (excess > 0) {
             entries.sortedBy { it.second }.take(excess).forEach { (key, _) -> json.remove(key) }
