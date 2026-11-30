@@ -1,0 +1,359 @@
+package com.musicaplayer
+
+import android.content.Context
+import android.net.Uri
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.InputStream
+import java.nio.charset.Charset
+import java.util.Locale
+
+/**
+ * Read-only, streaming tag reader for the formats enabled by the app.
+ * It never writes to the source URI and caps every retained metadata block.
+ */
+data class AudioTagData(
+    val values: Map<String, List<String>> = emptyMap(),
+    val artwork: ByteArray? = null
+) {
+    fun first(vararg keys: String): String? = keys.asSequence()
+        .mapNotNull { key -> values[key.uppercase(Locale.ROOT)]?.firstOrNull()?.trim() }
+        .firstOrNull { it.isNotEmpty() }
+
+    val title get() = first("TITLE", "©NAM")
+    val artist get() = first("ARTIST", "PERFORMER", "©ART")
+    val album get() = first("ALBUM", "©ALB")
+    val albumArtist get() = first("ALBUMARTIST", "ALBUM ARTIST", "AART", "©AART")
+    val genre get() = first("GENRE", "©GEN")
+    val year get() = first("DATE", "YEAR", "©DAY")
+    val trackNumber get() = first("TRACKNUMBER", "TRACK", "TRKN", "TRACK NO")
+    val discNumber get() = first("DISCNUMBER", "DISC", "DISK", "DISKNUMBER")
+    val composer get() = first("COMPOSER", "©WRT")
+    val lyricist get() = first("LYRICIST", "TEXT")
+    val lyrics get() = first("LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "©LYR")
+    val comment get() = first("COMMENT", "DESCRIPTION", "©CMT")
+    val publisher get() = first("LABEL", "PUBLISHER", "©PUB")
+    val copyright get() = first("COPYRIGHT", "©CPY")
+}
+
+object LocalAudioTagReader {
+    private const val MAX_TAG_BLOCK = 8 * 1024 * 1024
+    private const val MAX_TEXT = 200_000
+
+    fun read(context: Context, uri: Uri, extension: String): AudioTagData {
+        val stream = context.contentResolver.openInputStream(uri) ?: return AudioTagData()
+        return stream.use { input ->
+            runCatching { read(input, extension) }.getOrDefault(AudioTagData())
+        }
+    }
+
+    internal fun read(input: InputStream, extension: String): AudioTagData {
+        val tags = linkedMapOf<String, MutableList<String>>()
+        var artwork: ByteArray? = null
+        when (extension.lowercase(Locale.ROOT)) {
+            "flac" -> artwork = readFlac(input, tags)
+            "m4a", "alac" -> artwork = readMp4(input, tags)
+            "ogg", "opus" -> readOgg(input, tags)
+            "wav" -> artwork = readWav(input, tags)
+        }
+        return AudioTagData(tags.mapValues { it.value.toList() }, artwork)
+    }
+
+    private fun put(tags: MutableMap<String, MutableList<String>>, key: String, value: String) {
+        val cleanKey = key.trim().uppercase(Locale.ROOT)
+        val cleanValue = value.trim().take(MAX_TEXT)
+        if (cleanKey.isNotEmpty() && cleanValue.isNotEmpty()) {
+            tags.getOrPut(cleanKey) { mutableListOf() }.add(cleanValue)
+        }
+    }
+
+    private fun parseComments(bytes: ByteArray, littleEndian: Boolean, tags: MutableMap<String, MutableList<String>>) {
+        var offset = 0
+        fun readInt(): Int {
+            if (offset + 4 > bytes.size) throw IllegalArgumentException("Truncated comment block")
+            val value = if (littleEndian) {
+                (bytes[offset].toInt() and 255) or
+                    ((bytes[offset + 1].toInt() and 255) shl 8) or
+                    ((bytes[offset + 2].toInt() and 255) shl 16) or
+                    ((bytes[offset + 3].toInt() and 255) shl 24)
+            } else {
+                ((bytes[offset].toInt() and 255) shl 24) or
+                    ((bytes[offset + 1].toInt() and 255) shl 16) or
+                    ((bytes[offset + 2].toInt() and 255) shl 8) or
+                    (bytes[offset + 3].toInt() and 255)
+            }
+            offset += 4
+            return value
+        }
+        val vendorLength = readInt().coerceIn(0, bytes.size - offset)
+        offset += vendorLength
+        if (offset + 4 > bytes.size) return
+        val count = readInt().coerceIn(0, 20_000)
+        repeat(count) {
+            if (offset + 4 > bytes.size) return
+            val length = readInt()
+            if (length < 0 || length > bytes.size - offset) return
+            val item = String(bytes, offset, length, Charsets.UTF_8)
+            offset += length
+            val split = item.indexOf('=')
+            if (split > 0) put(tags, item.substring(0, split), item.substring(split + 1))
+        }
+    }
+
+    private fun readFlac(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
+        val data = DataInputStream(BufferedInputStream(input))
+        val marker = ByteArray(4)
+        if (runCatching { data.readFully(marker) }.isFailure || String(marker, Charsets.US_ASCII) != "fLaC") return null
+        var picture: ByteArray? = null
+        var finished = false
+        while (!finished) {
+            val header = runCatching { data.readUnsignedByte() }.getOrNull() ?: break
+            finished = (header and 0x80) != 0
+            val type = header and 0x7f
+            val length = (data.readUnsignedByte() shl 16) or (data.readUnsignedByte() shl 8) or data.readUnsignedByte()
+            if (length < 0) break
+            if (type == 4 || type == 6) {
+                if (length > MAX_TAG_BLOCK) { skipFully(data, length.toLong()); continue }
+                val block = ByteArray(length)
+                data.readFully(block)
+                if (type == 4) runCatching { parseComments(block, true, tags) }
+                else if (picture == null) picture = parseFlacPicture(block)
+            } else {
+                skipFully(data, length.toLong())
+            }
+        }
+        return picture
+    }
+
+    private fun parseFlacPicture(block: ByteArray): ByteArray? = runCatching {
+        var p = 0
+        fun u32(): Long {
+            val n = ((block[p].toLong() and 255) shl 24) or ((block[p + 1].toLong() and 255) shl 16) or
+                ((block[p + 2].toLong() and 255) shl 8) or (block[p + 3].toLong() and 255)
+            p += 4
+            return n
+        }
+        p += 4 // picture type
+        val mime = u32().toInt()
+        p += mime
+        val description = u32().toInt()
+        p += description
+        p += 16 // width, height, color depth, indexed colors
+        val size = u32().toInt()
+        if (size <= 0 || size > MAX_TAG_BLOCK || p + size > block.size) null
+        else block.copyOfRange(p, p + size)
+    }.getOrNull()
+
+    private fun readOgg(input: InputStream, tags: MutableMap<String, MutableList<String>>) {
+        val data = DataInputStream(BufferedInputStream(input))
+        val packet = ByteArrayOutputStream()
+        var packetsRead = 0
+        while (packetsRead < 16) {
+            val header = ByteArray(27)
+            val first = data.read()
+            if (first < 0) break
+            header[0] = first.toByte()
+            if (runCatching { data.readFully(header, 1, 26) }.isFailure) break
+            if (String(header, 0, 4, Charsets.US_ASCII) != "OggS") break
+            val segmentCount = header[26].toInt() and 255
+            val lacing = ByteArray(segmentCount)
+            if (runCatching { data.readFully(lacing) }.isFailure) break
+            for (segment in lacing) {
+                val size = segment.toInt() and 255
+                if (packet.size() + size > MAX_TAG_BLOCK) return
+                val bytes = ByteArray(size)
+                if (runCatching { data.readFully(bytes) }.isFailure) return
+                packet.write(bytes)
+                if (size < 255) {
+                    val bytesPacket = packet.toByteArray()
+                    val start = when {
+                        bytesPacket.size >= 8 && String(bytesPacket, 0, 8, Charsets.US_ASCII) == "OpusTags" -> 8
+                        bytesPacket.size >= 7 && bytesPacket[0] == 3.toByte() &&
+                            String(bytesPacket, 1, 6, Charsets.US_ASCII) == "vorbis" -> 7
+                        else -> -1
+                    }
+                    if (start >= 0) {
+                        parseComments(bytesPacket.copyOfRange(start, bytesPacket.size), true, tags)
+                        return
+                    }
+                    packet.reset()
+                    packetsRead++
+                }
+            }
+        }
+    }
+
+    private fun readWav(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
+        val data = DataInputStream(BufferedInputStream(input))
+        val riff = ByteArray(12)
+        if (runCatching { data.readFully(riff) }.isFailure ||
+            String(riff, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+            String(riff, 8, 4, Charsets.US_ASCII) != "WAVE") return null
+        var artwork: ByteArray? = null
+        var chunks = 0
+        while (chunks++ < 512) {
+            val idBytes = ByteArray(4)
+            if (runCatching { data.readFully(idBytes) }.isFailure) break
+            val id = String(idBytes, Charsets.US_ASCII)
+            val sizeBytes = ByteArray(4)
+            if (runCatching { data.readFully(sizeBytes) }.isFailure) break
+            val size = le32(sizeBytes, 0).coerceAtLeast(0)
+            if (size > MAX_TAG_BLOCK) { skipFully(data, size.toLong() + (size and 1)); continue }
+            val chunk = ByteArray(size)
+            data.readFully(chunk)
+            if ((size and 1) != 0) data.read()
+            when (id) {
+                "LIST" -> if (chunk.size >= 4 && String(chunk, 0, 4, Charsets.US_ASCII) == "INFO") {
+                    var p = 4
+                    while (p + 8 <= chunk.size) {
+                        val key = String(chunk, p, 4, Charsets.US_ASCII)
+                        val length = le32(chunk, p + 4).coerceAtLeast(0)
+                        p += 8
+                        if (length > chunk.size - p) break
+                        put(tags, wavInfoKey(key), String(chunk, p, length, Charsets.UTF_8).trimEnd('\u0000'))
+                        p += length + (length and 1)
+                    }
+                }
+                "ID3 " -> parseId3Lyrics(chunk, tags)
+            }
+        }
+        return artwork
+    }
+
+    private fun wavInfoKey(key: String): String = when (key) {
+        "INAM" -> "TITLE"; "IART" -> "ARTIST"; "IPRD" -> "ALBUM"
+        "IGNR" -> "GENRE"; "ICRD" -> "DATE"; "ICMT" -> "COMMENT"
+        "ISFT" -> "ENCODER"; "ICOP" -> "COPYRIGHT"; "IPUB" -> "PUBLISHER"
+        else -> key
+    }
+
+    private fun parseId3Lyrics(bytes: ByteArray, tags: MutableMap<String, MutableList<String>>) {
+        if (bytes.size < 10 || String(bytes, 0, 3, Charsets.US_ASCII) != "ID3") return
+        val version = bytes[3].toInt() and 255
+        val size = ((bytes[6].toInt() and 127) shl 21) or ((bytes[7].toInt() and 127) shl 14) or
+            ((bytes[8].toInt() and 127) shl 7) or (bytes[9].toInt() and 127)
+        var p = 10
+        val end = (10 + size).coerceAtMost(bytes.size)
+        while (p + 10 <= end) {
+            val id = String(bytes, p, 4, Charsets.US_ASCII)
+            val length = if (version == 4) {
+                ((bytes[p + 4].toInt() and 127) shl 21) or ((bytes[p + 5].toInt() and 127) shl 14) or
+                    ((bytes[p + 6].toInt() and 127) shl 7) or (bytes[p + 7].toInt() and 127)
+            } else be32(bytes, p + 4)
+            p += 10
+            if (length <= 0 || length > end - p) break
+            if (id == "USLT" && length > 4) {
+                val encoding = bytes[p].toInt() and 255
+                val start = (p + 4).coerceAtMost(end)
+                val text = decodeId3Text(bytes, start, p + length, encoding)
+                put(tags, "LYRICS", text)
+            }
+            p += length
+        }
+    }
+
+    private fun decodeId3Text(bytes: ByteArray, start: Int, end: Int, encoding: Int): String {
+        val charset = when (encoding) {
+            1 -> Charsets.UTF_16
+            2 -> Charsets.UTF_16BE
+            3 -> Charsets.UTF_8
+            else -> Charsets.ISO_8859_1
+        }
+        return String(bytes, start, (end - start).coerceAtLeast(0), charset)
+            .trim('\u0000', '\uFEFF', ' ', '\r', '\n')
+    }
+
+    private fun readMp4(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
+        // ISO-BMFF atoms are walked sequentially, so large mdat payloads are skipped
+        // without being copied into memory. Only bounded metadata atoms are retained.
+        val data = DataInputStream(BufferedInputStream(input))
+        return walkMp4Atoms(data, Long.MAX_VALUE, tags, 0)
+    }
+
+    private fun walkMp4Atoms(data: DataInputStream, budget: Long, tags: MutableMap<String, MutableList<String>>, depth: Int): ByteArray? {
+        if (depth > 8) return null
+        var remaining = budget
+        var artwork: ByteArray? = null
+        while (remaining >= 8) {
+            val header = ByteArray(8)
+            if (runCatching { data.readFully(header) }.isFailure) break
+            var size = be32(header, 0).toLong()
+            val type = String(header, 4, 4, Charsets.ISO_8859_1)
+            var headerSize = 8
+            if (size == 1L) {
+                val extended = ByteArray(8)
+                if (runCatching { data.readFully(extended) }.isFailure) break
+                size = be64(extended, 0)
+                headerSize = 16
+            } else if (size == 0L) {
+                size = remaining
+            }
+            val payload = (size - headerSize).coerceAtLeast(0)
+            if (size < headerSize || size > remaining || payload > Int.MAX_VALUE) break
+            val container = type in setOf("moov", "udta", "ilst")
+            val meta = type == "meta"
+            if ((container || meta) && payload <= 32L * 1024 * 1024) {
+                if (meta) skipFully(data, 4)
+                val childBudget = payload - if (meta) 4 else 0
+                val art = walkMp4Atoms(data, childBudget, tags, depth + 1)
+                if (art != null) artwork = art
+                val consumed = childBudget
+                if (consumed < childBudget) skipFully(data, childBudget - consumed)
+            } else if (type == "data" && depth >= 3) {
+                if (payload in 8..MAX_TAG_BLOCK.toLong()) {
+                    val typeAndLocale = ByteArray(8)
+                    data.readFully(typeAndLocale)
+                    val bytes = ByteArray((payload - 8).toInt())
+                    data.readFully(bytes)
+                    val parentKey = ""
+                    if (parentKey.isNotEmpty()) put(tags, parentKey, String(bytes, Charsets.UTF_8))
+                } else skipFully(data, payload)
+            } else {
+                if (type == "covr" || type.startsWith("©")) {
+                    if (payload in 8..MAX_TAG_BLOCK.toLong()) {
+                        val head = ByteArray(8)
+                        data.readFully(head)
+                        val bytes = ByteArray((payload - 8).toInt())
+                        data.readFully(bytes)
+                        if (type == "covr" && artwork == null) artwork = bytes
+                        else put(tags, mp4Key(type), String(bytes, Charsets.UTF_8))
+                    } else skipFully(data, payload)
+                } else skipFully(data, payload)
+            }
+            remaining -= size
+        }
+        return artwork
+    }
+
+    private fun mp4Key(atom: String): String = when (atom) {
+        "©nam" -> "TITLE"; "©ART" -> "ARTIST"; "©alb" -> "ALBUM"
+        "aART" -> "ALBUMARTIST"; "©gen" -> "GENRE"; "©day" -> "DATE"
+        "©wrt" -> "COMPOSER"; "©lyr" -> "LYRICS"; "©cmt" -> "COMMENT"
+        "©cpy" -> "COPYRIGHT"; "©pub" -> "PUBLISHER"
+        else -> atom
+    }
+
+    private fun skipFully(input: InputStream, amount: Long) {
+        var remaining = amount
+        while (remaining > 0) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0) remaining -= skipped
+            else {
+                if (input.read() < 0) return
+                remaining--
+            }
+        }
+    }
+
+    private fun le32(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 255) or ((bytes[offset + 1].toInt() and 255) shl 8) or
+            ((bytes[offset + 2].toInt() and 255) shl 16) or (bytes[offset + 3].toInt() shl 24)
+
+    private fun be32(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 255) shl 24) or ((bytes[offset + 1].toInt() and 255) shl 16) or
+            ((bytes[offset + 2].toInt() and 255) shl 8) or (bytes[offset + 3].toInt() and 255)
+
+    private fun be64(bytes: ByteArray, offset: Int): Long =
+        (be32(bytes, offset).toLong() shl 32) or (be32(bytes, offset + 4).toLong() and 0xffffffffL)
+}
