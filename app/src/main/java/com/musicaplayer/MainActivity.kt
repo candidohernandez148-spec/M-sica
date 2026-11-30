@@ -662,7 +662,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (first != null) {
-                                    MornyeArtwork(first.artworkBytes, Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)))
+                                    MornyeTrackArtwork(first.uri.toString(), Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)))
                                 } else {
                                     Box(Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)).background(MornyeColors.elevated), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MornyeColors.accent)
