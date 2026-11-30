@@ -21,4 +21,24 @@ class PreserveCachedLibraryTest {
     fun emptyScanWithNoCacheRemainsEmpty() {
         assertEquals(emptyList<String>(), preserveCachedTracksOnEmptyScan(emptyList<String>(), emptyList<String>()))
     }
+
+    @Test
+    fun sourceFingerprintDetectsModifiedTimestamp() {
+        assertEquals(true, isTrackSourceChanged(100L, 2048L, 200L, 2048L))
+    }
+
+    @Test
+    fun sourceFingerprintDetectsChangedFileSize() {
+        assertEquals(true, isTrackSourceChanged(100L, 2048L, 100L, 4096L))
+    }
+
+    @Test
+    fun unavailableSourceFingerprintDoesNotForceRepeatedReads() {
+        assertEquals(false, isTrackSourceChanged(0L, 0L, 0L, 0L))
+    }
+
+    @Test
+    fun unchangedSourceFingerprintIsSkipped() {
+        assertEquals(false, isTrackSourceChanged(100L, 2048L, 100L, 2048L))
+    }
 }
