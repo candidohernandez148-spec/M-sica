@@ -71,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,6 +96,14 @@ import androidx.media3.session.SessionToken
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private data class MusicNavigationSnapshot(
+    val activeTab: String,
+    val section: String,
+    val selectedAlbum: Pair<String, String>?,
+    val selectedFolder: String?,
+    val query: String
+)
 
 class MainActivity : ComponentActivity() {
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
@@ -164,6 +173,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var section by remember { mutableStateOf("Pistas") }
     var activeTab by remember { mutableStateOf("Inicio") }
     var query by remember { mutableStateOf("") }
+    val navigationHistory = remember { mutableStateListOf<MusicNavigationSnapshot>() }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -236,17 +246,35 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
+    fun pushNavigationState() {
+        navigationHistory.add(
+            MusicNavigationSnapshot(
+                activeTab = activeTab,
+                section = section,
+                selectedAlbum = selectedAlbum,
+                selectedFolder = selectedFolder,
+                query = query
+            )
+        )
+    }
+
     fun navigateBack(): Boolean {
         keyboardController?.hide()
         if (showPlayer) {
             if (showQueue) showQueue = false else showPlayer = false
             return true
         }
-        if (selectedAlbum != null) {
-            selectedAlbum = null
+        if (navigationHistory.isNotEmpty()) {
+            val previous = navigationHistory.removeAt(navigationHistory.lastIndex)
+            activeTab = previous.activeTab
+            section = previous.section
+            selectedAlbum = previous.selectedAlbum
+            selectedFolder = previous.selectedFolder
+            query = previous.query
             return true
         }
-        if (selectedFolder != null) {
+        if (selectedAlbum != null || selectedFolder != null) {
+            selectedAlbum = null
             selectedFolder = null
             return true
         }
@@ -512,12 +540,12 @@ private fun MornyeMusicApp(player: MediaController) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Álbumes", color = MornyeColors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("Ver todos", color = MornyeColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { activeTab = "Biblioteca"; section = "Álbumes" })
+                            Text("Ver todos", color = MornyeColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { pushNavigationState(); activeTab = "Biblioteca"; section = "Álbumes" })
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             albums.take(12).forEach { album ->
                                 val first = album.value.first()
-                                Column(Modifier.width(142.dp).clickable { selectedAlbum = album.key; activeTab = "Biblioteca"; section = "Biblioteca" }) {
+                                Column(Modifier.width(142.dp).clickable { pushNavigationState(); selectedAlbum = album.key; activeTab = "Biblioteca"; section = "Biblioteca" }) {
                                     MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(16.dp)))
                                     Text(album.key.first, color = MornyeColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
                                     Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -631,6 +659,7 @@ private fun MornyeMusicApp(player: MediaController) {
                             color = MornyeColors.surface,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
+                                pushNavigationState()
                                 section = item.second.first
                                 selectedAlbum = null
                                 selectedFolder = null
@@ -654,7 +683,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         MornyeGlassSurface(
                             color = MornyeColors.surface,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().clickable { selectedFolder = folder.key }
+                            modifier = Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedFolder = folder.key }
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(24.dp))
@@ -764,7 +793,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 ) {
                     gridItems(albums, key = { it.key.toString() }) { album ->
                         val first = album.value.first()
-                        Column(Modifier.clickable { selectedAlbum = album.key }) {
+                        Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
                             MornyeArtwork(first.artworkBytes, Modifier.fillMaxWidth().height(160.dp))
                             Text(album.key.first, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                             Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -913,6 +942,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
                             .clickable {
+                                navigationHistory.clear()
                                 activeTab = destination
                                 selectedAlbum = null
                                 selectedFolder = null
