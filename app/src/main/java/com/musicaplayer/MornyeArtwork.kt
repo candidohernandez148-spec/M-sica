@@ -33,9 +33,10 @@ fun MornyeArtwork(
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(artwork, 0, artwork.size, bounds)
                 val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
-                val sampleSize = if (largestDimension > MAX_ARTWORK_DECODE_DIMENSION) {
-                    (largestDimension / MAX_ARTWORK_DECODE_DIMENSION).coerceAtLeast(1)
-                } else 1
+                var sampleSize = 1
+                while (largestDimension / sampleSize > MAX_ARTWORK_DECODE_DIMENSION) {
+                    sampleSize *= 2
+                }
                 BitmapFactory.decodeByteArray(
                     artwork,
                     0,
