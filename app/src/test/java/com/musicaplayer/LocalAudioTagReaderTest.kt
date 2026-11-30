@@ -67,7 +67,7 @@ class LocalAudioTagReaderTest {
     }
 
     private fun flacBlock(type: Int, body: ByteArray, last: Boolean): ByteArray {
-        val header = type or if (last) 0x80 else 0
+        val header = type or (if (last) 0x80 else 0)
         return byteArrayOf(
             header.toByte(),
             ((body.size shr 16) and 255).toByte(),
