@@ -24,14 +24,15 @@ import androidx.compose.ui.unit.sp
 
 /** Compact, dark Mornye-inspired palette and reusable library primitives. */
 object MornyeColors {
-    val background = Color(0xFF0D1517)
-    val surface = Color(0xFF172124)
-    val elevated = Color(0xFF202D30)
-    val text = Color(0xFFF4F5F2)
-    val secondary = Color(0xFFAABAB5)
-    val accent = Color(0xFF1DB954)
-    val divider = Color(0xFF34484A)
-    val glassHighlight = Color(0x33FFFFFF)
+    // Quiet graphite palette with a restrained champagne accent.
+    val background = Color(0xFF101113)
+    val surface = Color(0xFF191B1E)
+    val elevated = Color(0xFF24262A)
+    val text = Color(0xFFF1F0ED)
+    val secondary = Color(0xFFA5A6A4)
+    val accent = Color(0xFFC5AD82)
+    val divider = Color(0xFF303236)
+    val glassHighlight = Color(0x1FFFFFFF)
 }
 
 @Composable
@@ -85,16 +86,16 @@ fun MornyeGlassSurface(
 ) {
     val glassBrush = Brush.linearGradient(
         colors = listOf(
-            color.copy(alpha = 0.84f),
-            color.copy(alpha = 0.72f),
-            color.copy(alpha = 0.80f)
+            color.copy(alpha = 0.94f),
+            color.copy(alpha = 0.88f),
+            color.copy(alpha = 0.92f)
         )
     )
     val edgeBrush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.22f),
-            Color.White.copy(alpha = 0.07f),
-            MornyeColors.accent.copy(alpha = 0.14f)
+            Color.White.copy(alpha = 0.13f),
+            Color.White.copy(alpha = 0.035f),
+            MornyeColors.accent.copy(alpha = 0.10f)
         )
     )
     androidx.compose.foundation.layout.Box(
@@ -107,7 +108,7 @@ fun MornyeGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color.White.copy(alpha = 0.08f))
+                .background(Color.White.copy(alpha = 0.045f))
         )
         content()
     }
