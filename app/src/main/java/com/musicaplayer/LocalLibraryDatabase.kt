@@ -137,6 +137,12 @@ interface LocalTrackDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(tracks: List<LocalTrackEntity>)
 
+    @Query("SELECT uri FROM local_tracks WHERE folderPath = :folderPath OR substr(folderPath, 1, length(:descendantPrefix)) = :descendantPrefix")
+    suspend fun getUrisInFolder(folderPath: String, descendantPrefix: String): List<String>
+
+    @Query("DELETE FROM local_tracks WHERE folderPath = :folderPath OR substr(folderPath, 1, length(:descendantPrefix)) = :descendantPrefix")
+    suspend fun deleteFolderTracks(folderPath: String, descendantPrefix: String): Int
+
     @Query("DELETE FROM local_tracks")
     suspend fun deleteAll()
 }
@@ -145,6 +151,9 @@ interface LocalTrackDao {
 interface TrackMetadataOverrideDao {
     @Query("SELECT * FROM track_metadata_overrides")
     suspend fun getAll(): List<TrackMetadataOverrideEntity>
+
+    @Query("DELETE FROM track_metadata_overrides WHERE trackUri NOT IN (SELECT uri FROM local_tracks)")
+    suspend fun deleteOrphanOverrides()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(override: TrackMetadataOverrideEntity)
@@ -190,6 +199,12 @@ interface LibraryCollectionsDao {
 
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun clearPlaylistTracks(playlistId: Long)
+
+    @Query("DELETE FROM favorite_tracks WHERE trackUri NOT IN (SELECT uri FROM local_tracks)")
+    suspend fun deleteOrphanFavorites()
+
+    @Query("DELETE FROM playlist_tracks WHERE trackUri NOT IN (SELECT uri FROM local_tracks)")
+    suspend fun deleteOrphanPlaylistTracks()
 }
 
 @Database(
