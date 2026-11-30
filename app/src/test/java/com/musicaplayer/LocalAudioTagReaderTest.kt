@@ -27,10 +27,12 @@ class LocalAudioTagReaderTest {
     fun readsOpusTagsFromOggPage() {
         val packet = "OpusTags".toByteArray() + vorbisComments("TITLE=Tema Opus", "ALBUM=Disco")
         require(packet.size < 255)
+        val pageHeader = ByteArray(27).apply {
+            "OggS".toByteArray().copyInto(this, 0)
+            this[26] = 1
+        }
         val page = ByteArrayOutputStream().apply {
-            write("OggS".toByteArray())
-            write(byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-            write(1)
+            write(pageHeader)
             write(packet.size)
             write(packet)
         }.toByteArray()
