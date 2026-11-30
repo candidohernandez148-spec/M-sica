@@ -124,7 +124,7 @@ fun MornyePlaylistsScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(playlistTracks, key = { it.uri.toString() }) { track ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MornyeArtwork(track.artworkBytes, Modifier.size(48.dp))
+                            MornyeTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
                             Column(Modifier.weight(1f).clickable { onPlay(track) }) {
                                 Text(track.title, color = MornyeColors.text, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Text(track.artist, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1)

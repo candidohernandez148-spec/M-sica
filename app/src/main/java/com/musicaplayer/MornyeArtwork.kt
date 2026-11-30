@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,9 +27,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 512
-private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1024
-private const val ARTWORK_CACHE_BYTES = 6 * 1024 * 1024
+private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 640
+private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1600
+private const val ARTWORK_CACHE_BYTES = 10 * 1024 * 1024
 
 /**
  * A small process-local cache prevents the same embedded cover from being
@@ -52,7 +53,9 @@ private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
 
         val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
         var sampleSize = 1
-        while (largestDimension / (sampleSize * 2) >= maxDimension) {
+        // Avoid decoding a huge source bitmap and only shrinking it afterward.
+        // Keep at most about 1.5x the target dimension before the final resize.
+        while (largestDimension / sampleSize > maxDimension * 1.5f) {
             sampleSize *= 2
         }
 
@@ -115,4 +118,22 @@ fun MornyeArtwork(
             )
         }
     }
+}
+
+
+/** Fetches only the requested track's embedded cover, keeping the library cache lightweight. */
+@Composable
+fun MornyeTrackArtwork(
+    trackUri: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION
+) {
+    val context = LocalContext.current
+    val bytes by produceState<ByteArray?>(initialValue = null, trackUri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { LocalMusicLibrary(context).artworkFor(trackUri) }.getOrNull()
+        }
+    }
+    MornyeArtwork(bytes, modifier, shape, maxDecodeDimension)
 }
