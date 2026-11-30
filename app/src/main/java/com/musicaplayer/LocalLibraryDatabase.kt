@@ -215,7 +215,7 @@ interface LibraryCollectionsDao {
         PlaylistEntity::class,
         PlaylistTrackEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -224,6 +224,16 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun collectionsDao(): LibraryCollectionsDao
 
     companion object {
+        /**
+         * Previous versions stored 256px JPEG copies. Re-read embedded art from
+         * the original audio files so the library keeps the untouched source bytes.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE local_tracks SET artworkBytes = NULL, tagReadVersion = 0")
+            }
+        }
+
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN albumArtist TEXT")

@@ -1,7 +1,6 @@
 package com.musicaplayer
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -68,7 +67,7 @@ class LocalMusicLibrary(private val context: Context) {
             LocalLibraryDatabase::class.java,
             "mornye-local-library.db"
         )
-            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7)
+            .addMigrations(LocalLibraryDatabase.MIGRATION_1_2, LocalLibraryDatabase.MIGRATION_2_3, LocalLibraryDatabase.MIGRATION_3_4, LocalLibraryDatabase.MIGRATION_4_5, LocalLibraryDatabase.MIGRATION_5_6, LocalLibraryDatabase.MIGRATION_6_7, LocalLibraryDatabase.MIGRATION_7_8)
             .build()
     }
 
@@ -159,8 +158,7 @@ class LocalMusicLibrary(private val context: Context) {
                         else -> row.lyricsSource
                     }
                     val artworkKey = albumArtworkKey(artist, album, row.uri)
-                    val parsedArtwork = tags.artwork?.let(::normalizeArtwork)
-                        ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+                    val parsedArtwork = tags.artwork?.let(::preserveEmbeddedArtwork)
                     val artwork = row.artworkBytes ?: parsedArtwork?.takeIf {
                         processedArtworkAlbums.add(artworkKey)
                     }
@@ -277,7 +275,7 @@ class LocalMusicLibrary(private val context: Context) {
 
     companion object {
         private const val MAX_LYRICS_CHARS = 200_000
-        private const val MAX_ARTWORK_BYTES = 64 * 1024
+        private const val MAX_EMBEDDED_ARTWORK_BYTES = 16 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
         private const val EXCLUDED_FOLDERS = "excluded_folder_paths"
@@ -433,8 +431,7 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L else 0L
             val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::normalizeArtwork)
-                ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
             val metadata = MediaMetadata.Builder()
                 .setTitle(title).setArtist(artist).setAlbumTitle(album).setGenre(genre).build()
             val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setMediaMetadata(metadata).build()
@@ -538,28 +535,16 @@ class LocalMusicLibrary(private val context: Context) {
         }
     }
 
-    /** Converts large embedded covers to small JPEG thumbnails before retaining them. */
-    private fun normalizeArtwork(source: ByteArray): ByteArray? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-        var sampleSize = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 256) {
-            sampleSize *= 2
-        }
-        val bitmap = BitmapFactory.decodeByteArray(
-            source,
-            0,
-            source.size,
-            BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        ) ?: return@runCatching null
-        try {
-            val output = java.io.ByteArrayOutputStream()
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, output)
-            output.toByteArray().takeIf { it.size <= MAX_ARTWORK_BYTES }
-        } finally {
-            bitmap.recycle()
-        }
+    /**
+     * Keep the exact image bytes embedded in the audio file. Decoding is deferred
+     * to the UI, where the bitmap is sized for the actual surface; never re-encode
+     * the source as a low-resolution JPEG or alter its color profile.
+     */
+    private fun preserveEmbeddedArtwork(source: ByteArray): ByteArray? = runCatching {
+        if (source.isEmpty() || source.size > MAX_EMBEDDED_ARTWORK_BYTES) return@runCatching null
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else source
     }.getOrNull()
 
     /** Reads only adjacent user-owned lyric files; never performs an online lookup. */
@@ -672,8 +657,7 @@ class LocalMusicLibrary(private val context: Context) {
                 ?.toLongOrNull() ?: 0L else 0L
             val genre = tags.genre ?: if (retrieverReady) retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 ?.trim()?.takeIf { it.isNotEmpty() } else null
-            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::normalizeArtwork)
-                ?.takeIf { it.size <= MAX_ARTWORK_BYTES }
+            val artwork = (tags.artwork ?: if (retrieverReady) retriever.embeddedPicture else null)?.let(::preserveEmbeddedArtwork)
             val sidecarLyrics = readSidecarLyrics(file)
             val lyrics = sidecarLyrics ?: tags.lyrics
             val lyricsSource = if (sidecarLyrics != null) "sidecar" else if (tags.lyrics != null) "embedded" else null
