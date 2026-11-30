@@ -1,12 +1,14 @@
 package com.musicaplayer
 
 import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.AudioFormat
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
@@ -70,6 +72,118 @@ data class LocalMusicTrack(
     val bitDepth: Int? = null,
     val isLossless: Boolean? = null
 )
+
+
+/** SAF directory entry built from one DocumentsProvider cursor row. */
+private data class SafLibraryChild(
+    val document: DocumentFile,
+    val name: String,
+    val isDirectory: Boolean
+)
+
+/**
+ * Lists children through DocumentsContract instead of DocumentFile.listFiles().
+ * Some SD-card and remote providers return a null cursor, partial rows, or
+ * EXTRA_LOADING while mounting. Those are failures to retry, never empty scans.
+ */
+private fun listSafLibraryChildren(context: Context, folder: DocumentFile): List<SafLibraryChild> {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+        folder.uri,
+        DocumentsContract.getDocumentId(folder.uri)
+    )
+    var lastError: Exception? = null
+    repeat(3) { attempt ->
+        try {
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            val cursor = try {
+                context.contentResolver.query(childrenUri, projection, null, null, null)
+            } catch (_: Exception) {
+                context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                    null,
+                    null,
+                    null
+                )
+            } ?: throw java.io.IOException("El proveedor SAF no devolvió el contenido de ${folder.uri}")
+
+            val children = cursor.use { rows ->
+                if (rows.extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) {
+                    throw java.io.IOException("La carpeta todavía se está cargando")
+                }
+                val idColumn = rows.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                buildList {
+                    while (rows.moveToNext()) {
+                        val documentId = rows.getString(idColumn)
+                        val childUri = DocumentsContract.buildDocumentUriUsingTree(folder.uri, documentId)
+                        val document = DocumentFile.fromTreeUri(context, childUri)
+                            ?: throw java.io.IOException("Documento SAF no válido: ${childUri}")
+                        val name = if (nameColumn >= 0 && !rows.isNull(nameColumn)) {
+                            rows.getString(nameColumn)
+                        } else {
+                            runCatching { document.name }.getOrNull()
+                        }?.trim().orEmpty()
+                        val mime = if (mimeColumn >= 0 && !rows.isNull(mimeColumn)) rows.getString(mimeColumn) else null
+                        val directory = if (mime != null) {
+                            mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        } else {
+                            runCatching { document.isDirectory }.getOrDefault(false)
+                        }
+                        add(SafLibraryChild(document, name, directory))
+                    }
+                }
+            }
+            return children
+        } catch (error: Exception) {
+            lastError = error
+            if (attempt < 2) Thread.sleep(300L * (attempt + 1))
+        }
+    }
+    throw java.io.IOException("No se pudo leer la carpeta de música; el proveedor SAF no está listo", lastError)
+}
+
+/** A selected tree is usable only with a read grant and a confirmed root. */
+private fun resolveReadableSafLibraryRoot(
+    context: Context,
+    treeUri: Uri
+): Pair<DocumentFile, List<SafLibraryChild>> {
+    require(treeUri.toString().isNotBlank()) { "La URI de la carpeta está vacía" }
+    val root = DocumentFile.fromTreeUri(context, treeUri)
+        ?: throw java.io.IOException("No se pudo abrir la carpeta seleccionada")
+    val persistedGrant = context.contentResolver.persistedUriPermissions.any {
+        it.uri == treeUri && it.isReadPermission
+    }
+    val transientGrant = context.checkUriPermission(
+        root.uri,
+        android.os.Process.myPid(),
+        android.os.Process.myUid(),
+        Intent.FLAG_GRANT_READ_URI_PERMISSION
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (!persistedGrant && !transientGrant) {
+        throw SecurityException("Se perdió el permiso de lectura de la carpeta seleccionada")
+    }
+
+    var lastError: Exception? = null
+    repeat(3) { attempt ->
+        try {
+            val children = listSafLibraryChildren(context, root)
+            if (children.isNotEmpty() || runCatching { root.exists() }.getOrDefault(false)) {
+                return root to children
+            }
+            lastError = java.io.IOException("Android todavía no confirma que la carpeta esté disponible")
+        } catch (error: Exception) {
+            lastError = error
+        }
+        if (attempt < 2) Thread.sleep(300L * (attempt + 1))
+    }
+    throw java.io.IOException("No se pudo confirmar el acceso a la carpeta de música", lastError)
+}
 
 /** Scans only user-granted SAF folders. No MediaStore, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
@@ -342,7 +456,9 @@ class LocalMusicLibrary(private val context: Context) {
             .orEmpty()
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
+        // Verify the persisted SAF grant before touching the tree. A provider
+        // that is still mounting/loading must fail, not look like an empty folder.
+        val (root, rootChildren) = resolveReadableSafLibraryRoot(context, treeUri)
         val scanned = mutableListOf<LocalMusicTrack>()
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
@@ -353,19 +469,19 @@ class LocalMusicLibrary(private val context: Context) {
         pending.addLast(root to "")
         while (pending.isNotEmpty()) {
             val (folder, relativePath) = pending.removeLast()
-            val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+            val children = if (folder.uri == root.uri) rootChildren else listSafLibraryChildren(context, folder)
             for (child in children) {
-                val childName = child.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Sin nombre"
+                val childName = child.name.ifBlank { "Sin nombre" }
                 if (child.isDirectory) {
                     val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
                     if (!isLibraryFolderExcluded(nextPath, excludedPaths)) {
-                        pending.addLast(child to nextPath)
+                        pending.addLast(child.document to nextPath)
                     }
-                } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name) &&
+                } else if (LocalAudioFormatPolicy.isSupportedFileName(childName) &&
                     !isLibraryFolderExcluded(relativePath, excludedPaths) &&
-                    shouldIndexLibraryTrack(child.uri.toString(), indexedUris, excludedUris)
+                    shouldIndexLibraryTrack(child.document.uri.toString(), indexedUris, excludedUris)
                 ) {
-                    runCatching { readTrack(child, relativePath) }.getOrNull()
+                    runCatching { readTrack(child.document, relativePath) }.getOrNull()
                         ?.let { track ->
                             indexedUris.add(track.uri.toString())
                             scanned.add(shareArtwork(track, artworkByAlbum))
