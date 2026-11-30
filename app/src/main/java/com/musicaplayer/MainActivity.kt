@@ -343,13 +343,17 @@ private fun MornyeMusicApp(player: MediaController) {
 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            runCatching {
+            val permissionPersisted = runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-            }
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri == uri && it.isReadPermission
+                }
+            }.getOrDefault(false)
             library.rememberTree(uri)
+            if (permissionPersisted) MusicLibraryScanScheduler.ensureScheduled(context)
             scan(uri)
         }
     }
@@ -375,10 +379,22 @@ private fun MornyeMusicApp(player: MediaController) {
                 val refreshed = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
                 if (refreshed.isNotEmpty()) tracks = refreshed
             }
-        } else if (hasAudioPermission) {
-            // Build the initial local index only when no library exists yet.
+        }
+
+        // Reuse the user's persisted SAF grant automatically. The cached
+        // library stays visible while this incremental scan discovers new files.
+        val savedTreeUri = library.savedTreeUri()
+        val hasSavedTreeGrant = savedTreeUri != null &&
+            context.contentResolver.persistedUriPermissions.any {
+                it.uri == savedTreeUri && it.isReadPermission
+            }
+        if (savedTreeUri != null && hasSavedTreeGrant) {
+            MusicLibraryScanScheduler.ensureScheduled(context)
+            scan(savedTreeUri)
+        } else if (cached.isEmpty() && hasAudioPermission) {
+            // Legacy first-run path only; a selected SAF folder takes precedence.
             scanAllAudio()
-        } else {
+        } else if (cached.isEmpty()) {
             audioPermissionLauncher.launch(audioPermission)
         }
     }
