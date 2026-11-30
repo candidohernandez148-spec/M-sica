@@ -260,17 +260,13 @@ class LocalMusicLibrary(private val context: Context) {
      */
     suspend fun enrichCachedMetadata(onBatch: suspend () -> Unit = {}): Int = withContext(Dispatchers.IO) {
         val dao = database.localTrackDao()
-        val artworkByUri = dao.getAlbumArtworks().associate { it.uri to it.artworkBytes }
+        // Do not hydrate every stored cover just to deduplicate a legacy metadata pass.
+        // The current bounded batch remembers albums touched during this pass only.
         val processedArtworkAlbums = HashSet<String>()
-        dao.getAllMetadata().forEach { row ->
-            if (row.uri in artworkByUri) {
-                processedArtworkAlbums.add(albumArtworkKey(row.artist, row.album, row.uri))
-            }
-        }
 
         var enriched = 0
         while (true) {
-            val pending = dao.getTracksNeedingTagScan(24)
+            val pending = dao.getTracksNeedingTagScan(4)
             if (pending.isEmpty()) break
             val updated = pending.map { row ->
                 runCatching {
@@ -406,7 +402,7 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     companion object {
-        private const val SCAN_BATCH_SIZE = 24
+        private const val SCAN_BATCH_SIZE = 6
         private val scanMutex = Mutex()
         private const val MAX_EMBEDDED_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val PREFS = "mornye_local_library"
