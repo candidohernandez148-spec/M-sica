@@ -190,7 +190,6 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     LaunchedEffect(Unit) {
-        tracks = library.cachedTracks()
         favoriteUris = library.collections.favoriteUris().toSet()
         library.savedTreeUri()?.let { selectedFolderUri ->
             val hasPersistedGrant = context.contentResolver.persistedUriPermissions.any {
