@@ -16,7 +16,7 @@ private const val BACKDROP_ARTWORK_MAX_DIMENSION = 256
 /** Builds the muted cover-derived gradient using a small sampled cover bitmap. */
 @Composable
 fun rememberMornyePlayerBackdrop(artworkBytes: ByteArray?): Brush {
-    val coverColor by produceState(Color(0xFF353B3A), artworkBytes) {
+    val coverColor by produceState(Color(0xFF353638), artworkBytes) {
         value = withContext(Dispatchers.Default) {
             val bitmap = artworkBytes?.let { artwork ->
                 runCatching {
@@ -53,8 +53,8 @@ fun rememberMornyePlayerBackdrop(artworkBytes: ByteArray?): Brush {
     }
     return Brush.verticalGradient(
         colors = listOf(
-            lerp(coverColor, Color.Black, 0.46f),
-            lerp(coverColor, Color.Black, 0.78f),
+            lerp(coverColor, Color(0xFF101113), 0.62f),
+            lerp(coverColor, Color(0xFF101113), 0.84f),
             MornyeColors.background
         )
     )
