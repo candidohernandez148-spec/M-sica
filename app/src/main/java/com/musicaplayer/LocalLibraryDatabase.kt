@@ -79,7 +79,7 @@ interface LocalTrackDao {
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 
-    @Query("SELECT MIN(uri) FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY artist, album")
+    @Query("SELECT MIN(uri) FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END")
     suspend fun getArtworkTrackUris(): List<String>
 
     @Query("SELECT artworkBytes FROM local_tracks WHERE uri = :uri")
@@ -88,7 +88,7 @@ interface LocalTrackDao {
     @Query("UPDATE local_tracks SET artworkBytes = :artwork WHERE uri = :uri")
     suspend fun updateArtwork(uri: String, artwork: ByteArray?)
 
-    @Query("UPDATE local_tracks SET artworkBytes = NULL WHERE artworkBytes IS NOT NULL AND uri NOT IN (SELECT MIN(uri) FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY artist, album)")
+    @Query("UPDATE local_tracks SET artworkBytes = NULL WHERE artworkBytes IS NOT NULL AND uri NOT IN (SELECT MIN(uri) FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END)")
     suspend fun keepOneArtworkPerAlbum()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
