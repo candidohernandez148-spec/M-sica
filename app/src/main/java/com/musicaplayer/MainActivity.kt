@@ -187,6 +187,7 @@ private fun MornyeMusicApp(player: MediaController) {
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var folderToDelete by remember { mutableStateOf<String?>(null) }
     var deletingFolder by remember { mutableStateOf(false) }
+    var folderDeleteError by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dailyPlaylists by remember { mutableStateOf<List<DailyPlaylistMix>>(emptyList()) }
     var playbackPreferences by remember { mutableStateOf(PlaybackPreferences()) }
@@ -823,7 +824,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                     Text("${folder.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
                                 }
                                 IconButton(
-                                    onClick = { folderToDelete = folder.key },
+                                    onClick = { folderDeleteError = null; folderToDelete = folder.key },
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
@@ -1158,6 +1159,9 @@ private fun MornyeMusicApp(player: MediaController) {
                         color = MornyeColors.secondary,
                         fontSize = 12.sp
                     )
+                    folderDeleteError?.let { error ->
+                        Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
@@ -1166,6 +1170,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     onClick = {
                         scope.launch {
                             deletingFolder = true
+                            folderDeleteError = null
                             runCatching {
                                 val removedUris = library.removeFolderFromLibrary(folderPath)
                                 for (index in player.mediaItemCount - 1 downTo 0) {
@@ -1203,7 +1208,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                 scanMessage = "${tracks.size} pistas en tu biblioteca"
                                 folderToDelete = null
                             }.onFailure {
-                                scanMessage = "No se pudo quitar la carpeta de la biblioteca. Inténtalo de nuevo."
+                                folderDeleteError = "No se pudo quitar la carpeta. No se borró ningún archivo; inténtalo de nuevo."
                             }
                             deletingFolder = false
                         }
