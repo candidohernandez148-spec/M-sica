@@ -1106,7 +1106,7 @@ fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, m
 }
 
 
-private fun Modifier.edgeSwipeToBack(onBack: () -> Unit): Modifier = pointerInput(onBack) {
+internal fun Modifier.edgeSwipeToBack(onBack: () -> Unit): Modifier = pointerInput(onBack) {
     var startX = 0f
     var dragDistance = 0f
     var triggered = false
