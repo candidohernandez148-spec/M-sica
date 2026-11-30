@@ -215,7 +215,7 @@ object LocalAudioTagReader {
                         p += length + (length and 1)
                     }
                 }
-                "ID3 " -> parseId3Lyrics(chunk, tags)
+                "ID3 " -> artwork = parseId3Lyrics(chunk, tags) ?: artwork
             }
         }
         return artwork
@@ -228,13 +228,14 @@ object LocalAudioTagReader {
         else -> key
     }
 
-    private fun parseId3Lyrics(bytes: ByteArray, tags: MutableMap<String, MutableList<String>>) {
-        if (bytes.size < 10 || String(bytes, 0, 3, Charsets.US_ASCII) != "ID3") return
+    private fun parseId3Lyrics(bytes: ByteArray, tags: MutableMap<String, MutableList<String>>): ByteArray? {
+        if (bytes.size < 10 || String(bytes, 0, 3, Charsets.US_ASCII) != "ID3") return null
         val version = bytes[3].toInt() and 255
         val size = ((bytes[6].toInt() and 127) shl 21) or ((bytes[7].toInt() and 127) shl 14) or
             ((bytes[8].toInt() and 127) shl 7) or (bytes[9].toInt() and 127)
         var p = 10
         val end = (10 + size).coerceAtMost(bytes.size)
+        var artwork: ByteArray? = null
         while (p + 10 <= end) {
             val id = String(bytes, p, 4, Charsets.US_ASCII)
             val length = if (version == 4) {
@@ -243,19 +244,66 @@ object LocalAudioTagReader {
             } else be32(bytes, p + 4)
             p += 10
             if (length <= 0 || length > end - p) break
-            when (id) {
-                "USLT" -> if (length > 4) {
+            when {
+                id == "USLT" && length > 4 -> {
                     val encoding = bytes[p].toInt() and 255
                     val textStart = findId3Terminator(bytes, p + 4, p + length, encoding) ?: (p + 4)
                     val terminatorBytes = if (encoding == 1 || encoding == 2) 2 else 1
                     val text = decodeId3Text(bytes, (textStart + terminatorBytes).coerceAtMost(p + length), p + length, encoding)
                     put(tags, "LYRICS", text)
                 }
-                "SYLT" -> parseSynchronizedLyrics(bytes, p, p + length, tags)
+                id == "SYLT" -> parseSynchronizedLyrics(bytes, p, p + length, tags)
+                id == "APIC" -> if (artwork == null) artwork = parseId3Artwork(bytes, p, p + length)
+                id == "COMM" && length > 5 -> {
+                    val encoding = bytes[p].toInt() and 255
+                    val descriptorEnd = findId3Terminator(bytes, p + 4, p + length, encoding)
+                    if (descriptorEnd != null) {
+                        val skip = if (encoding == 1 || encoding == 2) 2 else 1
+                        put(tags, "COMMENT", decodeId3Text(bytes, descriptorEnd + skip, p + length, encoding))
+                    }
+                }
+                id == "TXXX" && length > 1 -> {
+                    val encoding = bytes[p].toInt() and 255
+                    val descriptorEnd = findId3Terminator(bytes, p + 1, p + length, encoding)
+                    if (descriptorEnd != null) {
+                        val skip = if (encoding == 1 || encoding == 2) 2 else 1
+                        val name = decodeId3Text(bytes, p + 1, descriptorEnd, encoding)
+                        val value = decodeId3Text(bytes, descriptorEnd + skip, p + length, encoding)
+                        put(tags, "ID3:$name", value)
+                    }
+                }
+                id.startsWith("T") && id != "TXXX" && length > 1 -> {
+                    val encoding = bytes[p].toInt() and 255
+                    put(tags, id3TextKey(id), decodeId3Text(bytes, p + 1, p + length, encoding))
+                }
             }
             p += length
         }
+        return artwork
     }
+
+    private fun id3TextKey(frame: String): String = when (frame) {
+        "TIT2" -> "TITLE"; "TPE1" -> "ARTIST"; "TALB" -> "ALBUM"
+        "TPE2" -> "ALBUMARTIST"; "TCON" -> "GENRE"; "TDRC", "TYER" -> "DATE"
+        "TRCK" -> "TRACKNUMBER"; "TPOS" -> "DISCNUMBER"; "TCOM" -> "COMPOSER"
+        "TEXT" -> "LYRICIST"; "TCOP" -> "COPYRIGHT"; "TPUB" -> "PUBLISHER"
+        "TIT1" -> "GROUPING"; "TBPM" -> "BPM"; "TENC" -> "ENCODER"
+        else -> "ID3:$frame"
+    }
+
+    private fun parseId3Artwork(bytes: ByteArray, start: Int, end: Int): ByteArray? = runCatching {
+        if (start + 5 >= end) return@runCatching null
+        val encoding = bytes[start].toInt() and 255
+        var cursor = start + 1
+        while (cursor < end && bytes[cursor] != 0.toByte()) cursor++
+        if (cursor >= end) return@runCatching null
+        cursor++ // MIME terminator
+        if (cursor >= end) return@runCatching null
+        cursor++ // picture type
+        val descriptionEnd = findId3Terminator(bytes, cursor, end, encoding) ?: return@runCatching null
+        cursor = descriptionEnd + if (encoding == 1 || encoding == 2) 2 else 1
+        if (cursor >= end) null else bytes.copyOfRange(cursor, end)
+    }.getOrNull()
 
     private fun parseSynchronizedLyrics(
         bytes: ByteArray,
