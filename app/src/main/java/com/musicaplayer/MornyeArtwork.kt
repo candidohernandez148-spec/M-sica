@@ -53,7 +53,9 @@ private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
 
         val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
         var sampleSize = 1
-        while (largestDimension / (sampleSize * 2) >= maxDimension) {
+        // Avoid decoding a huge source bitmap and only shrinking it afterward.
+        // Keep at most about 1.5x the target dimension before the final resize.
+        while (largestDimension / sampleSize > maxDimension * 1.5f) {
             sampleSize *= 2
         }
 
