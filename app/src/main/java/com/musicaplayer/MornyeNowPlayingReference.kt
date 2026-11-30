@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -189,19 +190,26 @@ fun MornyeNowPlayingReference(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(13.dp))
+                Icon(
+                    Icons.Default.GraphicEq,
+                    contentDescription = null,
+                    tint = MornyeColors.secondary,
+                    modifier = Modifier.size(13.dp)
+                )
                 MornyeGlassSurface(
                     color = MornyeColors.surface.copy(alpha = 0.72f),
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.padding(start = 4.dp)
+                    modifier = Modifier.padding(start = 5.dp).width(64.dp)
                 ) {
                     Text(
                         audioFormat,
                         color = MornyeColors.secondary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        maxLines = 1
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
