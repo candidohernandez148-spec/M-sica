@@ -100,7 +100,10 @@ class MainActivity : ComponentActivity() {
         val token = SessionToken(this, ComponentName(this, MornyePlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
             future.addListener({
-                runCatching { future.get() }.onSuccess { connectedController = it }
+                runCatching { future.get() }.onSuccess { controller ->
+                    if (!isFinishing && !isDestroyed) connectedController = controller
+                    else runCatching { controller.release() }
+                }
             }, mainExecutor)
         }
         setContent {
@@ -165,10 +168,18 @@ private fun MornyeMusicApp(player: MediaController) {
         scope.launch {
             scanning = true
             scanMessage = "Leyendo tu biblioteca…"
-            val found = library.scan(uri)
-            tracks = found
-            scanning = false
-            scanMessage = if (found.isEmpty()) "No se encontraron archivos compatibles en esta carpeta" else "${found.size} pistas en tu biblioteca"
+            try {
+                val found = library.scan(uri)
+                tracks = found
+                scanMessage = if (found.isEmpty()) "No se encontraron archivos compatibles en esta carpeta" else "${found.size} pistas en tu biblioteca"
+            } catch (error: Exception) {
+                scanMessage = when (error) {
+                    is SecurityException -> "Se perdió el permiso de la carpeta. Selecciónala nuevamente."
+                    else -> "No se pudo leer esta carpeta. Comprueba el acceso e inténtalo otra vez."
+                }
+            } finally {
+                scanning = false
+            }
         }
     }
 
@@ -190,11 +201,14 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     LaunchedEffect(Unit) {
-        favoriteUris = library.collections.favoriteUris().toSet()
+        favoriteUris = runCatching { library.collections.favoriteUris().toSet() }
+            .getOrDefault(emptySet())
         library.savedTreeUri()?.let { selectedFolderUri ->
-            val hasPersistedGrant = context.contentResolver.persistedUriPermissions.any {
-                it.uri == selectedFolderUri && it.isReadPermission
-            }
+            val hasPersistedGrant = runCatching {
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri == selectedFolderUri && it.isReadPermission
+                }
+            }.getOrDefault(false)
             if (hasPersistedGrant) scan(selectedFolderUri)
             else scanMessage = "Vuelve a seleccionar la carpeta para conceder acceso."
         }
