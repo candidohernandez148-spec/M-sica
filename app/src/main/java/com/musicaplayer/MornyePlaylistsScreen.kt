@@ -148,6 +148,8 @@ fun MornyePlaylistsScreen(
     if (showCreate) {
         AlertDialog(
             onDismissRequest = { showCreate = false },
+            containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+            tonalElevation = 0.dp,
             title = { Text("Nueva lista") },
             text = {
                 OutlinedTextField(
@@ -173,6 +175,8 @@ fun MornyePlaylistsScreen(
     if (showAddTracks && selectedPlaylist != null) {
         AlertDialog(
             onDismissRequest = { showAddTracks = false },
+            containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+            tonalElevation = 0.dp,
             title = { Text("Añadir canciones") },
             text = {
                 LazyColumn {
