@@ -54,7 +54,7 @@ object LocalAudioTagReader {
         when (extension.lowercase(Locale.ROOT)) {
             "flac" -> artwork = readFlac(input, tags)
             "m4a", "alac" -> artwork = readMp4(input, tags)
-            "ogg", "opus" -> readOgg(input, tags)
+            "ogg", "opus" -> artwork = readOgg(input, tags)
             "wav" -> artwork = readWav(input, tags)
         }
         return AudioTagData(tags.mapValues { it.value.toList() }, artwork)
@@ -68,7 +68,7 @@ object LocalAudioTagReader {
         }
     }
 
-    private fun parseComments(bytes: ByteArray, littleEndian: Boolean, tags: MutableMap<String, MutableList<String>>) {
+    private fun parseComments(bytes: ByteArray, littleEndian: Boolean, tags: MutableMap<String, MutableList<String>>): ByteArray? {
         var offset = 0
         fun readInt(): Int {
             if (offset + 4 > bytes.size) throw IllegalArgumentException("Truncated comment block")
@@ -90,15 +90,32 @@ object LocalAudioTagReader {
         offset += vendorLength
         if (offset + 4 > bytes.size) return
         val count = readInt().coerceIn(0, 20_000)
+        var picture: ByteArray? = null
         repeat(count) {
-            if (offset + 4 > bytes.size) return
+            if (offset + 4 > bytes.size) return picture
             val length = readInt()
-            if (length < 0 || length > bytes.size - offset) return
+            if (length < 0 || length > bytes.size - offset) return picture
             val item = String(bytes, offset, length, Charsets.UTF_8)
             offset += length
             val split = item.indexOf('=')
-            if (split > 0) put(tags, item.substring(0, split), item.substring(split + 1))
+            if (split > 0) {
+                val key = item.substring(0, split).trim().uppercase(Locale.ROOT)
+                val value = item.substring(split + 1)
+                when (key) {
+                    "METADATA_BLOCK_PICTURE" -> if (picture == null && value.length <= MAX_TAG_BLOCK * 2) {
+                        picture = runCatching {
+                            parseFlacPicture(android.util.Base64.decode(value, android.util.Base64.DEFAULT))
+                        }.getOrNull()
+                    }
+                    "COVERART" -> if (picture == null && value.length <= MAX_TAG_BLOCK * 2) {
+                        picture = runCatching { android.util.Base64.decode(value, android.util.Base64.DEFAULT) }.getOrNull()
+                    }
+                    else -> put(tags, key, value)
+                }
+            }
         }
+        if (picture != null) put(tags, "HAS_COVER_ART", "true")
+        return picture
     }
 
     private fun readFlac(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
@@ -117,7 +134,7 @@ object LocalAudioTagReader {
                 if (length > MAX_TAG_BLOCK) { skipFully(data, length.toLong()); continue }
                 val block = ByteArray(length)
                 data.readFully(block)
-                if (type == 4) runCatching { parseComments(block, true, tags) }
+                if (type == 4) picture = runCatching { parseComments(block, true, tags) }.getOrNull() ?: picture
                 else if (picture == null) picture = parseFlacPicture(block)
             } else {
                 skipFully(data, length.toLong())
@@ -145,7 +162,7 @@ object LocalAudioTagReader {
         else block.copyOfRange(p, p + size)
     }.getOrNull()
 
-    private fun readOgg(input: InputStream, tags: MutableMap<String, MutableList<String>>) {
+    private fun readOgg(input: InputStream, tags: MutableMap<String, MutableList<String>>): ByteArray? {
         val data = DataInputStream(BufferedInputStream(input))
         val packet = ByteArrayOutputStream()
         var packetsRead = 0
@@ -161,9 +178,9 @@ object LocalAudioTagReader {
             if (runCatching { data.readFully(lacing) }.isFailure) break
             for (segment in lacing) {
                 val size = segment.toInt() and 255
-                if (packet.size() + size > MAX_TAG_BLOCK) return
+                if (packet.size() + size > MAX_TAG_BLOCK) return null
                 val bytes = ByteArray(size)
-                if (runCatching { data.readFully(bytes) }.isFailure) return
+                if (runCatching { data.readFully(bytes) }.isFailure) return null
                 packet.write(bytes)
                 if (size < 255) {
                     val bytesPacket = packet.toByteArray()
@@ -174,8 +191,7 @@ object LocalAudioTagReader {
                         else -> -1
                     }
                     if (start >= 0) {
-                        parseComments(bytesPacket.copyOfRange(start, bytesPacket.size), true, tags)
-                        return
+                        return parseComments(bytesPacket.copyOfRange(start, bytesPacket.size), true, tags)
                     }
                     packet.reset()
                     packetsRead++
