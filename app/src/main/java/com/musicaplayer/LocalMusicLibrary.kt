@@ -309,7 +309,7 @@ class LocalMusicLibrary(private val context: Context) {
                         bitDepth = technical?.bitDepth ?: row.bitDepth,
                         isLossless = technical?.isLossless ?: row.isLossless
                             ?: (extension == "flac"),
-                        tagReadVersion = 1
+                        tagReadVersion = 2
                     )
                 }.getOrElse { row.copy(tagReadVersion = 1) }
             }
@@ -560,7 +560,8 @@ class LocalMusicLibrary(private val context: Context) {
                     track.lyricsSource, track.codec, track.bitrateKbps, track.sampleRateHz, track.channels,
                     track.bitDepth, track.isLossless,
                     sourceModifiedAt = track.sourceModifiedAt,
-                    sourceSizeBytes = track.sourceSizeBytes
+                    sourceSizeBytes = track.sourceSizeBytes,
+                    tagReadVersion = 2
                 )
             })
         }
