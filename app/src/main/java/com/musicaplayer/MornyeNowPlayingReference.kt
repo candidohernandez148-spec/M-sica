@@ -183,9 +183,9 @@ fun MornyeNowPlayingReference(
                 onValueChangeFinished = { player.seekTo(seekPosition.toLong()); isSeeking = false },
                 valueRange = 0f..duration.coerceAtLeast(1f),
                 colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = MornyeColors.text,
-                    activeTrackColor = MornyeColors.text,
-                    inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.35f)
+                    thumbColor = MornyeColors.accent,
+                    activeTrackColor = MornyeColors.accent,
+                    inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.28f)
                 )
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -205,12 +205,12 @@ fun MornyeNowPlayingReference(
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
                 }
                 MornyeGlassSurface(
-                    color = MornyeColors.text,
+                    color = MornyeColors.accent,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.size(76.dp).clip(RoundedCornerShape(50)).then(Modifier)
                 ) {
                     Box(
-                        Modifier.fillMaxSize().background(MornyeColors.text)
+                        Modifier.fillMaxSize().background(MornyeColors.accent)
                             .clip(RoundedCornerShape(50))
                             .then(Modifier),
                         contentAlignment = Alignment.Center
@@ -242,9 +242,9 @@ fun MornyeNowPlayingReference(
                     onValueChange = { volume = it; player.volume = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                     colors = androidx.compose.material3.SliderDefaults.colors(
-                        thumbColor = MornyeColors.secondary,
-                        activeTrackColor = MornyeColors.secondary,
-                        inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.25f)
+                        thumbColor = MornyeColors.accent,
+                        activeTrackColor = MornyeColors.accent.copy(alpha = 0.78f),
+                        inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.22f)
                     )
                 )
                 Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
