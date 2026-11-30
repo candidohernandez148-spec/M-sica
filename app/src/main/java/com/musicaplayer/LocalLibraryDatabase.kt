@@ -139,7 +139,21 @@ interface LocalTrackDao {
     @Query("SELECT track.uri AS uri, track.artworkBytes AS artworkBytes FROM local_tracks AS track INNER JOIN (SELECT MIN(uri) AS uri FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END) AS artwork_tracks ON artwork_tracks.uri = track.uri")
     suspend fun getAlbumArtworks(): List<LocalTrackArtworkRow>
 
-    @Query("SELECT artworkBytes FROM local_tracks WHERE uri = :uri")
+    @Query("""
+        SELECT cover.artworkBytes
+        FROM local_tracks AS target
+        JOIN local_tracks AS cover ON cover.uri = (
+            SELECT MIN(candidate.uri)
+            FROM local_tracks AS candidate
+            WHERE candidate.artworkBytes IS NOT NULL
+              AND (CASE WHEN target.artist = 'Artista desconocido' OR target.album = 'Álbum desconocido'
+                        THEN candidate.uri ELSE candidate.artist || '|' || candidate.album END)
+                  = (CASE WHEN target.artist = 'Artista desconocido' OR target.album = 'Álbum desconocido'
+                          THEN target.uri ELSE target.artist || '|' || target.album END)
+        )
+        WHERE target.uri = :uri
+        LIMIT 1
+    """)
     suspend fun getArtwork(uri: String): ByteArray?
 
     @Query("UPDATE local_tracks SET artworkBytes = :artwork WHERE uri = :uri")
