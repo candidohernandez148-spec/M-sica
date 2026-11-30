@@ -53,13 +53,14 @@ fun MornyeArtwork(
             }
         }
     }
+    val decodedBitmap = bitmap
     Box(
         modifier = modifier.clip(shape).background(MornyeColors.elevated),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        if (decodedBitmap != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = decodedBitmap.asImageBitmap(),
                 contentDescription = "Carátula del álbum",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
