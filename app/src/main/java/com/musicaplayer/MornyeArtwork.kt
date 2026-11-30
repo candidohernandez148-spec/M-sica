@@ -27,9 +27,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 512
-private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1024
-private const val ARTWORK_CACHE_BYTES = 6 * 1024 * 1024
+private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 640
+private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1600
+private const val ARTWORK_CACHE_BYTES = 10 * 1024 * 1024
 
 /**
  * A small process-local cache prevents the same embedded cover from being
