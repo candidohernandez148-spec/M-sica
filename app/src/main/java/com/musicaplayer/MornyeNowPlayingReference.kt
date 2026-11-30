@@ -185,13 +185,24 @@ fun MornyeNowPlayingReference(
             }
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(16.dp))
-                MornyeGlassSurface(color = MornyeColors.surface.copy(alpha = 0.72f), shape = RoundedCornerShape(50), modifier = Modifier.padding(start = 6.dp)) {
-                    Text(audioFormat, color = MornyeColors.secondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MornyeColors.secondary, modifier = Modifier.size(13.dp))
+                MornyeGlassSurface(
+                    color = MornyeColors.surface.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.padding(start = 4.dp)
+                ) {
+                    Text(
+                        audioFormat,
+                        color = MornyeColors.secondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        maxLines = 1
+                    )
                 }
             }
 
