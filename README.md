@@ -4,7 +4,9 @@ Reproductor de música local para Android. La reconstrucción toma como referenc
 
 ## Alcance del producto
 
-- Biblioteca exclusivamente local, mediante carpetas concedidas por el usuario con Storage Access Framework.
+- Biblioteca exclusivamente local, mediante una carpeta elegida por el usuario con Storage Access Framework; no se usa MediaStore como fuente de biblioteca.
+- La aplicación restaura la biblioteca guardada al abrirse; el escaneo incremental en segundo plano añade archivos nuevos sin volver a pedir la carpeta.
+- Las letras se leen únicamente desde los metadatos incrustados en el audio; no se buscan archivos `.lrc`, `.mlrc` ni `.txt` externos.
 - Formatos objetivo: FLAC, ALAC/M4A, WAV, OGG y OPUS.
 - MP3 excluido.
 - Sin descargas, streaming, catálogo remoto, cuentas, anuncios ni permisos de Internet.
