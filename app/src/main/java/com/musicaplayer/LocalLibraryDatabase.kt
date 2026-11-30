@@ -39,7 +39,8 @@ data class LocalTrackEntity(
     val sampleRateHz: Int? = null,
     val channels: Int? = null,
     val bitDepth: Int? = null,
-    val isLossless: Boolean? = null
+    val isLossless: Boolean? = null,
+    val tagReadVersion: Int = 1
 )
 
 @Entity(tableName = "track_metadata_overrides")
@@ -117,6 +118,9 @@ interface LocalTrackDao {
 
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, rawTagsJson, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
+
+    @Query("SELECT * FROM local_tracks WHERE tagReadVersion < 1 ORDER BY title COLLATE NOCASE LIMIT :limit")
+    suspend fun getTracksNeedingTagScan(limit: Int): List<LocalTrackEntity>
 
     @Query("SELECT track.uri AS uri, track.artworkBytes AS artworkBytes FROM local_tracks AS track INNER JOIN (SELECT MIN(uri) AS uri FROM local_tracks WHERE artworkBytes IS NOT NULL GROUP BY CASE WHEN artist = 'Artista desconocido' OR album = 'Álbum desconocido' THEN uri ELSE artist || '|' || album END) AS artwork_tracks ON artwork_tracks.uri = track.uri")
     suspend fun getAlbumArtworks(): List<LocalTrackArtworkRow>
@@ -224,6 +228,7 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN channels INTEGER")
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN bitDepth INTEGER")
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN isLossless INTEGER")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN tagReadVersion INTEGER NOT NULL DEFAULT 0")
             }
         }
 
