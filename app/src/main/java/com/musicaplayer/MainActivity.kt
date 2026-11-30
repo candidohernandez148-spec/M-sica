@@ -303,7 +303,7 @@ private fun MornyeMusicApp(player: MediaController) {
     val currentArtworkBytes = currentTrack?.artworkBytes
 
     if (showPlayer) {
-        MornyeNowPlaying(
+        MornyeNowPlayingReference(
             player = player,
             lyrics = currentLyrics,
             lyricsOffsetMs = playbackPreferences.lyricsOffsetMs,
@@ -312,6 +312,19 @@ private fun MornyeMusicApp(player: MediaController) {
             artworkBytes = currentArtworkBytes,
             position = position,
             duration = duration,
+            audioFormat = currentTrack?.uri?.lastPathSegment
+                ?.substringAfterLast('.', "AUDIO")?.uppercase() ?: "AUDIO",
+            isFavorite = currentTrack?.uri?.toString() in favoriteUris,
+            isPlaying = isPlaying,
+            onFavorite = {
+                currentTrack?.uri?.toString()?.let { uri ->
+                    scope.launch {
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
+                    }
+                }
+            },
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
