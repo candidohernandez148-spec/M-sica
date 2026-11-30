@@ -379,7 +379,7 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
 
-    LaunchedEffect(tracks) {
+    LaunchedEffect(tracks, favoriteUris) {
         if (tracks.isEmpty()) {
             dailyPlaylists = emptyList()
         } else {
@@ -393,12 +393,15 @@ private fun MornyeMusicApp(player: MediaController) {
                 .sortedBy { it.key }
                 .joinToString("|") { "${it.key}:${it.value.playCount}:${it.value.lastPlayedAt}" }
                 .hashCode().toString()
-            val mixes = DailyPlaylistRecommendations.create(tracks, dateKey, listeningHistory)
+            val mixes = DailyPlaylistRecommendations.create(tracks, dateKey, listeningHistory, favoriteUris)
             val prefix = "Mornye Daily - "
             val existing = runCatching { library.collections.playlists() }.getOrDefault(emptyList())
+            val favoriteFingerprint = favoriteUris.sorted().joinToString("|").hashCode().toString()
             val storedHistoryFingerprint = preferences.getString("historyFingerprint", null)
+            val storedFavoriteFingerprint = preferences.getString("favoriteFingerprint", null)
             val isCurrent = storedDate == dateKey && storedFingerprint == fingerprint &&
                 storedHistoryFingerprint == historyFingerprint &&
+                storedFavoriteFingerprint == favoriteFingerprint &&
                 mixes.all { mix -> existing.any { it.name == "$prefix$dateKey - ${mix.key}" } }
             if (isCurrent) {
                 dailyPlaylists = mixes.mapNotNull { mix ->
@@ -423,6 +426,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     .putString("date", dateKey)
                     .putString("fingerprint", fingerprint)
                     .putString("historyFingerprint", historyFingerprint)
+                    .putString("favoriteFingerprint", favoriteFingerprint)
                     .apply()
             }
         }
@@ -533,8 +537,29 @@ private fun MornyeMusicApp(player: MediaController) {
     // Memoize library projections: playback progress updates must not regroup the
     // entire library while the mini-player is visible.
     val visibleTracks = remember(tracks, query) {
-        tracks.filter {
-            query.isBlank() || listOfNotNull(it.title, it.artist, it.album, it.genre).any { value -> value.contains(query, ignoreCase = true) }
+        val normalizedQuery = query.trim()
+        if (normalizedQuery.isBlank()) {
+            tracks
+        } else {
+            tracks.asSequence()
+                .filter { track ->
+                    listOfNotNull(
+                        track.title, track.artist, track.album, track.albumArtist,
+                        track.genre, track.year, track.composer, track.lyricist,
+                        track.publisher, track.codec, track.lyrics
+                    ).any { value -> value.contains(normalizedQuery, ignoreCase = true) }
+                }
+                .sortedWith(
+                    compareBy<LocalMusicTrack> {
+                        when {
+                            it.title.startsWith(normalizedQuery, ignoreCase = true) -> 0
+                            it.artist.startsWith(normalizedQuery, ignoreCase = true) -> 1
+                            it.album.startsWith(normalizedQuery, ignoreCase = true) -> 2
+                            else -> 3
+                        }
+                    }.thenBy { it.title.lowercase() }
+                )
+                .toList()
         }
     }
     val albums = remember(visibleTracks) {
