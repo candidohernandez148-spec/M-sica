@@ -1,6 +1,7 @@
 package com.musicaplayer
 
 import java.util.Random
+import java.util.Locale
 
 data class DailyPlaylistMix(
     val key: String,
@@ -14,27 +15,41 @@ object DailyPlaylistRecommendations {
     fun create(
         tracks: List<LocalMusicTrack>,
         dateKey: String,
-        history: Map<String, ListeningHistoryEntry> = emptyMap()
+        history: Map<String, ListeningHistoryEntry> = emptyMap(),
+        favoriteUris: Set<String> = emptySet()
     ): List<DailyPlaylistMix> {
         if (tracks.isEmpty()) return emptyList()
         val seed = dateKey.hashCode().toLong()
         val now = System.currentTimeMillis()
-        val artistAffinity = history.entries.groupBy { entry ->
-            tracks.firstOrNull { it.uri.toString() == entry.key }?.artist.orEmpty().trim().lowercase()
-        }.filterKeys { it.isNotBlank() }.mapValues { (_, entries) -> entries.sumOf { it.value.playCount } }
-        val genreAffinity = history.entries.groupBy { entry ->
-            tracks.firstOrNull { it.uri.toString() == entry.key }?.genre.orEmpty().trim().lowercase()
-        }.filterKeys { it.isNotBlank() }.mapValues { (_, entries) -> entries.sumOf { it.value.playCount } }
+        val tracksByUri = tracks.associateBy { it.uri.toString() }
+        val artistAffinity = HashMap<String, Long>()
+        val genreAffinity = HashMap<String, Long>()
+
+        history.forEach { (uri, entry) ->
+            val track = tracksByUri[uri] ?: return@forEach
+            val weight = entry.playCount.coerceAtLeast(0).toLong().coerceAtMost(100_000L)
+            track.artist.trim().lowercase(Locale.ROOT).takeIf(String::isNotBlank)?.let { artist ->
+                artistAffinity[artist] = (artistAffinity[artist] ?: 0L) + weight
+            }
+            track.genre.orEmpty().trim().lowercase(Locale.ROOT).takeIf(String::isNotBlank)?.let { genre ->
+                genreAffinity[genre] = (genreAffinity[genre] ?: 0L) + weight
+            }
+        }
 
         fun score(track: LocalMusicTrack): Double {
-            val entry = history[track.uri.toString()]
+            val uri = track.uri.toString()
+            val entry = history[uri]
             val ageDays = if (entry == null || entry.lastPlayedAt <= 0L) 365.0
                 else ((now - entry.lastPlayedAt).coerceAtLeast(0L) / 86_400_000.0)
             val recency = if (entry == null) 0.0 else 12.0 / (1.0 + ageDays / 3.0)
-            val ownPlays = (entry?.playCount ?: 0) * 4.0
-            val artist = artistAffinity[track.artist.trim().lowercase()] ?: 0
-            val genre = genreAffinity[track.genre.orEmpty().trim().lowercase()] ?: 0
-            return ownPlays + recency + artist * 0.7 + genre * 0.25
+            // Cap repeat influence so a single frequently played track cannot
+            // permanently dominate the daily selection.
+            val ownPlays = (entry?.playCount ?: 0).coerceIn(0, 30) * 3.0
+            val artist = artistAffinity[track.artist.trim().lowercase(Locale.ROOT)] ?: 0L
+            val genre = genreAffinity[track.genre.orEmpty().trim().lowercase(Locale.ROOT)] ?: 0L
+            val favoriteBoost = if (uri in favoriteUris) 8.0 else 0.0
+            return ownPlays + recency + (artist.coerceAtMost(100L) * 0.45) +
+                (genre.coerceAtMost(100L) * 0.2) + favoriteBoost
         }
 
         val ranked = tracks.sortedWith(
@@ -56,20 +71,21 @@ object DailyPlaylistRecommendations {
         val seenGenres = HashSet<String>()
         while (remaining.isNotEmpty() && variety.size < 20) {
             val nextIndex = remaining.indexOfFirst { track ->
-                val artist = track.artist.trim().lowercase()
-                val genre = track.genre.orEmpty().trim().lowercase()
+                val artist = track.artist.trim().lowercase(Locale.ROOT)
+                val genre = track.genre.orEmpty().trim().lowercase(Locale.ROOT)
                 (artist.isNotBlank() && artist !in seenArtists) ||
                     (genre.isNotBlank() && genre !in seenGenres)
             }.let { if (it < 0) 0 else it }
             val track = remaining.removeAt(nextIndex)
             variety += track
-            track.artist.trim().lowercase().takeIf { it.isNotBlank() }?.let(seenArtists::add)
-            track.genre.orEmpty().trim().lowercase().takeIf { it.isNotBlank() }?.let(seenGenres::add)
+            track.artist.trim().lowercase(Locale.ROOT).takeIf { it.isNotBlank() }?.let(seenArtists::add)
+            track.genre.orEmpty().trim().lowercase(Locale.ROOT).takeIf { it.isNotBlank() }?.let(seenGenres::add)
         }
 
-        val personalizedSubtitle = if (history.isEmpty())
+        val hasListeningProfile = history.isNotEmpty() || favoriteUris.isNotEmpty()
+        val personalizedSubtitle = if (!hasListeningProfile)
             "Empezará a aprender con lo que escuches"
-        else "Basada en tus reproducciones recientes y habituales"
+        else "Basada en tus reproducciones, favoritos y hábitos"
         return listOf(
             DailyPlaylistMix("today", "Tu selección de hoy", personalizedSubtitle, daily),
             DailyPlaylistMix(
