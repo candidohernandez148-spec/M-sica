@@ -116,6 +116,9 @@ interface LocalTrackDao {
     @Query("SELECT * FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAll(): List<LocalTrackEntity>
 
+    @Query("SELECT uri FROM local_tracks")
+    suspend fun getIndexedTrackUris(): List<String>
+
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, rawTagsJson, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 
