@@ -181,7 +181,6 @@ fun MornyeNowPlayingReference(
                         lineHeight = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.25).sp,
-                        maxLines = 3,
                         softWrap = true,
                         overflow = TextOverflow.Clip
                     )
