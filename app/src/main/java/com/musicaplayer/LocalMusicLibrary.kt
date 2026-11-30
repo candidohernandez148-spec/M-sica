@@ -281,6 +281,7 @@ class LocalMusicLibrary(private val context: Context) {
         private const val PREFS = "mornye_local_library"
         private const val TREE_URI = "selected_tree_uri"
         private const val EXCLUDED_FOLDERS = "excluded_folder_paths"
+        private const val EXCLUDED_TRACK_URIS = "excluded_track_uris"
     }
 
     fun savedTreeUri(): Uri? =
@@ -309,7 +310,12 @@ class LocalMusicLibrary(private val context: Context) {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val excluded = preferences.getStringSet(EXCLUDED_FOLDERS, emptySet()).orEmpty().toMutableSet()
         excluded.add(normalizedPath)
-        preferences.edit().putStringSet(EXCLUDED_FOLDERS, excluded).apply()
+        val excludedUris = preferences.getStringSet(EXCLUDED_TRACK_URIS, emptySet()).orEmpty().toMutableSet()
+        excludedUris.addAll(removedUris)
+        preferences.edit()
+            .putStringSet(EXCLUDED_FOLDERS, excluded)
+            .putStringSet(EXCLUDED_TRACK_URIS, excludedUris)
+            .apply()
         removedUris
     }
 
@@ -320,11 +326,17 @@ class LocalMusicLibrary(private val context: Context) {
             .map(::normalizeLibraryFolderPath)
             .toSet()
 
+    private fun excludedTrackUris(): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(EXCLUDED_TRACK_URIS, emptySet())
+            .orEmpty()
+
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val scanned = mutableListOf<LocalMusicTrack>()
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
+        val excludedUris = excludedTrackUris()
         val pending = ArrayDeque<Pair<DocumentFile, String>>()
         pending.addLast(root to "")
         while (pending.isNotEmpty()) {
@@ -340,9 +352,9 @@ class LocalMusicLibrary(private val context: Context) {
                 } else if (LocalAudioFormatPolicy.isSupportedFileName(child.name) &&
                     !isLibraryFolderExcluded(relativePath, excludedPaths)
                 ) {
-                    runCatching { readTrack(child, relativePath) }.getOrNull()?.let {
-                        scanned.add(shareArtwork(it, artworkByAlbum))
-                    }
+                    runCatching { readTrack(child, relativePath) }.getOrNull()
+                        ?.takeIf { it.uri.toString() !in excludedUris }
+                        ?.let { scanned.add(shareArtwork(it, artworkByAlbum)) }
                 }
             }
         }
@@ -374,6 +386,7 @@ class LocalMusicLibrary(private val context: Context) {
         val scanned = mutableListOf<LocalMusicTrack>()
         val artworkByAlbum = HashMap<String, ByteArray>()
         val excludedPaths = excludedFolderPaths()
+        val excludedUris = excludedTrackUris()
         context.contentResolver.query(
             collection,
             projection,
@@ -396,7 +409,7 @@ class LocalMusicLibrary(private val context: Context) {
                 } else {
                     "Almacenamiento compartido"
                 }
-                if (isLibraryFolderExcluded(folderPath, excludedPaths)) continue
+                if (isLibraryFolderExcluded(folderPath, excludedPaths) || uri.toString() in excludedUris) continue
                 runCatching { readTrackFromUri(uri, name, folderPath) }
                     .getOrNull()?.let { scanned.add(shareArtwork(it, artworkByAlbum)) }
             }
