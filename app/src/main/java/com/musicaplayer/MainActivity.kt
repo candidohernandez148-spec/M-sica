@@ -27,6 +27,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -870,7 +871,7 @@ private fun MornyeMusicApp(player: MediaController) {
         val report = crashReport
         AlertDialog(
             onDismissRequest = { showCrashReport = false },
-            title = { Text(if (report == null) "Diagnóstico de M-sica" else "Reporte de fallo") },
+            title = { Text(if (report == null) "Diagnóstico de Música" else "Reporte de fallo") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -899,7 +900,7 @@ private fun MornyeMusicApp(player: MediaController) {
                         TextButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Reporte de fallo de M-sica")
+                                putExtra(Intent.EXTRA_SUBJECT, "Reporte de fallo de Música")
                                 putExtra(Intent.EXTRA_TEXT, report)
                             }
                             context.startActivity(Intent.createChooser(send, "Compartir reporte"))
