@@ -489,7 +489,7 @@ class LocalMusicLibrary(private val context: Context) {
         val json = org.json.JSONObject()
         values.forEach { (key, entries) ->
             val array = org.json.JSONArray()
-            entries.forEach(array::put)
+            entries.forEach { value -> array.put(value) }
             json.put(key, array)
         }
         json.toString()
