@@ -1,4 +1,4 @@
-# Mornye Music — reconstrucción nativa para Android
+# Música
 
 Reproductor de música local para Android. La reconstrucción toma como referencia principal la experiencia, organización visual y flujos de biblioteca/reproducción de [Mornye](https://github.com/mornyeapp/Mornye), con implementación nativa en Kotlin y Jetpack Compose.
 

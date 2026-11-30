@@ -40,6 +40,8 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+        tonalElevation = 0.dp,
         title = { Text("Audio y reproducción", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
