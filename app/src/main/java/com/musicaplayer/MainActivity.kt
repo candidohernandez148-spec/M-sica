@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -811,6 +812,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 color = MornyeColors.surface,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
+                    .animateContentSize()
                     .padding(top = 8.dp, bottom = 8.dp)
                     .pointerInput(showPlayer) {
                         detectVerticalDragGestures { change, dragAmount ->
@@ -889,7 +891,6 @@ private fun MornyeMusicApp(player: MediaController) {
                     Spacer(Modifier.height(7.dp))
                 }
             }
-        }
         }
         MornyeGlassSurface(
             color = MornyeColors.surface,
