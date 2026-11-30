@@ -65,25 +65,25 @@ class MornyePlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player).build()
 
         serviceScope.launch {
-            restoreSession(player)
+            runCatching { restoreSession(player) }
             restoringSession = false
-            persistSession(player)
+            runCatching { persistSession(player) }
             launch {
                 while (true) {
                     delay(5_000)
-                    if (player.isPlaying) persistSession(player)
+                    if (player.isPlaying) runCatching { persistSession(player) }
                 }
             }
         }
 
         serviceScope.launch {
             PlaybackSettings.observe(this@MornyePlaybackService).collectLatest { preferences ->
-                player.setPlaybackSpeed(preferences.speed)
+                runCatching { player.setPlaybackSpeed(preferences.speed) }
                 preferences.sleepTimerEndAt?.let { endAt ->
                     val remaining = endAt - System.currentTimeMillis()
                     if (remaining <= 0L) {
                         player.pause()
-                        PlaybackSettings.setSleepTimerEndAt(this@MornyePlaybackService, null)
+                        runCatching { PlaybackSettings.setSleepTimerEndAt(this@MornyePlaybackService, null) }
                     } else {
                         delay(remaining)
                         player.pause()
