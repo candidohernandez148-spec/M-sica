@@ -57,29 +57,20 @@ Mornye se distribuye bajo LGPL-3.0. Esta reconstrucción usa el repositorio como
 
 ## Versiones e instalación de actualizaciones
 
-Las compilaciones de GitHub Actions calculan automáticamente la versión con el número de commits que contiene la rama. Cada nuevo commit integrado en `main` incrementa `versionCode` y genera un `versionName` con formato `1.1.N`. Android podrá instalar el APK nuevo encima de la versión anterior siempre que conserve el mismo identificador de aplicación (`com.musicaplayer`) y la misma clave de firma.
+GitHub Actions calcula automáticamente la versión a partir del número de commits de la rama. Cada commit nuevo integrado en `main` incrementa `versionCode` y genera un `versionName` con formato `1.1.N`.
 
-### Configurar la firma una sola vez en GitHub
+### Compilación y firma manual en Android
 
-La clave privada no se guarda en el repositorio. Crea un keystore de distribución una sola vez y conserva una copia segura fuera de GitHub:
+GitHub Actions compila y publica dos artefactos:
+- `Musica-debug-apk`: APK de depuración para validar cambios; no debe usarse como actualización de distribución.
+- `Musica-release-unsigned-N`: APK Release sin firmar, listo para firmarse manualmente en un dispositivo Android con una aplicación compatible.
 
-```bash
-keytool -genkeypair -v -keystore musica-release.jks -alias musica -keyalg RSA -keysize 4096 -validity 10000
-```
+Para cada actualización:
+1. Descarga el artefacto `Musica-release-unsigned-N` de la ejecución de GitHub Actions correspondiente a `main`.
+2. En el Samsung, abre la aplicación de firma de APK y selecciona el archivo `app-release-unsigned.apk`.
+3. Selecciona siempre el mismo almacén de claves `.jks` y el mismo alias usado para la versión anterior.
+4. Firma y guarda el APK resultante. Instala ese APK firmado.
 
-En Windows PowerShell, convierte el keystore a Base64 y copia el resultado:
+La firma manual debe usar siempre el mismo certificado. Android solo permitirá instalar la actualización encima de la versión existente si coinciden el identificador de aplicación (`com.musicaplayer`) y el certificado de firma. Conserva copias de seguridad del archivo `.jks`, el alias y sus contraseñas. Si se pierde la clave, no se podrá actualizar la instalación firmada con ella.
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("musica-release.jks")) | Set-Clipboard
-```
-
-En GitHub abre **Settings → Secrets and variables → Actions → New repository secret** y crea estos cuatro secretos:
-
-- `ANDROID_KEYSTORE_BASE64`: contenido Base64 del archivo `musica-release.jks`.
-- `ANDROID_KEYSTORE_PASSWORD`: contraseña del keystore.
-- `ANDROID_KEY_ALIAS`: `musica` (o el alias elegido al crear la clave).
-- `ANDROID_KEY_PASSWORD`: contraseña de la clave.
-
-No compartas estos valores ni los escribas en archivos del repositorio. Guarda una copia de seguridad del keystore y sus contraseñas: si se pierde la clave, las versiones firmadas con otra clave no podrán instalarse como actualización sobre las anteriores.
-
-Los Pull Requests compilan y publican un APK de depuración para validar cambios. Al integrar cambios en `main`, GitHub Actions compila el APK de distribución firmado y lo publica como artefacto descargable de esa ejecución. La firma se realiza en el runner de GitHub; el keystore se elimina al terminar el trabajo.
+No se requieren secretos de firma en GitHub. La clave privada permanece en el dispositivo del usuario y no se sube al repositorio ni a los artefactos.
