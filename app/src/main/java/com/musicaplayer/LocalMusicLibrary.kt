@@ -17,6 +17,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
 
+/**
+ * An unavailable or temporarily unreadable SAF root can produce an empty scan.
+ * Never let that transient result hide a previously restored local library.
+ */
+internal fun <T> preserveCachedTracksOnEmptyScan(
+    scanned: List<T>,
+    cached: List<T>
+): List<T> = if (scanned.isEmpty() && cached.isNotEmpty()) cached else scanned
+
 internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
     uri !in indexedUris && uri !in excludedUris
 
