@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Favorite
@@ -184,6 +185,8 @@ private fun MornyeMusicApp(player: MediaController) {
     val navigationHistory = remember { mutableStateListOf<MusicNavigationSnapshot>() }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var folderToDelete by remember { mutableStateOf<String?>(null) }
+    var deletingFolder by remember { mutableStateOf(false) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dailyPlaylists by remember { mutableStateOf<List<DailyPlaylistMix>>(emptyList()) }
     var playbackPreferences by remember { mutableStateOf(PlaybackPreferences()) }
@@ -819,6 +822,17 @@ private fun MornyeMusicApp(player: MediaController) {
                                     Text(folder.key.ifBlank { "Carpeta raíz" }, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text("${folder.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
                                 }
+                                IconButton(
+                                    onClick = { folderToDelete = folder.key },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = "Eliminar carpeta de la aplicación",
+                                        tint = MornyeColors.secondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                                 Icon(Icons.Default.ChevronRight, contentDescription = "Abrir carpeta", tint = MornyeColors.secondary, modifier = Modifier.size(22.dp))
                             }
                         }
@@ -1120,6 +1134,99 @@ private fun MornyeMusicApp(player: MediaController) {
             }
         }
     }
+    folderToDelete?.let { folderPath ->
+        val folderTracks = tracks.filter { track ->
+            val path = normalizeLibraryFolderPath(track.folderPath)
+            val target = normalizeLibraryFolderPath(folderPath)
+            path == target || (target.isNotBlank() && path.startsWith("$target/"))
+        }
+        val folderLabel = folderPath.ifBlank { "Carpeta raíz" }
+        AlertDialog(
+            onDismissRequest = { if (!deletingFolder) folderToDelete = null },
+            containerColor = MornyeColors.surface.copy(alpha = 0.96f),
+            tonalElevation = 0.dp,
+            title = { Text("Eliminar carpeta de Música") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Se quitará «$folderLabel» y sus ${folderTracks.size} canciones de la biblioteca de la aplicación.",
+                        color = MornyeColors.text,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        "Los archivos originales de tu teléfono o tarjeta SD no se borrarán. La carpeta tampoco volverá a añadirse al actualizar esta biblioteca.",
+                        color = MornyeColors.secondary,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !deletingFolder,
+                    onClick = {
+                        scope.launch {
+                            deletingFolder = true
+                            runCatching {
+                                val removedUris = library.removeFolderFromLibrary(folderPath)
+                                for (index in player.mediaItemCount - 1 downTo 0) {
+                                    val queuedUri = player.getMediaItemAt(index)
+                                        .localConfiguration?.uri?.toString()
+                                    if (queuedUri in removedUris) player.removeMediaItem(index)
+                                }
+                                tracks = tracks.filterNot { it.uri.toString() in removedUris }
+                                favoriteUris = favoriteUris - removedUris
+                                if (selectedFolder != null) {
+                                    val selectedPath = normalizeLibraryFolderPath(selectedFolder.orEmpty())
+                                    val removedPath = normalizeLibraryFolderPath(folderPath)
+                                    if (selectedPath == removedPath ||
+                                        (removedPath.isNotBlank() && selectedPath.startsWith("$removedPath/"))
+                                    ) selectedFolder = null
+                                }
+                                if (player.mediaItemCount == 0) {
+                                    activeTrackUri = null
+                                    currentTitle = "Nada reproduciéndose"
+                                    currentArtist = "Tu música local"
+                                    position = 0f
+                                    duration = 0f
+                                    isPlaying = false
+                                    isPreparing = false
+                                } else {
+                                    val current = player.currentMediaItem
+                                    activeTrackUri = current?.localConfiguration?.uri?.toString()
+                                    currentTitle = player.mediaMetadata.title?.toString() ?: "Nada reproduciéndose"
+                                    currentArtist = player.mediaMetadata.artist?.toString() ?: "Tu música local"
+                                    position = player.currentPosition.toFloat().coerceAtLeast(0f)
+                                    duration = player.duration.toFloat().coerceAtLeast(0f)
+                                    isPlaying = player.isPlaying
+                                }
+                                queueVersion++
+                                scanMessage = "${tracks.size} pistas en tu biblioteca"
+                                folderToDelete = null
+                            }.onFailure {
+                                scanMessage = "No se pudo quitar la carpeta de la biblioteca. Inténtalo de nuevo."
+                            }
+                            deletingFolder = false
+                        }
+                    }
+                ) {
+                    if (deletingFolder) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MornyeColors.background,
+                            strokeWidth = 2.dp
+                        )
+                    } else Text("Eliminar de la app")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletingFolder,
+                    onClick = { folderToDelete = null }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+
     editingTrack?.let { selected ->
         AlertDialog(
             onDismissRequest = { editingTrack = null },
