@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
+import androidx.media3.common.PlaybackException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Edit
@@ -166,6 +168,8 @@ private fun MornyeMusicApp(player: MediaController) {
     var editAlbum by remember { mutableStateOf("") }
     var editGenre by remember { mutableStateOf("") }
     var metadataSaveError by remember { mutableStateOf<String?>(null) }
+    var crashReport by remember { mutableStateOf(CrashReporter.read(context)) }
+    var showCrashReport by remember { mutableStateOf(crashReport != null) }
     val audioPermission = remember { if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE }
     var hasAudioPermission by remember { mutableStateOf(context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) }
 
@@ -271,6 +275,14 @@ private fun MornyeMusicApp(player: MediaController) {
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 queueVersion++
             }
+            override fun onPlayerError(error: PlaybackException) {
+                crashReport = CrashReporter.recordPlaybackError(
+                    context = context,
+                    error = error,
+                    trackTitle = player.currentMediaItem?.mediaMetadata?.title?.toString()
+                )
+                showCrashReport = true
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -325,6 +337,9 @@ private fun MornyeMusicApp(player: MediaController) {
             Column(Modifier.weight(1f)) {
                 Text("Biblioteca", color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 Text("Tu música, en tu dispositivo", color = MornyeColors.secondary, fontSize = 13.sp)
+            }
+            IconButton(onClick = { showCrashReport = true }) {
+                Icon(Icons.Default.BugReport, contentDescription = "Reporte de fallos", tint = if (crashReport != null) MaterialTheme.colorScheme.error else MornyeColors.secondary)
             }
             IconButton(onClick = { folderPicker.launch(library.savedTreeUri()) }) {
                 Icon(Icons.Default.FolderOpen, contentDescription = "Seleccionar carpeta", tint = MornyeColors.accent)
@@ -670,6 +685,56 @@ private fun MornyeMusicApp(player: MediaController) {
                 }) { Text("Guardar") }
             },
             dismissButton = { TextButton(onClick = { editingTrack = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showCrashReport) {
+        val report = crashReport
+        AlertDialog(
+            onDismissRequest = { showCrashReport = false },
+            title = { Text(if (report == null) "Diagnóstico de M-sica" else "Reporte de fallo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (report == null) {
+                            "No hay fallos registrados. Si la reproducción vuelve a cerrarse o muestra un error, aquí quedará guardado el diagnóstico."
+                        } else {
+                            "Se guardó un reporte local. Compártelo para identificar el problema. No contiene el archivo de música."
+                        },
+                        color = MornyeColors.secondary,
+                        fontSize = 13.sp
+                    )
+                    if (report != null) {
+                        Text(
+                            report.take(6500),
+                            color = MornyeColors.text,
+                            fontSize = 10.sp,
+                            maxLines = 14,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (report != null) {
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Reporte de fallo de M-sica")
+                                putExtra(Intent.EXTRA_TEXT, report)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Compartir reporte"))
+                        }) { Text("Compartir") }
+                        TextButton(onClick = {
+                            CrashReporter.clear(context)
+                            crashReport = null
+                            showCrashReport = false
+                        }) { Text("Borrar") }
+                    }
+                    TextButton(onClick = { showCrashReport = false }) { Text("Cerrar") }
+                }
+            }
         )
     }
 
