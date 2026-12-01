@@ -1,5 +1,7 @@
 package com.musicaplayer
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -15,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -53,6 +57,10 @@ class MusicaPlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) applyEqualizer(latestEqualizerPreferences, player)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                loadNotificationArtwork(player, mediaItem)
             }
         })
 
@@ -190,6 +198,62 @@ class MusicaPlaybackService : MediaSessionService() {
                 repeatMode = player.repeatMode
             )
         )
+    }
+
+    private fun loadNotificationArtwork(player: Player, mediaItem: MediaItem?) {
+        val uri = mediaItem?.localConfiguration?.uri ?: return
+        if (mediaItem.mediaMetadata.artworkData != null) return
+        serviceScope.launch {
+            val artwork = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalMusicLibrary(this@MusicaPlaybackService)
+                        .artworkFor(uri.toString())
+                        ?.let(::prepareNotificationArtwork)
+                }.getOrNull()
+            } ?: return@launch
+            val currentIndex = player.currentMediaItemIndex
+            val currentItem = player.currentMediaItem ?: return@launch
+            if (currentIndex !in 0 until player.mediaItemCount ||
+                currentItem.mediaId != mediaItem.mediaId ||
+                currentItem.localConfiguration?.uri != uri
+            ) return@launch
+            val metadata = currentItem.mediaMetadata.buildUpon()
+                .setArtworkData(artwork, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                .build()
+            player.replaceMediaItem(
+                currentIndex,
+                currentItem.buildUpon().setMediaMetadata(metadata).build()
+            )
+        }
+    }
+
+    private fun prepareNotificationArtwork(source: ByteArray): ByteArray? {
+        if (source.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 512) {
+            sampleSize *= 2
+        }
+        val bitmap = BitmapFactory.decodeByteArray(
+            source,
+            0,
+            source.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+        ) ?: return null
+        return try {
+            ByteArrayOutputStream().use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) null
+                else output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun applyEqualizer(preferences: EqualizerPreferences, player: ExoPlayer) {
