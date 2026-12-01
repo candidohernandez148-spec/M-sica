@@ -181,16 +181,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MusicaMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
     val library = remember(context) { LocalMusicLibrary(context) }
     val scope = rememberCoroutineScope()
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -248,6 +238,23 @@ private fun MusicaMusicApp(player: MediaController) {
             }
         } else {
             scanMessage = "Sin permiso de audio no se puede buscar automáticamente. Tus canciones guardadas siguen disponibles."
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        if (ContextCompat.checkSelfPermission(context, audioPermission) != PackageManager.PERMISSION_GRANTED) {
+            deviceAudioPermissionLauncher.launch(audioPermission)
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (ContextCompat.checkSelfPermission(context, audioPermission) != PackageManager.PERMISSION_GRANTED) {
+            deviceAudioPermissionLauncher.launch(audioPermission)
         }
     }
 
@@ -461,8 +468,6 @@ private fun MusicaMusicApp(player: MediaController) {
                 if (deviceTracks.isNotEmpty()) tracks = deviceTracks
                 scanMessage = "${tracks.size} pistas en tu biblioteca"
             }
-        } else {
-            deviceAudioPermissionLauncher.launch(audioPermission)
         }
 
         val savedTreeUri = library.savedTreeUri()
