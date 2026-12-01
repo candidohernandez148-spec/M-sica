@@ -182,6 +182,7 @@ private fun MusicaMusicApp(player: MediaController) {
     var position by remember { mutableFloatStateOf(0f) }
     var duration by remember { mutableFloatStateOf(0f) }
     var queueVersion by remember { mutableStateOf(0) }
+    var shuffleEnabled by remember { mutableStateOf(player.shuffleModeEnabled) }
     var section by remember { mutableStateOf("Pistas") }
     var activeTab by remember { mutableStateOf("Inicio") }
     var query by remember { mutableStateOf("") }
@@ -230,6 +231,23 @@ private fun MusicaMusicApp(player: MediaController) {
         isPreparing = true
         ListeningHistory.record(context, track)
         player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+        player.prepare()
+        player.play()
+    }
+
+    fun shuffleTracks(selection: List<LocalMusicTrack>) {
+        if (selection.isEmpty()) return
+        val startIndex = ShuffleQueueOrder.randomStartIndex(selection.size) ?: return
+        val firstTrack = selection[startIndex]
+        activeTrackUri = firstTrack.uri.toString()
+        currentTitle = firstTrack.title
+        currentArtist = firstTrack.artist
+        position = 0f
+        duration = firstTrack.durationMs.toFloat().coerceAtLeast(0f)
+        isPreparing = true
+        ListeningHistory.record(context, firstTrack)
+        player.setMediaItems(selection.map { it.mediaItem }, startIndex, 0L)
+        player.shuffleModeEnabled = true
         player.prepare()
         player.play()
     }
@@ -462,6 +480,7 @@ private fun MusicaMusicApp(player: MediaController) {
             }
 
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 activeTrackUri = mediaItem?.localConfiguration?.uri?.toString()
                 val transitionedUri = activeTrackUri
@@ -799,6 +818,14 @@ private fun MusicaMusicApp(player: MediaController) {
                     }
                 }
             }
+            if (artistAlbums.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { shuffleTracks(artistAlbums.flatMap { it.value }) }) {
+                        Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+                        Text("Aleatorio", color = MusicaColors.accent, modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
             if (artistAlbums.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("Este artista todavía no tiene álbumes en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
@@ -1080,6 +1107,14 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
             else -> {
+                if (section == "Pistas" && tracks.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { shuffleTracks(tracks) }) {
+                            Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+                            Text("Reproducir aleatorio", color = MusicaColors.accent, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(visibleTracks, key = { it.uri.toString() }) { track ->
                         MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
@@ -1154,6 +1189,17 @@ private fun MusicaMusicApp(player: MediaController) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) }
+                            )
+                        }
+                        IconButton(
+                            onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Shuffle,
+                                contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
+                                tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         IconButton(
