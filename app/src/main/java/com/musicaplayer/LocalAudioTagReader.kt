@@ -141,6 +141,8 @@ object LocalAudioTagReader {
                 "TCOM", "TCM" -> putId3Text(tags, "COMPOSER", frame)
                 "TEXT", "TXT" -> putId3Text(tags, "LYRICIST", frame)
                 "TSRC" -> putId3Text(tags, "ISRC", frame)
+                "TPUB", "TPB" -> putId3Text(tags, "PUBLISHER", frame)
+                "TCOP", "TCR" -> putId3Text(tags, "COPYRIGHT", frame)
                 "TXXX", "TXX" -> parseId3UserText(frame, tags)
                 "COMM", "COM" -> parseId3Comment(frame, tags)
                 "USLT", "ULT" -> parseId3UnsynchronizedLyrics(frame, tags)
@@ -259,8 +261,9 @@ object LocalAudioTagReader {
         if (frame.size < 7) return
         val encoding = frame[0].toInt() and 255
         val timestampFormat = frame[4].toInt() and 255
+        val contentType = frame[5].toInt() and 255
         val (_, start) = readId3Description(frame, 6, encoding)
-        if (timestampFormat !in 1..2) return
+        if (timestampFormat !in 1..2 || contentType != 1) return
         var offset = start
         val lines = mutableListOf<String>()
         while (offset < frame.size) {
