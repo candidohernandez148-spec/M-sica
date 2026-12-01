@@ -626,19 +626,19 @@ private fun MornyeMusicApp(player: MediaController) {
                 Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 2.dp))
                 Text(when (activeTab) { "Inicio" -> "Tu música, sin interrupciones"; "Biblioteca" -> "Explora tus álbumes y artistas"; "Repositorio" -> "Tus carpetas seleccionadas"; else -> "Encuentra música en tu colección" }, color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
-            Box(
-                Modifier.size(46.dp).clip(RoundedCornerShape(16.dp))
-                    .background(MornyeColors.surface)
-                    .clickable { folderPicker.launch(library.savedTreeUri()) },
-
-                contentAlignment = Alignment.Center
+            MornyeGlassSurface(
+                color = MornyeColors.surface.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.size(46.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
             ) {
-                Icon(
-                    Icons.Default.FolderOpen,
-                    contentDescription = "Agregar música desde una carpeta",
-                    tint = MornyeColors.accent,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.FolderOpen,
+                        contentDescription = "Agregar música desde una carpeta",
+                        tint = MornyeColors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
         if (tracks.isNotEmpty() && activeTab == "Buscar") {
