@@ -30,11 +30,6 @@ object AudioQualitySettings {
     }
 }
 
-/**
- * A conservative policy for signal-altering features. Android's standard
- * AudioTrack/Media3 route does not expose a portable guarantee of bit-perfect
- * output, so this policy never reports hardware bit-perfect as confirmed.
- */
 object AudioQualityPolicy {
     fun effectsAllowed(mode: AudioQualityMode): Boolean =
         mode == AudioQualityMode.COMPATIBILITY

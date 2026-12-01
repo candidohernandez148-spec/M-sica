@@ -286,24 +286,22 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun librarySourceDao(): LibrarySourceDao
 
     companion object {
-        /**
-         * Previous versions stored 256px JPEG copies. Re-read embedded art from
-         * the original audio files so the library keeps the untouched source bytes.
-         */
+        
+
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE local_tracks SET artworkBytes = NULL, tagReadVersion = 0")
             }
         }
 
-        /** Remove lyrics that older versions imported from adjacent sidecar files. */
+        
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE local_tracks SET lyrics = NULL, lyricsSource = NULL WHERE lyricsSource = 'sidecar'")
             }
         }
 
-        /** Store SAF file fingerprints so changed files can be re-indexed incrementally. */
+        
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN sourceTreeUri TEXT")

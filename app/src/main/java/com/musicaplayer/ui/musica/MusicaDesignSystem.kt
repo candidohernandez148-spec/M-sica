@@ -31,10 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Musica-inspired native Compose design primitives.
- * Reimplemented for this application's local-only Kotlin architecture.
- */
 object MusicaPalette {
     val Background = Color(0xFF101113)
     val Surface = Color(0xFF1B1D20)

@@ -7,10 +7,6 @@ import java.io.DataInputStream
 import java.io.InputStream
 import java.util.Locale
 
-/**
- * Read-only FLAC Vorbis-comment and MP3 ID3v2 metadata reader.
- * It never writes to the source URI and caps every retained metadata block and picture.
- */
 data class AudioTagData(
     val values: Map<String, List<String>> = emptyMap(),
     val artwork: ByteArray? = null
@@ -19,7 +15,7 @@ data class AudioTagData(
         .mapNotNull { key -> values[key.uppercase(Locale.ROOT)]?.firstOrNull()?.trim() }
         .firstOrNull { it.isNotEmpty() }
 
-    /** Preserve repeated FLAC artist credits while removing case-insensitive duplicates. */
+    
     fun joined(vararg keys: String): String? = keys.asSequence()
         .flatMap { key -> values[key.uppercase(Locale.ROOT)].orEmpty().asSequence() }
         .map(String::trim)
@@ -110,7 +106,6 @@ object LocalAudioTagReader {
             val frameFlags = if (major == 2) 0 else (body[offset + 9].toInt() and 255)
             var frame = body.copyOfRange(offset + headerSize, offset + headerSize + frameSize)
             offset += headerSize + frameSize
-            // Compressed/encrypted frames cannot be safely decoded without extra transforms.
             if ((major == 3 && (frameFlags and 0xC0) != 0) ||
                 (major == 4 && (frameFlags and 0x0C) != 0)
             ) continue
@@ -176,7 +171,6 @@ object LocalAudioTagReader {
     }
 
     private fun removeUnsynchronization(bytes: ByteArray): ByteArray {
-        // Remove the inserted zero byte after 0xFF, without altering ordinary data.
         val compact = ByteArray(bytes.size)
         var target = 0
         var index = 0

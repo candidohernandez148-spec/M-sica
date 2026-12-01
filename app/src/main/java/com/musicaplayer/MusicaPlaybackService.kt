@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Local playback service with a restorable queue and persistent audio preferences. */
 @UnstableApi
 class MusicaPlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
@@ -38,11 +37,7 @@ class MusicaPlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
             setHandleAudioBecomingNoisy(true)
-            // Keep playlist transitions continuous. Never pause at item boundaries.
             setPauseAtEndOfMediaItems(false)
-            // Prefer hardware offload only when it can preserve gapless transitions
-            // and the user's playback-speed setting. Media3 falls back to normal
-            // decoding when the device/format cannot satisfy these constraints.
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setAudioOffloadPreferences(
                     TrackSelectionParameters.AudioOffloadPreferences.Builder()

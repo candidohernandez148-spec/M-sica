@@ -222,8 +222,6 @@ private fun MusicaMusicApp(player: MediaController) {
     fun playTrack(track: LocalMusicTrack) {
         val index = tracks.indexOfFirst { it.uri == track.uri }
         if (index < 0) return
-        // Publish the selected track immediately; the mini-player must not wait
-        // for ExoPlayer to finish preparing or emit its first transition event.
         activeTrackUri = track.uri.toString()
         currentTitle = track.title
         currentArtist = track.artist
@@ -373,14 +371,10 @@ private fun MusicaMusicApp(player: MediaController) {
         favoriteUris = runCatching { library.collections.favoriteUris().toSet() }
             .getOrDefault(emptySet())
 
-        // Restore the persisted library immediately; opening the app must not
-        // trigger a full scan of shared storage on every launch.
         val cached = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
         if (cached.isNotEmpty()) {
             tracks = cached
             scanMessage = "${cached.size} pistas en tu biblioteca"
-            // Re-read older library rows once after the schema upgrade without
-            // blocking first paint or rescanning the whole music collection.
             scope.launch {
                 runCatching { library.enrichCachedMetadata { tracks = library.cachedTracks() } }
                 val refreshed = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
@@ -388,9 +382,6 @@ private fun MusicaMusicApp(player: MediaController) {
             }
         }
 
-        // Reuse the user's persisted SAF grant automatically. Room is restored
-        // first, then an incremental scan checks for additions/changes without
-        // re-reading metadata for files whose source fingerprint is unchanged.
         val savedTreeUri = library.savedTreeUri()
         val hasSavedTreeGrant = savedTreeUri != null &&
             context.contentResolver.persistedUriPermissions.any {
@@ -398,8 +389,6 @@ private fun MusicaMusicApp(player: MediaController) {
             }
         if (savedTreeUri != null && hasSavedTreeGrant) {
             MusicLibraryScanScheduler.ensureScheduled(context)
-            // Always check the selected folder after the cache is visible. The
-            // scanner skips unchanged files and only indexes new/modified tracks.
             scan(savedTreeUri)
         } else if (savedTreeUri != null) {
             scanMessage = "La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso."
@@ -523,7 +512,6 @@ private fun MusicaMusicApp(player: MediaController) {
         }
     }
 
-    // Keep the mini-player's track lookup out of the 500 ms progress recompositions.
     val currentMediaUri = activeTrackUri ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
     val currentTrack = remember(tracks, currentMediaUri) {
         tracks.firstOrNull { it.uri.toString() == currentMediaUri }
@@ -570,8 +558,6 @@ private fun MusicaMusicApp(player: MediaController) {
         return
     }
 
-    // Memoize library projections: playback progress updates must not regroup the
-    // entire library while the mini-player is visible.
     val visibleTracks = remember(tracks, query) {
         val normalizedQuery = query.trim()
         if (normalizedQuery.isBlank()) {
@@ -602,8 +588,6 @@ private fun MusicaMusicApp(player: MediaController) {
         visibleTracks.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
             .entries.sortedBy { it.key.first.lowercase() }
     }
-    // Group library artists by album artist when the FLAC provides one,
-    // matching Musica's distinction between track artist and album artist.
     val artists = remember(visibleTracks) {
         visibleTracks.groupBy { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist }
             .entries.sortedBy { it.key.lowercase() }
@@ -1460,7 +1444,6 @@ private fun MusicaMusicApp(player: MediaController) {
         )
     }
 
-
     if (showAppUpdateDialog && !showCrashReport) {
         val updateFile = pendingUpdateFile
         if (updateFile != null) {
@@ -1546,7 +1529,6 @@ private fun MusicaTrackRow(
     }
 }
 
-
 @Composable
 fun MusicaLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
     val lines = remember(lyrics) { LocalLyricsParser.parse(lyrics) }
@@ -1577,7 +1559,6 @@ fun MusicaLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, m
     }
 }
 
-
 internal fun Modifier.edgeSwipeToBack(key: Any?, onBack: () -> Unit): Modifier = pointerInput(key) {
     var startX = 0f
     var dragDistance = 0f
@@ -1589,8 +1570,6 @@ internal fun Modifier.edgeSwipeToBack(key: Any?, onBack: () -> Unit): Modifier =
             triggered = false
         },
         onHorizontalDrag = { change, dragAmount ->
-            // Only reserve a narrow left-edge gesture so horizontal album rows
-            // and normal list interactions remain usable.
             if (!triggered && startX <= 32.dp.toPx() && dragAmount > 0f) {
                 dragDistance += dragAmount
                 if (dragDistance >= 76.dp.toPx()) {

@@ -8,7 +8,6 @@ data class ListeningHistoryEntry(
     val lastPlayedAt: Long
 )
 
-/** Small, private listening profile stored only on this device. */
 object ListeningHistory {
     private const val PREFS = "mornye_listening_history"
     private const val KEY = "tracks"
@@ -49,8 +48,6 @@ object ListeningHistory {
             .coerceAtMost(MAX_PLAY_COUNT)
         json.put(uri, JSONObject().put("count", count).put("last", now))
 
-        // Keep the private profile bounded on large libraries and discard
-        // tracks that have not been heard for more than one year.
         val cutoff = now - RETENTION_MS
         val entries = mutableListOf<Pair<String, Long>>()
         val expiredKeys = mutableListOf<String>()

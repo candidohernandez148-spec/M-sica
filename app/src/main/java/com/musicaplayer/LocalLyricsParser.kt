@@ -5,7 +5,7 @@ data class LyricLine(val timeMs: Long?, val text: String)
 object LocalLyricsParser {
     private val timestamp = Regex("\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?]")
 
-    /** Parses local LRC/MLRC timestamps; plain text lyrics remain readable too. */
+    
     fun parse(source: String?): List<LyricLine> {
         if (source.isNullOrBlank()) return emptyList()
         val result = mutableListOf<LyricLine>()
@@ -33,7 +33,7 @@ object LocalLyricsParser {
         return result.sortedWith(compareBy<LyricLine> { it.timeMs ?: Long.MAX_VALUE })
     }
 
-    /** Positive offsets delay the displayed lyric; negative offsets advance it. */
+    
     fun activeLineIndex(lines: List<LyricLine>, positionMs: Long, offsetMs: Long = 0L): Int {
         val timed = lines.indices.filter { lines[it].timeMs != null }
         if (timed.isEmpty()) return -1

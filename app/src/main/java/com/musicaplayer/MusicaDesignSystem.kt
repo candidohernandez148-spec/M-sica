@@ -22,9 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Compact, dark Musica-inspired palette and reusable library primitives. */
 object MusicaColors {
-    // Quiet graphite palette with a restrained champagne accent.
     val background = Color(0xFF101113)
     val surface = Color(0xFF191B1E)
     val elevated = Color(0xFF24262A)
@@ -71,12 +69,6 @@ fun MusicaTrackText(title: String, subtitle: String, modifier: Modifier = Modifi
     }
 }
 
-
-/**
- * Lightweight Liquid Glass treatment: translucent layered tint and a fine
- * reflective stroke. It intentionally avoids per-card backdrop blur so lists
- * remain smooth on mid-range devices.
- */
 @Composable
 fun MusicaGlassSurface(
     color: Color = MusicaColors.surface,

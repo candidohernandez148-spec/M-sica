@@ -10,10 +10,6 @@ import androidx.work.NetworkType
 import androidx.work.Constraints
 import java.util.concurrent.TimeUnit
 
-/**
- * Incrementally checks the user's persisted SAF folder while the app is closed.
- * Existing tracks are skipped by LocalMusicLibrary.scan(); only new files are indexed.
- */
 class MusicLibraryScanWorker(
     appContext: Context,
     params: WorkerParameters
@@ -30,7 +26,6 @@ class MusicLibraryScanWorker(
             library.scan(treeUri)
             Result.success()
         } catch (_: SecurityException) {
-            // An unavailable storage location or revoked SAF grant should not create a retry loop.
             Result.success()
         } catch (_: Exception) {
             Result.retry()

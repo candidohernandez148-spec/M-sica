@@ -18,11 +18,6 @@ data class AudioOutputSnapshot(
     val isAndroidPredictedRoute: Boolean
 )
 
-/**
- * Reports Android's declared output capabilities and, on API 33+, the devices
- * Android predicts for media attributes. This is not proof of the active
- * AudioTrack format or a bit-perfect signal path.
- */
 object AudioOutputDiagnostics {
     fun read(audioManager: AudioManager): AudioOutputSnapshot {
         val connected = runCatching {

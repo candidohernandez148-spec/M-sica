@@ -10,7 +10,6 @@ data class DailyPlaylistMix(
     val tracks: List<LocalMusicTrack>
 )
 
-/** Builds daily recommendations from on-device listening habits and local tags. */
 object DailyPlaylistRecommendations {
     fun create(
         tracks: List<LocalMusicTrack>,
@@ -42,8 +41,6 @@ object DailyPlaylistRecommendations {
             val ageDays = if (entry == null || entry.lastPlayedAt <= 0L) 365.0
                 else ((now - entry.lastPlayedAt).coerceAtLeast(0L) / 86_400_000.0)
             val recency = if (entry == null) 0.0 else 12.0 / (1.0 + ageDays / 3.0)
-            // Cap repeat influence so a single frequently played track cannot
-            // permanently dominate the daily selection.
             val ownPlays = (entry?.playCount ?: 0).coerceIn(0, 30) * 3.0
             val artist = artistAffinity[track.artist.trim().lowercase(Locale.ROOT)] ?: 0L
             val genre = genreAffinity[track.genre.orEmpty().trim().lowercase(Locale.ROOT)] ?: 0L

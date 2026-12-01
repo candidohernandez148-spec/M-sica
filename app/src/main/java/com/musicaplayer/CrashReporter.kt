@@ -9,10 +9,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Keeps the latest playback or fatal crash report inside app-private storage.
- * Reports are only shared after the user explicitly taps Share.
- */
 object CrashReporter {
     private const val REPORT_FILE = "last-crash-report.txt"
     private const val MAX_STACK_TRACE_CHARS = 24_000

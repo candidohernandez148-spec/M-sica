@@ -2,7 +2,6 @@ package com.musicaplayer
 
 import java.util.Locale
 
-/** Only formats intentionally supported by this player. */
 object AudioFileTypes {
     private val supportedExtensions = setOf("flac", "mp3")
 

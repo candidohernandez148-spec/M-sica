@@ -81,7 +81,6 @@ class AppUpdateWorker(
             }
             if (apkAssets.isEmpty()) return@withContext Result.success()
 
-            // Prefer an explicitly named universal APK. Otherwise accept a release with one APK only.
             val selected = apkAssets.firstOrNull {
                 it.first.contains("universal", ignoreCase = true) ||
                     it.first.equals("musica.apk", ignoreCase = true)
@@ -110,7 +109,6 @@ class AppUpdateWorker(
                 return@withContext Result.success()
             }
 
-            // If GitHub exposes an asset SHA-256 digest, verify it before publishing the APK.
             val assetDigest = releaseAssetDigest(release, selected.first)
             if (assetDigest != null && sha256(temporary) != assetDigest) {
                 temporary.delete()

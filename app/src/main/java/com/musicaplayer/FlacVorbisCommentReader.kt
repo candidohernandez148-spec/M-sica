@@ -3,7 +3,6 @@ package com.musicaplayer
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 
-/** Reads Vorbis Comments from FLAC streams and exposes lyrics/ReplayGain helpers. */
 object FlacVorbisCommentReader {
     private val lyricKeys = listOf("SYNCEDLYRICS", "LYRICS", "UNSYNCEDLYRICS", "LYRICSENG", "UNSYNCEDLYRICSENG")
 

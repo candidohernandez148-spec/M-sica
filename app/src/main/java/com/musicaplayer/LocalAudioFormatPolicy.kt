@@ -1,6 +1,5 @@
 package com.musicaplayer
 
-/** Only local FLAC and MP3 files are indexed by this player. */
 object LocalAudioFormatPolicy {
     val supportedExtensions: Set<String> = setOf("flac", "mp3")
 

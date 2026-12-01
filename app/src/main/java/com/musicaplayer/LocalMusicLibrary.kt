@@ -20,10 +20,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.ArrayDeque
 
-/**
- * An unavailable or temporarily unreadable SAF root can produce an empty scan.
- * Never let that transient result hide a previously restored local library.
- */
 internal fun <T> preserveCachedTracksOnEmptyScan(
     scanned: List<T>,
     cached: List<T>
@@ -32,7 +28,6 @@ internal fun <T> preserveCachedTracksOnEmptyScan(
 internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
     uri !in indexedUris && uri !in excludedUris
 
-/** Providers may omit either field; refresh only when at least one reported value changed. */
 internal fun isTrackSourceChanged(
     previousModifiedAt: Long,
     previousSizeBytes: Long,
@@ -45,7 +40,6 @@ internal fun isTrackSourceChanged(
 internal fun normalizeLibraryFolderPath(path: String): String =
     path.trim().trim('/').replace(Regex("/+"), "/")
 
-/** Matches a folder itself or any descendant; an empty path matches root files only. */
 internal fun isLibraryFolderExcluded(path: String, excludedPaths: Set<String>): Boolean {
     val normalized = normalizeLibraryFolderPath(path)
     return excludedPaths.any { excluded ->
@@ -86,19 +80,12 @@ data class LocalMusicTrack(
     val sourceSizeBytes: Long = 0L
 )
 
-
-/** SAF directory entry built from one DocumentsProvider cursor row. */
 private data class SafLibraryChild(
     val document: DocumentFile,
     val name: String,
     val isDirectory: Boolean
 )
 
-/**
- * Lists children through DocumentsContract instead of DocumentFile.listFiles().
- * Some storage providers return a null cursor, partial rows, or EXTRA_LOADING
- * while mounting. Those are failures to retry, never empty scans.
- */
 private fun listSafLibraryChildren(context: Context, folder: DocumentFile): List<SafLibraryChild> {
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
         folder.uri,
@@ -161,7 +148,6 @@ private fun listSafLibraryChildren(context: Context, folder: DocumentFile): List
     throw java.io.IOException("No se pudo leer la carpeta de música; el proveedor SAF no está listo", lastError)
 }
 
-/** A selected tree is usable only with a read grant and a confirmed root. */
 private fun resolveReadableSafLibraryRoot(
     context: Context,
     treeUri: Uri
@@ -198,7 +184,6 @@ private fun resolveReadableSafLibraryRoot(
     throw java.io.IOException("No se pudo confirmar el acceso a la carpeta de música", lastError)
 }
 
-/** Scans only user-granted SAF folders. No global MediaStore scan, network or downloads. */
 class LocalMusicLibrary(private val context: Context) {
     private val database by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         sharedDatabase(context.applicationContext)
@@ -209,9 +194,6 @@ class LocalMusicLibrary(private val context: Context) {
     suspend fun cachedTracks(): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val dao = database.localTrackDao()
         val rows = dao.getAllMetadata()
-
-        // Restore lightweight metadata only. Artwork bytes are fetched on demand
-        // for the visible/current track instead of loading every album cover at startup.
 
         val overrides = database.metadataOverrideDao().getAll().associateBy { it.trackUri }
         rows.map { row ->
@@ -242,20 +224,15 @@ class LocalMusicLibrary(private val context: Context) {
         }
     }
 
-    /** Loads one embedded cover only when a UI surface actually needs it. */
+    
     suspend fun artworkFor(uri: String): ByteArray? = withContext(Dispatchers.IO) {
         database.localTrackDao().getArtwork(uri)
     }
 
-    /**
-     * Enriches rows created by older app versions once after the Room migration.
-     * The cached library is already visible before this IO-only pass starts.
-     * Each batch is committed so an interrupted pass resumes on the next launch.
-     */
+    
+
     suspend fun enrichCachedMetadata(onBatch: suspend () -> Unit = {}): Int = withContext(Dispatchers.IO) {
         val dao = database.localTrackDao()
-        // Do not hydrate every stored cover just to deduplicate a legacy metadata pass.
-        // The current bounded batch remembers albums touched during this pass only.
         val processedArtworkAlbums = HashSet<String>()
 
         var enriched = 0
@@ -439,7 +416,7 @@ class LocalMusicLibrary(private val context: Context) {
             .edit().putString(TREE_URI, uri.toString()).apply()
     }
 
-    /** Removes a folder from the app's index only; original audio files are never deleted. */
+    
     suspend fun removeFolderFromLibrary(folderPath: String): Set<String> = withContext(Dispatchers.IO) {
         val normalizedPath = normalizeLibraryFolderPath(folderPath)
         val descendantPrefix = if (normalizedPath.isBlank()) "" else "$normalizedPath/"
@@ -482,8 +459,6 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     private suspend fun scanInternal(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        // Confirm the root before starting a generation. A missing SD card or
-        // revoked SAF grant must never be interpreted as a completed empty scan.
         val (root, rootChildren) = resolveReadableSafLibraryRoot(context, treeUri)
         val treeKey = treeUri.toString()
         val sourceDao = database.librarySourceDao()
@@ -504,7 +479,6 @@ class LocalMusicLibrary(private val context: Context) {
             val seenUris = ArrayList<String>(100)
             val excludedPaths = excludedFolderPaths()
             val excludedUris = excludedTrackUris()
-            // URI + source fingerprint avoids re-reading unchanged metadata.
             val sourceStates = database.localTrackDao().getTrackSourceStates().associateBy { it.uri }.toMutableMap()
             val indexedUris = sourceStates.keys.toHashSet()
             val pending = ArrayDeque<Pair<DocumentFile, String>>()
@@ -537,8 +511,6 @@ class LocalMusicLibrary(private val context: Context) {
                         val previous = sourceStates[childUri]
                         val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
                         val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
-                        // Mark every visible supported document, even if its changed metadata
-                        // cannot be decoded during this pass; the previous catalog row survives.
                         seenUris.add(childUri)
                         val isNew = childUri !in indexedUris
                         val changed = previous != null && isTrackSourceChanged(
@@ -561,8 +533,6 @@ class LocalMusicLibrary(private val context: Context) {
                                     }
                                 }
                         } else {
-                            // An unchanged file is still present in this completed
-                            // traversal; it was marked above without decoding its tags/artwork.
                         }
                         if (seenUris.size >= 100) flushSeen()
                     }
@@ -572,8 +542,6 @@ class LocalMusicLibrary(private val context: Context) {
             flushSeen()
             if (scanned.isNotEmpty()) persistScannedTracks(scanned, treeKey, scanId)
 
-            // Reconcile deletions only after every folder was read successfully.
-            // Interrupted/failed scans retain the previous catalog intact.
             database.withTransaction {
                 database.localTrackDao().deleteTracksNotSeenInCompletedScan(treeKey, scanId)
                 sourceDao.complete(treeKey, System.currentTimeMillis())
@@ -588,8 +556,6 @@ class LocalMusicLibrary(private val context: Context) {
     private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>, treeUri: String, scanId: Long) {
         val artworkSharedTracks = deduplicateArtwork(scanned)
         database.withTransaction {
-            // Upsert discovered files without clearing the existing library.
-            // Previously indexed tracks remain available when the user adds music.
             val persistedArtworkAlbums = HashSet<String>()
             database.localTrackDao().insertAll(artworkSharedTracks.map { track ->
                 val artwork = track.artworkBytes?.takeIf {
@@ -610,15 +576,10 @@ class LocalMusicLibrary(private val context: Context) {
                 )
             })
         }
-        // The caller refreshes the complete lightweight Room snapshot once after
-        // all bounded batches have been committed.
     }
 
-    /**
-     * Reuses one in-memory cover per artist/album instead of retaining a separate
-     * byte array for every track. Media3 metadata is rebuilt to reference that
-     * same array, so the queue does not keep duplicate cover payloads either.
-     */
+    
+
     private fun albumArtworkKey(track: LocalMusicTrack): String =
         albumArtworkKey(track.artist, track.album, track.uri.toString())
 
@@ -672,11 +633,8 @@ class LocalMusicLibrary(private val context: Context) {
         }
     }
 
-    /**
-     * Keep the exact image bytes embedded in the audio file. Decoding is deferred
-     * to the UI, where the bitmap is sized for the actual surface; never re-encode
-     * the source as a low-resolution JPEG or alter its color profile.
-     */
+    
+
     private fun preserveEmbeddedArtwork(source: ByteArray): ByteArray? = runCatching {
         if (source.isEmpty() || source.size > MAX_EMBEDDED_ARTWORK_BYTES) return@runCatching null
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -752,8 +710,6 @@ class LocalMusicLibrary(private val context: Context) {
         val extension = fileName.substringAfterLast('.', "").lowercase()
         if (!LocalAudioFormatPolicy.isSupportedFileName(fileName)) return null
 
-        // A broken/unsupported metadata extractor must never make a supported track
-        // disappear from the library. The filename and URI are sufficient to index it.
         val tags = runCatching { LocalAudioTagReader.read(context, uri, extension) }
             .getOrDefault(AudioTagData())
         val technical = runCatching { readAudioTechnicalInfo(uri) }.getOrNull()
