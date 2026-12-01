@@ -727,7 +727,8 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
 
-        }        }
+        }
+        }
         if (tracks.isNotEmpty() && activeTab == "Buscar") {
             OutlinedTextField(
                 value = query,
