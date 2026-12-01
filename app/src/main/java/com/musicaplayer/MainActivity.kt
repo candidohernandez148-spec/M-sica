@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.AlertDialog
@@ -208,6 +209,9 @@ private fun MusicaMusicApp(player: MediaController) {
 
     var pendingUpdateFile by remember { mutableStateOf(AppUpdateInstaller.pendingFile(context)) }
     var showAppUpdateDialog by remember { mutableStateOf(false) }
+    var showUpdateCheckDialog by remember { mutableStateOf(false) }
+    var updateCheckMessage by remember { mutableStateOf("Buscando actualizaciones…") }
+    var checkingUpdates by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         repeat(120) {
             val downloaded = AppUpdateInstaller.pendingFile(context)
@@ -635,18 +639,43 @@ private fun MusicaMusicApp(player: MediaController) {
 
     Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("TU COLECCIÓN LOCAL", color = MusicaColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MusicaColors.text, fontSize = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 2.dp))
-                Text(when (activeTab) { "Inicio" -> "Tu música, sin interrupciones"; "Biblioteca" -> "Explora tus álbumes y artistas"; "Repositorio" -> "Tus carpetas seleccionadas"; else -> "Encuentra música en tu colección" }, color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            }
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.size(46.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(42.dp).clickable(enabled = !checkingUpdates) {
+                    checkingUpdates = true
+                    updateCheckMessage = "Buscando actualizaciones…"
+                    showUpdateCheckDialog = true
+                    scope.launch {
+                        val result = AppUpdateScheduler.checkNow(context)
+                        pendingUpdateFile = AppUpdateInstaller.pendingFile(context)
+                        checkingUpdates = false
+                        if (pendingUpdateFile != null) {
+                            showUpdateCheckDialog = false
+                            showAppUpdateDialog = true
+                        } else {
+                            updateCheckMessage = result
+                        }
+                    }
+                }
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (checkingUpdates) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "Buscar actualizaciones", tint = MusicaColors.accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            MusicaGlassSurface(
+                color = MusicaColors.surface.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(42.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -1485,6 +1514,30 @@ private fun MusicaMusicApp(player: MediaController) {
                         }) { Text("Borrar") }
                     }
                     TextButton(onClick = { showCrashReport = false }) { Text("Cerrar") }
+                }
+            }
+        )
+    }
+
+    if (showUpdateCheckDialog && !showCrashReport && !showAppUpdateDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!checkingUpdates) showUpdateCheckDialog = false },
+            containerColor = MusicaColors.surface.copy(alpha = 0.96f),
+            tonalElevation = 0.dp,
+            title = { Text("Actualizaciones") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (checkingUpdates) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
+                        Text(updateCheckMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
+                    } else {
+                        Text(updateCheckMessage, color = MusicaColors.secondary, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                if (!checkingUpdates) {
+                    TextButton(onClick = { showUpdateCheckDialog = false }) { Text("Cerrar") }
                 }
             }
         )
