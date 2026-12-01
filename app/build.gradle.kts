@@ -22,7 +22,6 @@ android {
 
     buildTypes {
         release {
-            // Intentionally unsigned: the APK is signed manually on the user's Android device.
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
