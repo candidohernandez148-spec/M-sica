@@ -193,6 +193,24 @@ private fun MusicaMusicApp(player: MediaController) {
     }
     val library = remember(context) { LocalMusicLibrary(context) }
     val scope = rememberCoroutineScope()
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    val deviceAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch {
+            scanning = true
+            scanMessage = "Buscando canciones en el teléfono y la tarjeta SD…"
+            try {
+                tracks = library.scanDeviceStorage()
+                scanMessage = "${tracks.size} pistas en tu biblioteca"
+            } catch (_: Exception) {
+                scanMessage = "No se pudo completar la búsqueda; conservamos tu biblioteca anterior"
+                tracks = library.cachedTracks()
+            } finally {
+                scanning = false
+            }
+        } else {
+            scanMessage = "Sin permiso de audio no se puede buscar automáticamente. Tus canciones guardadas siguen disponibles."
+        }
+    }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var tracks by remember { mutableStateOf<List<LocalMusicTrack>>(emptyList()) }
@@ -432,6 +450,17 @@ private fun MusicaMusicApp(player: MediaController) {
                 val refreshed = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
                 if (refreshed.isNotEmpty()) tracks = refreshed
             }
+        }
+
+        val hasAudioPermission = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        if (hasAudioPermission) {
+            runCatching {
+                val deviceTracks = library.scanDeviceStorage()
+                if (deviceTracks.isNotEmpty()) tracks = deviceTracks
+                scanMessage = "${tracks.size} pistas en tu biblioteca"
+            }
+        } else {
+            deviceAudioPermissionLauncher.launch(audioPermission)
         }
 
         val savedTreeUri = library.savedTreeUri()
