@@ -25,6 +25,11 @@ internal fun <T> preserveCachedTracksOnEmptyScan(
     cached: List<T>
 ): List<T> = if (scanned.isEmpty() && cached.isNotEmpty()) cached else scanned
 
+internal fun shouldPreserveIndexedLibraryAfterEmptyScan(
+    scannedTrackCount: Int,
+    indexedTrackCount: Int
+): Boolean = scannedTrackCount == 0 && indexedTrackCount > 0
+
 internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
     uri !in indexedUris && uri !in excludedUris
 
@@ -477,6 +482,7 @@ class LocalMusicLibrary(private val context: Context) {
         try {
             val scanned = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
             val seenUris = ArrayList<String>(100)
+            var totalSeenTracks = 0
             val excludedPaths = excludedFolderPaths()
             val excludedUris = excludedTrackUris()
             val sourceStates = database.localTrackDao().getTrackSourceStates().associateBy { it.uri }.toMutableMap()
@@ -512,6 +518,7 @@ class LocalMusicLibrary(private val context: Context) {
                         val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
                         val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
                         seenUris.add(childUri)
+                        totalSeenTracks += 1
                         val isNew = childUri !in indexedUris
                         val changed = previous != null && isTrackSourceChanged(
                             previous.sourceModifiedAt,
@@ -541,6 +548,11 @@ class LocalMusicLibrary(private val context: Context) {
 
             flushSeen()
             if (scanned.isNotEmpty()) persistScannedTracks(scanned, treeKey, scanId)
+
+            if (shouldPreserveIndexedLibraryAfterEmptyScan(totalSeenTracks, sourceStates.size)) {
+                sourceDao.setStatus(treeKey, "incomplete")
+                return@withContext cachedTracks()
+            }
 
             database.withTransaction {
                 database.localTrackDao().deleteTracksNotSeenInCompletedScan(treeKey, scanId)
