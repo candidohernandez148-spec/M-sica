@@ -660,14 +660,17 @@ private fun MusicaMusicApp(player: MediaController) {
     ) {
     Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(
+                top = if (activeTab == "Buscar") 1.dp else 6.dp,
+                bottom = if (activeTab == "Buscar") 3.dp else 8.dp
+            ),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(42.dp).clickable(enabled = !checkingUpdates) {
+                modifier = Modifier.size(if (activeTab == "Buscar") 34.dp else 42.dp).clickable(enabled = !checkingUpdates) {
                     checkingUpdates = true
                     updateCheckMessage = "Buscando actualizaciones…"
                     showUpdateCheckDialog = true
@@ -692,11 +695,11 @@ private fun MusicaMusicApp(player: MediaController) {
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(if (activeTab == "Buscar") 6.dp else 8.dp))
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(42.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
+                modifier = Modifier.size(if (activeTab == "Buscar") 34.dp else 42.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -707,11 +710,11 @@ private fun MusicaMusicApp(player: MediaController) {
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(if (activeTab == "Buscar") 6.dp else 8.dp))
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(42.dp).clickable { showRepositoryPage = true }
+                modifier = Modifier.size(if (activeTab == "Buscar") 34.dp else 42.dp).clickable { showRepositoryPage = true }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -727,11 +730,13 @@ private fun MusicaMusicApp(player: MediaController) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
+                modifier = Modifier.fillMaxWidth()
+                    .height(50.dp)
+                    .focusRequester(searchFocusRequester),
                 singleLine = true,
                 placeholder = { Text("Buscar en tu música") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedTextColor = MusicaColors.text,
                     unfocusedTextColor = MusicaColors.text,
