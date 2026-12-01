@@ -85,7 +85,8 @@ fun MornyeNowPlayingReference(
     var seekPosition by remember { mutableFloatStateOf(position) }
     var volume by remember { mutableFloatStateOf(player.volume.coerceIn(0f, 1f)) }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val artworkSize = (screenHeight * 0.32f).coerceIn(190.dp, 286.dp)
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val artworkSize = minOf(screenHeight * 0.36f, screenWidth * 0.82f).coerceIn(190.dp, 320.dp)
     val displayedPosition = if (isSeeking) seekPosition else position
     val handleBack: () -> Unit = {
         when {
@@ -168,8 +169,8 @@ fun MornyeNowPlayingReference(
             MornyeArtwork(
                 artworkBytes,
                 Modifier.size(artworkSize).align(Alignment.CenterHorizontally)
-                    .shadow(22.dp, RoundedCornerShape(26.dp)),
-                RoundedCornerShape(26.dp),
+                    .shadow(26.dp, RoundedCornerShape(30.dp)),
+                RoundedCornerShape(30.dp),
                 maxDecodeDimension = 1600
             )
             Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
