@@ -546,7 +546,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             },
-            onArtistClick = { openArtist(currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) },
+            onArtistClick = { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) },
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
@@ -586,8 +586,11 @@ private fun MornyeMusicApp(player: MediaController) {
     val albums = remember(visibleTracks) {
         visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
     }
+    // Group library artists by album artist when the FLAC provides one,
+    // matching Mornye's distinction between track artist and album artist.
     val artists = remember(visibleTracks) {
-        visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
+        visibleTracks.groupBy { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist }
+            .entries.sortedBy { it.key.lowercase() }
     }
     val genres = remember(visibleTracks) {
         visibleTracks.groupBy { it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género" }
@@ -595,8 +598,10 @@ private fun MornyeMusicApp(player: MediaController) {
     }
     val artistAlbums = remember(tracks, selectedArtist) {
         selectedArtist?.let { artistName ->
-            tracks.filter { it.artist.equals(artistName, ignoreCase = true) }
-                .groupBy { it.album to it.artist }
+            tracks.filter {
+                (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist)
+                    .equals(artistName, ignoreCase = true)
+            }.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
                 .entries.sortedBy { it.key.first.lowercase() }
         }.orEmpty()
     }
@@ -1123,7 +1128,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { openArtist(currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) }
+                                modifier = Modifier.clickable { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) }
                             )
                         }
                         IconButton(
