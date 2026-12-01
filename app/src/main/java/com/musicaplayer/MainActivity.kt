@@ -561,12 +561,11 @@ private fun MusicaMusicApp(player: MediaController) {
             ?: player.mediaMetadata.artworkData
     }
 
-    if (showPlayer) {
-        AnimatedVisibility(
-            visible = true,
-            enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { it / 12 }),
-            exit = fadeOut(tween(140)) + slideOutVertically(targetOffsetY = { it / 12 })
-        ) {
+    AnimatedVisibility(
+        visible = showPlayer,
+        enter = fadeIn(tween(240)) + slideInVertically(initialOffsetY = { it / 10 }),
+        exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { it / 10 })
+    ) {
         MusicaNowPlayingReference(
             player = player,
             lyrics = currentLyrics,
@@ -596,8 +595,6 @@ private fun MusicaMusicApp(player: MediaController) {
             onQueue = { showQueue = !showQueue },
             onBack = { showQueue = false; showPlayer = false }
         )
-        }
-        return
     }
 
     val visibleTracks = remember(tracks, query) {
@@ -656,6 +653,11 @@ private fun MusicaMusicApp(player: MediaController) {
         })
     }
 
+    AnimatedVisibility(
+        visible = !showPlayer,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(160))
+    ) {
     Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
@@ -1380,6 +1382,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
         }
+    }
     }
     folderToDelete?.let { folderPath ->
         val folderTracks = tracks.filter { track ->
