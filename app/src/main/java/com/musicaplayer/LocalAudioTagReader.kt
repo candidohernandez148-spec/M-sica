@@ -8,8 +8,8 @@ import java.io.InputStream
 import java.util.Locale
 
 /**
- * Read-only FLAC metadata reader with bounded Vorbis-comment and picture allocations.
- * It never writes to the source URI and caps every retained metadata block.
+ * Read-only FLAC Vorbis-comment and MP3 ID3v2 metadata reader.
+ * It never writes to the source URI and caps every retained metadata block and picture.
  */
 data class AudioTagData(
     val values: Map<String, List<String>> = emptyMap(),
