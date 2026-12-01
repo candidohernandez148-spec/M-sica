@@ -14,6 +14,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
@@ -57,7 +60,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.LightbulbOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Edit
@@ -560,6 +562,11 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     if (showPlayer) {
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { it / 12 }),
+            exit = fadeOut(tween(140)) + slideOutVertically(targetOffsetY = { it / 12 })
+        ) {
         MusicaNowPlayingReference(
             player = player,
             lyrics = currentLyrics,
@@ -589,6 +596,7 @@ private fun MusicaMusicApp(player: MediaController) {
             onQueue = { showQueue = !showQueue },
             onBack = { showQueue = false; showPlayer = false }
         )
+        }
         return
     }
 
@@ -1219,23 +1227,35 @@ private fun MusicaMusicApp(player: MediaController) {
                         Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        MusicaArtwork(
-                            currentArtworkBytes,
-                            Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
-                        )
+                        AnimatedContent(
+                            targetState = currentArtworkBytes,
+                            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(130)) },
+                            label = "mini player artwork"
+                        ) { artwork ->
+                            MusicaArtwork(
+                                artwork,
+                                Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
+                            )
+                        }
                         Column(
                             Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text(
-                                currentTitle,
-                                color = MusicaColors.text,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                softWrap = true,
-                                overflow = TextOverflow.Clip
-                            )
+                            AnimatedContent(
+                                targetState = currentTitle,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                label = "mini player title"
+                            ) { title ->
+                                Text(
+                                    title,
+                                    color = MusicaColors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    softWrap = true,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
                             Text(
                                 currentArtist,
                                 color = MusicaColors.secondary,
@@ -1647,7 +1667,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                 Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica/issues/new") }.padding(horizontal = 16.dp, vertical = 17.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.LightbulbOutline, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Default.Info, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                     Text("Sugerir una mejora", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     Text("Compartir ideas para futuras versiones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
