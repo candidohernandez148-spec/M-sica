@@ -2,6 +2,7 @@ package com.musicaplayer
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Bundle
 import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -10,7 +11,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+private const val ACTION_TOGGLE_FAVORITE = "com.musicaplayer.action.TOGGLE_FAVORITE"
+
 @UnstableApi
 class MusicaPlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
@@ -31,6 +40,54 @@ class MusicaPlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var persistenceJob: Job? = null
     private var restoringSession = true
+    private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+
+    private val mediaSessionCallback = object : MediaSession.Callback {
+        override fun onConnectAsync(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                .buildUpon()
+                .add(favoriteCommand)
+                .build()
+            return Futures.immediateFuture(
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailableSessionCommands(commands)
+                    .build()
+            )
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != ACTION_TOGGLE_FAVORITE) {
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+            }
+            val result = SettableFuture.create<SessionResult>()
+            serviceScope.launch {
+                val uri = session.player.currentMediaItem?.localConfiguration?.uri?.toString()
+                if (uri.isNullOrBlank()) {
+                    result.set(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
+                } else {
+                    runCatching {
+                        val library = LocalMusicLibrary(this@MusicaPlaybackService)
+                        val nextFavorite = !library.collections.isFavorite(uri)
+                        library.collections.setFavorite(uri, nextFavorite)
+                        updateFavoriteButton(uri, nextFavorite)
+                    }.onSuccess {
+                        result.set(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }.onFailure {
+                        result.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    }
+                }
+            }
+            return result
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -60,11 +117,15 @@ class MusicaPlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 loadNotificationArtwork(player, mediaItem)
+                mediaItem?.localConfiguration?.uri?.toString()?.let { updateFavoriteButton(it) }
             }
         })
 
         player.addListener(sessionPersistenceListener)
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, player)
+            .setCallback(mediaSessionCallback)
+            .build()
+        session?.setCustomLayout(listOf(favoriteCommandButton(false)))
 
         serviceScope.launch {
             runCatching { restoreSession(player) }
@@ -197,6 +258,26 @@ class MusicaPlaybackService : MediaSessionService() {
                 repeatMode = player.repeatMode
             )
         )
+    }
+
+    private fun favoriteCommandButton(isFavorite: Boolean): CommandButton =
+        CommandButton.Builder(
+            if (isFavorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+        )
+            .setDisplayName(if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos")
+            .setSessionCommand(favoriteCommand)
+            .build()
+
+    private fun updateFavoriteButton(trackUri: String, knownFavorite: Boolean? = null) {
+        serviceScope.launch {
+            val favorite = knownFavorite ?: withContext(Dispatchers.IO) {
+                LocalMusicLibrary(this@MusicaPlaybackService).collections.isFavorite(trackUri)
+            }
+            val currentUri = session?.player?.currentMediaItem?.localConfiguration?.uri?.toString()
+            if (currentUri == trackUri) {
+                session?.setCustomLayout(listOf(favoriteCommandButton(favorite)))
+            }
+        }
     }
 
     private fun loadNotificationArtwork(player: Player, mediaItem: MediaItem?) {
