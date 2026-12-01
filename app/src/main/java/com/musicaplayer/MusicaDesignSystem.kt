@@ -37,10 +37,14 @@ object MusicaColors {
 fun MusicaSectionHeader(
     title: String,
     action: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(
+            top = if (compact) 8.dp else 18.dp,
+            bottom = if (compact) 4.dp else 10.dp
+        ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
