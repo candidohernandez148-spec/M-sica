@@ -43,19 +43,17 @@ class MusicaPlaybackService : MediaSessionService() {
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
 
     private val mediaSessionCallback = object : MediaSession.Callback {
-        override fun onConnectAsync(
+        override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo
-        ): ListenableFuture<MediaSession.ConnectionResult> {
+        ): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                 .buildUpon()
                 .add(favoriteCommand)
                 .build()
-            return Futures.immediateFuture(
-                MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                    .setAvailableSessionCommands(commands)
-                    .build()
-            )
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
         }
 
         override fun onCustomCommand(
