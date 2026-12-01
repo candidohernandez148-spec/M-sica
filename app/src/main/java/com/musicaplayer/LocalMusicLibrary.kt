@@ -414,7 +414,8 @@ class LocalMusicLibrary(private val context: Context) {
                         LocalLibraryDatabase.MIGRATION_6_7,
                         LocalLibraryDatabase.MIGRATION_7_8,
                         LocalLibraryDatabase.MIGRATION_8_9,
-                        LocalLibraryDatabase.MIGRATION_9_10
+                        LocalLibraryDatabase.MIGRATION_9_10,
+                        LocalLibraryDatabase.MIGRATION_10_11
                     )
                     .build()
                     .also { databaseInstance = it }
@@ -481,68 +482,111 @@ class LocalMusicLibrary(private val context: Context) {
     }
 
     private suspend fun scanInternal(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
-        // Verify the persisted SAF grant before touching the tree. A provider
-        // that is still mounting/loading must fail, not look like an empty folder.
+        // Confirm the root before starting a generation. A missing SD card or
+        // revoked SAF grant must never be interpreted as a completed empty scan.
         val (root, rootChildren) = resolveReadableSafLibraryRoot(context, treeUri)
-        val scanned = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
-        val artworkByAlbum = HashMap<String, ByteArray>()
-        val excludedPaths = excludedFolderPaths()
-        val excludedUris = excludedTrackUris()
-        // Existing URIs are loaded once; metadata/artwork/codec extraction is reserved for new files.
-        val sourceStates = database.localTrackDao().getTrackSourceStates().associateBy { it.uri }.toMutableMap()
-        val indexedUris = sourceStates.keys.toHashSet()
-        val pending = ArrayDeque<Pair<DocumentFile, String>>()
-        val visitedFolders = HashSet<String>()
-        pending.addLast(root to "")
-        while (pending.isNotEmpty()) {
-            val (folder, relativePath) = pending.removeLast()
-            if (!visitedFolders.add(folder.uri.toString())) continue
-            val children = if (folder.uri == root.uri) rootChildren else listSafLibraryChildren(context, folder)
-            for (child in children) {
-                val childName = child.name.ifBlank { "Sin nombre" }
-                if (child.isDirectory) {
-                    val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
-                    if (!isLibraryFolderExcluded(nextPath, excludedPaths)) {
-                        pending.addLast(child.document to nextPath)
-                    }
-                } else if (LocalAudioFormatPolicy.isSupportedFileName(childName) &&
-                    !isLibraryFolderExcluded(relativePath, excludedPaths) &&
-                    child.document.uri.toString() !in excludedUris
-                ) {
-                    val childUri = child.document.uri.toString()
-                    val previous = sourceStates[childUri]
-                    val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
-                    val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
-                    val isNew = childUri !in indexedUris
-                    val changed = previous != null && isTrackSourceChanged(
-                        previous.sourceModifiedAt,
-                        previous.sourceSizeBytes,
-                        currentModifiedAt,
-                        currentSizeBytes
-                    )
-                    if (isNew || changed) {
-                        runCatching { readTrack(child.document, relativePath) }.getOrNull()
-                            ?.let { track ->
-                                indexedUris.add(childUri)
-                                sourceStates[childUri] = LocalTrackSourceState(
-                                    childUri, track.sourceModifiedAt, track.sourceSizeBytes
-                                )
-                                scanned.add(shareArtwork(track, artworkByAlbum))
-                                if (scanned.size >= SCAN_BATCH_SIZE) {
-                                    persistScannedTracks(scanned)
-                                    scanned.clear()
-                                    artworkByAlbum.clear()
+        val treeKey = treeUri.toString()
+        val sourceDao = database.librarySourceDao()
+        val previousSource = sourceDao.get(treeKey)
+        val scanId = maxOf(System.currentTimeMillis(), (previousSource?.scanId ?: 0L) + 1L)
+        sourceDao.upsert(
+            LibrarySourceEntity(
+                treeUri = treeKey,
+                displayName = runCatching { root.name }.getOrNull().orEmpty(),
+                scanId = scanId,
+                scanStatus = "running",
+                lastSuccessfulScanAt = previousSource?.lastSuccessfulScanAt ?: 0L
+            )
+        )
+
+        try {
+            val scanned = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
+            val seenUris = ArrayList<String>(100)
+            val artworkByAlbum = HashMap<String, ByteArray>()
+            val excludedPaths = excludedFolderPaths()
+            val excludedUris = excludedTrackUris()
+            // URI + source fingerprint avoids re-reading unchanged metadata.
+            val sourceStates = database.localTrackDao().getTrackSourceStates().associateBy { it.uri }.toMutableMap()
+            val indexedUris = sourceStates.keys.toHashSet()
+            val pending = ArrayDeque<Pair<DocumentFile, String>>()
+            val visitedFolders = HashSet<String>()
+
+            suspend fun flushSeen() {
+                if (seenUris.isNotEmpty()) {
+                    database.localTrackDao().markSeen(seenUris.toList(), treeKey, scanId)
+                    seenUris.clear()
+                }
+            }
+
+            pending.addLast(root to "")
+            while (pending.isNotEmpty()) {
+                val (folder, relativePath) = pending.removeLast()
+                if (!visitedFolders.add(folder.uri.toString())) continue
+                val children = if (folder.uri == root.uri) rootChildren else listSafLibraryChildren(context, folder)
+                for (child in children) {
+                    val childName = child.name.ifBlank { "Sin nombre" }
+                    if (child.isDirectory) {
+                        val nextPath = if (relativePath.isBlank()) childName else "$relativePath/$childName"
+                        if (!isLibraryFolderExcluded(nextPath, excludedPaths)) {
+                            pending.addLast(child.document to nextPath)
+                        }
+                    } else if (LocalAudioFormatPolicy.isSupportedFileName(childName) &&
+                        !isLibraryFolderExcluded(relativePath, excludedPaths) &&
+                        child.document.uri.toString() !in excludedUris
+                    ) {
+                        val childUri = child.document.uri.toString()
+                        val previous = sourceStates[childUri]
+                        val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
+                        val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
+                        val isNew = childUri !in indexedUris
+                        val changed = previous != null && isTrackSourceChanged(
+                            previous.sourceModifiedAt,
+                            previous.sourceSizeBytes,
+                            currentModifiedAt,
+                            currentSizeBytes
+                        )
+                        if (isNew || changed) {
+                            runCatching { readTrack(child.document, relativePath) }.getOrNull()
+                                ?.let { track ->
+                                    indexedUris.add(childUri)
+                                    sourceStates[childUri] = LocalTrackSourceState(
+                                        childUri, track.sourceModifiedAt, track.sourceSizeBytes
+                                    )
+                                    scanned.add(track)
+                                    seenUris.add(childUri)
+                                    if (scanned.size >= SCAN_BATCH_SIZE) {
+                                        persistScannedTracks(scanned, treeKey, scanId)
+                                        scanned.clear()
+                                        artworkByAlbum.clear()
+                                    }
                                 }
-                            }
+                        } else {
+                            // An unchanged file is still present in this completed
+                            // traversal; record it without decoding its tags/artwork.
+                            seenUris.add(childUri)
+                        }
+                        if (seenUris.size >= 100) flushSeen()
                     }
                 }
             }
+
+            flushSeen()
+            if (scanned.isNotEmpty()) persistScannedTracks(scanned, treeKey, scanId)
+
+            // Reconcile deletions only after every folder was read successfully.
+            // Interrupted/failed scans retain the previous catalog intact.
+            database.withTransaction {
+                database.localTrackDao().deleteTracksNotSeenInCompletedScan(treeKey, scanId)
+                sourceDao.complete(treeKey, System.currentTimeMillis())
+            }
+            cachedTracks()
+        } catch (error: Exception) {
+            runCatching { sourceDao.setStatus(treeKey, "failed") }
+            throw error
         }
-        if (scanned.isNotEmpty()) persistScannedTracks(scanned)
-        cachedTracks()
     }
 
-    private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>) {
+    private suspend fun persistScannedTracks(scanned: List<LocalMusicTrack>, treeUri: String, scanId: Long) {
         val artworkSharedTracks = deduplicateArtwork(scanned)
         database.withTransaction {
             // Upsert discovered files without clearing the existing library.
@@ -561,6 +605,8 @@ class LocalMusicLibrary(private val context: Context) {
                     track.bitDepth, track.isLossless,
                     sourceModifiedAt = track.sourceModifiedAt,
                     sourceSizeBytes = track.sourceSizeBytes,
+                    sourceTreeUri = treeUri,
+                    lastSeenScanId = scanId,
                     tagReadVersion = 2
                 )
             })
