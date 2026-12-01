@@ -732,7 +732,7 @@ private fun MornyeMusicApp(player: MediaController) {
                 }
             }
         } else if (selectedAlbum != null) {
-            Row(Modifier.fillMaxWidth().clickable { selectedAlbum = null }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver a álbumes", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
                 Text("Todos los álbumes", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
             }
