@@ -107,6 +107,8 @@ private data class MusicNavigationSnapshot(
     val activeTab: String,
     val section: String,
     val selectedAlbum: Pair<String, String>?,
+    val selectedArtist: String?,
+    val selectedGenre: String?,
     val selectedFolder: String?,
     val query: String
 )
@@ -182,6 +184,8 @@ private fun MornyeMusicApp(player: MediaController) {
     var query by remember { mutableStateOf("") }
     val navigationHistory = remember { mutableStateListOf<MusicNavigationSnapshot>() }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var folderToDelete by remember { mutableStateOf<String?>(null) }
     var deletingFolder by remember { mutableStateOf(false) }
@@ -248,6 +252,8 @@ private fun MornyeMusicApp(player: MediaController) {
                 activeTab = activeTab,
                 section = section,
                 selectedAlbum = selectedAlbum,
+                selectedArtist = selectedArtist,
+                selectedGenre = selectedGenre,
                 selectedFolder = selectedFolder,
                 query = query
             )
@@ -265,12 +271,16 @@ private fun MornyeMusicApp(player: MediaController) {
             activeTab = previous.activeTab
             section = previous.section
             selectedAlbum = previous.selectedAlbum
+            selectedArtist = previous.selectedArtist
+            selectedGenre = previous.selectedGenre
             selectedFolder = previous.selectedFolder
             query = previous.query
             return true
         }
-        if (selectedAlbum != null || selectedFolder != null) {
+        if (selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null) {
             selectedAlbum = null
+            selectedArtist = null
+            selectedGenre = null
             selectedFolder = null
             return true
         }
@@ -293,7 +303,7 @@ private fun MornyeMusicApp(player: MediaController) {
     }
 
     BackHandler(
-        enabled = showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedFolder != null ||
+        enabled = showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
             section != when (activeTab) {
                 "Biblioteca" -> "Biblioteca"
                 "Repositorio" -> "Carpetas"
@@ -562,6 +572,17 @@ private fun MornyeMusicApp(player: MediaController) {
     val artists = remember(visibleTracks) {
         visibleTracks.groupBy { it.artist }.entries.sortedBy { it.key.lowercase() }
     }
+    val genres = remember(visibleTracks) {
+        visibleTracks.groupBy { it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género" }
+            .entries.sortedBy { it.key.lowercase() }
+    }
+    val artistAlbums = remember(tracks, selectedArtist) {
+        selectedArtist?.let { artistName ->
+            tracks.filter { it.artist.equals(artistName, ignoreCase = true) }
+                .groupBy { it.album to it.artist }
+                .entries.sortedBy { it.key.first.lowercase() }
+        }.orEmpty()
+    }
     val folders = remember(visibleTracks) {
         visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
     }
@@ -571,7 +592,7 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, selectedAlbum to selectedFolder)) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF201E1A), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF201E1A), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -729,6 +750,29 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             }
+        } else if (selectedArtist != null) {
+            Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a artistas", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
+                Text("Todos los artistas", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+            }
+            Text(selectedArtist!!, color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
+            Text("${artistAlbums.size} álbumes · ${artistAlbums.sumOf { it.value.size }} canciones", color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp))
+            if (artistAlbums.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Este artista todavía no tiene álbumes en la biblioteca.", color = MornyeColors.secondary, fontSize = 13.sp)
+                }
+            } else {
+                LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    gridItems(artistAlbums, key = { it.key.toString() }) { album ->
+                        val first = album.value.first()
+                        Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
+                            MornyeTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().height(160.dp))
+                            Text(album.key.first, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                            Text("${album.value.size} canciones", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
         } else if (selectedFolder != null) {
             Row(Modifier.fillMaxWidth().clickable { selectedFolder = null }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
@@ -746,6 +790,24 @@ private fun MornyeMusicApp(player: MediaController) {
                     }) {
                         playTrack(track)
                     }
+                }
+            }
+        } else if (selectedGenre != null) {
+            Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a géneros", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
+                Text("Todos los géneros", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+            }
+            val genreTracks = visibleTracks.filter { (it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género") == selectedGenre }
+            Text(selectedGenre!!, color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(genreTracks, key = { it.uri.toString() }) { track ->
+                    MornyeTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
+                        scope.launch {
+                            val next = track.uri.toString() !in favoriteUris
+                            library.collections.setFavorite(track.uri.toString(), next)
+                            favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
+                        }
+                    }) { playTrack(track) }
                 }
             }
         } else when (section) {
@@ -769,6 +831,8 @@ private fun MornyeMusicApp(player: MediaController) {
                                 pushNavigationState()
                                 section = item.second.first
                                 selectedAlbum = null
+                                selectedArtist = null
+                                selectedGenre = null
                                 selectedFolder = null
                             }
                         ) {
@@ -827,7 +891,11 @@ private fun MornyeMusicApp(player: MediaController) {
             }
             "Favoritos" -> {
                 val favorites = visibleTracks.filter { it.uri.toString() in favoriteUris }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (favorites.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("Todavía no tienes canciones favoritas. Usa el corazón de una canción para guardarla aquí.", color = MornyeColors.secondary, fontSize = 13.sp)
+                    }
+                } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(favorites, key = { it.uri.toString() }) { track ->
                         MornyeTrackRow(track, isFavorite = true, onFavorite = {
                             scope.launch {
@@ -902,6 +970,26 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             }
+            "Géneros" -> {
+                if (genres.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("No hay géneros en los metadatos de tus canciones.", color = MornyeColors.secondary, fontSize = 13.sp)
+                    }
+                } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(genres, key = { it.key }) { genre ->
+                        MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedGenre = genre.key }) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Category, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(24.dp))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(genre.key, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${genre.value.size} canciones", color = MornyeColors.secondary, fontSize = 12.sp)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Abrir género", tint = MornyeColors.secondary, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    }
+                }
+            }
             "Listas" -> {
                 MornyePlaylistsScreen(
                     tracks = tracks,
@@ -933,12 +1021,13 @@ private fun MornyeMusicApp(player: MediaController) {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(artists, key = { it.key }) { artist ->
                         val first = artist.value.first()
-                        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedArtist = artist.key }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             MornyeTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(50))
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(artist.key, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${artist.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
+                                Text("${artist.value.map { it.album }.distinct().size} álbumes · ${artist.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
                             }
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Ver álbumes de ${artist.key}", tint = MornyeColors.secondary, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -1099,6 +1188,8 @@ private fun MornyeMusicApp(player: MediaController) {
                                 navigationHistory.clear()
                                 activeTab = destination
                                 selectedAlbum = null
+                                selectedArtist = null
+                                selectedGenre = null
                                 selectedFolder = null
                                 when (destination) {
                                     "Inicio" -> section = "Pistas"
