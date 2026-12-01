@@ -502,7 +502,6 @@ class LocalMusicLibrary(private val context: Context) {
         try {
             val scanned = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
             val seenUris = ArrayList<String>(100)
-            val artworkByAlbum = HashMap<String, ByteArray>()
             val excludedPaths = excludedFolderPaths()
             val excludedUris = excludedTrackUris()
             // URI + source fingerprint avoids re-reading unchanged metadata.
@@ -538,6 +537,9 @@ class LocalMusicLibrary(private val context: Context) {
                         val previous = sourceStates[childUri]
                         val currentModifiedAt = runCatching { child.document.lastModified() }.getOrDefault(0L)
                         val currentSizeBytes = runCatching { child.document.length() }.getOrDefault(0L)
+                        // Mark every visible supported document, even if its changed metadata
+                        // cannot be decoded during this pass; the previous catalog row survives.
+                        seenUris.add(childUri)
                         val isNew = childUri !in indexedUris
                         val changed = previous != null && isTrackSourceChanged(
                             previous.sourceModifiedAt,
@@ -553,11 +555,9 @@ class LocalMusicLibrary(private val context: Context) {
                                         childUri, track.sourceModifiedAt, track.sourceSizeBytes
                                     )
                                     scanned.add(track)
-                                    seenUris.add(childUri)
                                     if (scanned.size >= SCAN_BATCH_SIZE) {
                                         persistScannedTracks(scanned, treeKey, scanId)
                                         scanned.clear()
-                                        artworkByAlbum.clear()
                                     }
                                 }
                         } else {
