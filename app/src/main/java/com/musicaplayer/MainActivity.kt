@@ -545,7 +545,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             },
-            onArtistClick = { openArtist(currentTrack?.artist ?: currentArtist) },
+            onArtistClick = { openArtist(currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) },
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
