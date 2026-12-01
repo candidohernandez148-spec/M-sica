@@ -283,6 +283,7 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun localTrackDao(): LocalTrackDao
     abstract fun metadataOverrideDao(): TrackMetadataOverrideDao
     abstract fun collectionsDao(): LibraryCollectionsDao
+    abstract fun librarySourceDao(): LibrarySourceDao
 
     companion object {
         /**
