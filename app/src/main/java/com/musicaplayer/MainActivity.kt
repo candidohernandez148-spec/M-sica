@@ -658,11 +658,11 @@ private fun MusicaMusicApp(player: MediaController) {
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(
                 top = if (activeTab == "Buscar") 1.dp else 6.dp,
-                bottom = if (activeTab == "Buscar") 3.dp else 8.dp
+                bottom = if (activeTab == "Buscar") 1.dp else 8.dp
             ),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
@@ -670,7 +670,7 @@ private fun MusicaMusicApp(player: MediaController) {
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 34.dp else 42.dp).clickable(enabled = !checkingUpdates) {
+                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable(enabled = !checkingUpdates) {
                     checkingUpdates = true
                     updateCheckMessage = "Buscando actualizaciones…"
                     showUpdateCheckDialog = true
@@ -695,11 +695,11 @@ private fun MusicaMusicApp(player: MediaController) {
                     }
                 }
             }
-            Spacer(Modifier.width(if (activeTab == "Buscar") 6.dp else 8.dp))
+            Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 34.dp else 42.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
+                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -710,11 +710,11 @@ private fun MusicaMusicApp(player: MediaController) {
                     )
                 }
             }
-            Spacer(Modifier.width(if (activeTab == "Buscar") 6.dp else 8.dp))
+            Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 34.dp else 42.dp).clickable { showRepositoryPage = true }
+                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { showRepositoryPage = true }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -731,12 +731,12 @@ private fun MusicaMusicApp(player: MediaController) {
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth()
-                    .height(50.dp)
+                    .height(if (activeTab == "Buscar") 44.dp else 50.dp)
                     .focusRequester(searchFocusRequester),
                 singleLine = true,
                 placeholder = { Text("Buscar en tu música") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(if (activeTab == "Buscar") 12.dp else 14.dp),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedTextColor = MusicaColors.text,
                     unfocusedTextColor = MusicaColors.text,
@@ -823,7 +823,8 @@ private fun MusicaMusicApp(player: MediaController) {
         } else {
         MusicaSectionHeader(
             title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: if (section == "Biblioteca") "Explorar biblioteca" else section,
-            action = if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null
+            action = if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null,
+            compact = activeTab == "Buscar"
         )
         if (scanning) {
             MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1178,7 +1179,7 @@ private fun MusicaMusicApp(player: MediaController) {
             }
             else -> {
                 if (section == "Pistas" && tracks.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.fillMaxWidth().height(32.dp).padding(bottom = 2.dp), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { shuffleTracks(tracks) }) {
                             Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
                             Text("Reproducir aleatorio", color = MusicaColors.accent, modifier = Modifier.padding(start = 6.dp))
@@ -1231,7 +1232,7 @@ private fun MusicaMusicApp(player: MediaController) {
             ) {
                 Column {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+                        Modifier.fillMaxWidth().padding(start = 9.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AnimatedContent(
@@ -1241,7 +1242,7 @@ private fun MusicaMusicApp(player: MediaController) {
                         ) { artwork ->
                             MusicaArtwork(
                                 artwork,
-                                Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
+                                Modifier.size(50.dp).clip(RoundedCornerShape(12.dp))
                             )
                         }
                         Column(
@@ -1256,9 +1257,9 @@ private fun MusicaMusicApp(player: MediaController) {
                                 Text(
                                     title,
                                     color = MusicaColors.text,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     softWrap = true,
                                     overflow = TextOverflow.Clip
                                 )
@@ -1266,7 +1267,7 @@ private fun MusicaMusicApp(player: MediaController) {
                             Text(
                                 currentArtist,
                                 color = MusicaColors.secondary,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1319,25 +1320,25 @@ private fun MusicaMusicApp(player: MediaController) {
                     }
                     val miniProgress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
                     Box(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
                             .clip(RoundedCornerShape(50)).background(MusicaColors.divider)
                     ) {
                         Box(
-                            Modifier.fillMaxWidth(miniProgress).height(3.dp)
+                            Modifier.fillMaxWidth(miniProgress).height(2.dp)
                                 .clip(RoundedCornerShape(50)).background(MusicaColors.accent)
                         )
                     }
-                    Spacer(Modifier.height(7.dp))
+                    Spacer(Modifier.height(5.dp))
                 }
             }
         }
         MusicaGlassSurface(
             color = MusicaColors.surface,
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 9.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1763,16 +1764,16 @@ private fun MusicaTrackRow(
             .animateContentSize()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 8.dp),
+            .padding(horizontal = 5.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         MusicaTrackArtwork(
             track.uri.toString(),
-            Modifier.size(50.dp).clip(RoundedCornerShape(11.dp))
+            Modifier.size(46.dp).clip(RoundedCornerShape(10.dp))
         )
         Column(
             Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 track.title,
@@ -1793,7 +1794,7 @@ private fun MusicaTrackRow(
             )
         }
         if (onFavorite != null) {
-            IconButton(onClick = onFavorite, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onFavorite, modifier = Modifier.size(36.dp)) {
                 Icon(
                     if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
