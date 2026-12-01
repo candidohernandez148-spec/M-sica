@@ -29,7 +29,7 @@ data class AudioTagData(
     val discNumber get() = first("DISCNUMBER", "DISC", "DISK", "DISKNUMBER")
     val composer get() = first("COMPOSER", "©WRT")
     val lyricist get() = first("LYRICIST", "TEXT")
-    val lyrics get() = first("LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "SYNCEDLYRICS", "SYNCED LYRICS", "©LYR")
+    val lyrics get() = first("SYNCEDLYRICS", "SYNCED LYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "©LYR")
     val comment get() = first("COMMENT", "DESCRIPTION", "©CMT")
     val publisher get() = first("LABEL", "PUBLISHER", "©PUB")
     val copyright get() = first("COPYRIGHT", "©CPY")
