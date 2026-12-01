@@ -110,7 +110,8 @@ private data class MusicNavigationSnapshot(
     val selectedArtist: String?,
     val selectedGenre: String?,
     val selectedFolder: String?,
-    val query: String
+    val query: String,
+    val showPlayer: Boolean
 )
 
 class MainActivity : ComponentActivity() {
@@ -255,9 +256,21 @@ private fun MornyeMusicApp(player: MediaController) {
                 selectedArtist = selectedArtist,
                 selectedGenre = selectedGenre,
                 selectedFolder = selectedFolder,
-                query = query
+                query = query,
+                showPlayer = showPlayer
             )
         )
+    }
+
+    fun openArtist(artistName: String) {
+        if (artistName.isBlank()) return
+        pushNavigationState()
+        showPlayer = false
+        showQueue = false
+        selectedAlbum = null
+        selectedGenre = null
+        selectedFolder = null
+        selectedArtist = artistName
     }
 
     fun navigateBack(): Boolean {
@@ -275,6 +288,8 @@ private fun MornyeMusicApp(player: MediaController) {
             selectedGenre = previous.selectedGenre
             selectedFolder = previous.selectedFolder
             query = previous.query
+            showPlayer = previous.showPlayer
+            showQueue = false
             return true
         }
         if (selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null) {
@@ -530,6 +545,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     }
                 }
             },
+            onArtistClick = { openArtist(currentTrack?.artist ?: currentArtist) },
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
@@ -1105,7 +1121,8 @@ private fun MornyeMusicApp(player: MediaController) {
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { openArtist(currentTrack?.artist ?: currentArtist) }
                             )
                         }
                         IconButton(
