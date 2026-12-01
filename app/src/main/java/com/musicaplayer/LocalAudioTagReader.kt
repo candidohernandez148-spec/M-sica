@@ -129,13 +129,14 @@ object LocalAudioTagReader {
                 val valueStart = separator + 1
                 val valueLength = itemEnd - valueStart
                 when (key) {
-                    "METADATA_BLOCK_PICTURE" -> if (picture == null && valueLength in 1..MAX_TAG_BLOCK) {
-                        picture = runCatching {
+                    "METADATA_BLOCK_PICTURE" -> if (valueLength in 1..MAX_TAG_BLOCK) {
+                        val candidate = runCatching {
                             val decoded = android.util.Base64.decode(
                                 bytes, valueStart, valueLength, android.util.Base64.DEFAULT
                             )
                             parseFlacPicture(decoded)
-                        }.getOrNull()?.let { picture = preferPicture(picture, it) }
+                        }.getOrNull()
+                        picture = preferPicture(picture, candidate)
                     }
                     "COVERART" -> if (picture == null && valueLength in 1..MAX_TAG_BLOCK) {
                         picture = runCatching {
