@@ -3,6 +3,7 @@ package com.musicaplayer
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -72,6 +74,7 @@ fun MornyeNowPlayingReference(
     isFavorite: Boolean,
     isPlaying: Boolean,
     onFavorite: () -> Unit,
+    onArtistClick: () -> Unit,
     showQueue: Boolean,
     queueVersion: Int,
     onQueue: () -> Unit,
@@ -184,7 +187,15 @@ fun MornyeNowPlayingReference(
                         softWrap = true,
                         overflow = TextOverflow.Clip
                     )
-                    Text(artist, color = MornyeColors.secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Text(
+                        artist,
+                        color = MornyeColors.secondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp).clickable(enabled = artist.isNotBlank()) { onArtistClick() }
+                    )
                 }
                 IconButton(onClick = onFavorite, modifier = Modifier.offset(y = (-7).dp)) {
                     Icon(
