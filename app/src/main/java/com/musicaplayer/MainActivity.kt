@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -615,19 +616,21 @@ private fun MornyeMusicApp(player: MediaController) {
         })
     }
 
-    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF201E1A), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MornyeColors.background, Color(0xFF0B0C0E)))).padding(horizontal = 20.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp),
+            Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.55).sp)
-                Text(when (activeTab) { "Inicio" -> "Tu colección, a tu manera"; "Biblioteca" -> "Tu música y colecciones"; "Repositorio" -> "Carpetas del dispositivo y SD"; else -> "Busca en tu colección local" }, color = MornyeColors.secondary, fontSize = 12.sp)
+                Text("TU COLECCIÓN LOCAL", color = MornyeColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text(if (activeTab == "Inicio") "Música" else activeTab, color = MornyeColors.text, fontSize = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 2.dp))
+                Text(when (activeTab) { "Inicio" -> "Tu música, sin interrupciones"; "Biblioteca" -> "Explora tus álbumes y artistas"; "Repositorio" -> "Tus carpetas seleccionadas"; else -> "Encuentra música en tu colección" }, color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
             Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.size(46.dp).clip(RoundedCornerShape(16.dp))
                     .background(MornyeColors.surface)
                     .clickable { folderPicker.launch(library.savedTreeUri()) },
+
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -781,8 +784,23 @@ private fun MornyeMusicApp(player: MediaController) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver a artistas", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
                 Text("Todos los artistas", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
             }
-            Text(selectedArtist!!, color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
-            Text("${artistAlbums.size} álbumes · ${artistAlbums.sumOf { it.value.size }} canciones", color = MornyeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp))
+            val artistRepresentative = artistAlbums.firstOrNull()?.value?.firstOrNull()
+            MornyeGlassSurface(color = MornyeColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (artistRepresentative != null) {
+                        MornyeTrackArtwork(artistRepresentative.uri.toString(), Modifier.size(104.dp), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
+                    } else {
+                        Box(Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).background(MornyeColors.elevated), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Person, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(42.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("ARTISTA", color = MornyeColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text(selectedArtist!!, color = MornyeColors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text("${artistAlbums.size} álbumes · ${artistAlbums.sumOf { it.value.size }} canciones", color = MornyeColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                }
+            }
             if (artistAlbums.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("Este artista todavía no tiene álbumes en la biblioteca.", color = MornyeColors.secondary, fontSize = 13.sp)
@@ -792,7 +810,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     gridItems(artistAlbums, key = { it.key.toString() }) { album ->
                         val first = album.value.first()
                         Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
-                            MornyeTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().height(160.dp))
+                            MornyeTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
                             Text(album.key.first, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                             Text("${album.value.size} canciones", color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1)
                         }
@@ -1036,7 +1054,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     gridItems(albums, key = { it.key.toString() }) { album ->
                         val first = album.value.first()
                         Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
-                            MornyeTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().height(160.dp))
+                            MornyeTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
                             Text(album.key.first, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                             Text(album.key.second, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1048,7 +1066,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     items(artists, key = { it.key }) { artist ->
                         val first = artist.value.first()
                         Row(Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedArtist = artist.key }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MornyeTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(50))
+                            MornyeTrackArtwork(first.uri.toString(), Modifier.size(58.dp), RoundedCornerShape(18.dp), maxDecodeDimension = 384)
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(artist.key, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text("${artist.value.map { it.album }.distinct().size} álbumes · ${artist.value.size} pistas", color = MornyeColors.secondary, fontSize = 12.sp)
@@ -1110,7 +1128,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     ) {
                         MornyeArtwork(
                             currentArtworkBytes,
-                            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
                         )
                         Column(
                             Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
@@ -1119,7 +1137,7 @@ private fun MornyeMusicApp(player: MediaController) {
                             Text(
                                 currentTitle,
                                 color = MornyeColors.text,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2,
                                 softWrap = true,
