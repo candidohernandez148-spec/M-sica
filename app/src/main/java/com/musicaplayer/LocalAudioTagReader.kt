@@ -114,7 +114,21 @@ object LocalAudioTagReader {
             if ((major == 3 && (frameFlags and 0xC0) != 0) ||
                 (major == 4 && (frameFlags and 0x0C) != 0)
             ) continue
-            if (major == 4 && (frameFlags and 0x02) != 0) frame = removeUnsynchronization(frame)
+            if (major == 3 && (frameFlags and 0x20) != 0) {
+                if (frame.isEmpty()) continue
+                frame = frame.copyOfRange(1, frame.size)
+            }
+            if (major == 4 && (frameFlags and 0x40) != 0) {
+                if (frame.isEmpty()) continue
+                frame = frame.copyOfRange(1, frame.size)
+            }
+            if (major == 4 && (frameFlags and 0x01) != 0) {
+                if (frame.size < 4) continue
+                frame = frame.copyOfRange(4, frame.size)
+            }
+            if (major == 4 && (flags and 0x80) == 0 && (frameFlags and 0x02) != 0) {
+                frame = removeUnsynchronization(frame)
+            }
             when (frameId) {
                 "TIT2", "TT2" -> putId3Text(tags, "TITLE", frame)
                 "TPE1", "TP1" -> putId3Text(tags, "ARTIST", frame)
@@ -160,14 +174,6 @@ object LocalAudioTagReader {
     }
 
     private fun removeUnsynchronization(bytes: ByteArray): ByteArray {
-        val output = ByteArray(bytes.size)
-        var write = 0
-        for (index in bytes.indices) {
-            output[write++] = bytes[index]
-            if ((bytes[index].toInt() and 255) == 0xFF && index + 1 < bytes.size &&
-                bytes[index + 1].toInt() == 0
-            ) continue
-        }
         // Remove the inserted zero byte after 0xFF, without altering ordinary data.
         val compact = ByteArray(bytes.size)
         var target = 0
