@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -1122,7 +1123,7 @@ private fun MornyeMusicApp(player: MediaController) {
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { openArtist(currentTrack?.artist ?: currentArtist) }
+                                modifier = Modifier.clickable { openArtist(currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) }
                             )
                         }
                         IconButton(
@@ -1473,16 +1474,20 @@ private fun MornyeTrackRow(
 @Composable
 fun MornyeLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
     val lines = remember(lyrics) { LocalLyricsParser.parse(lyrics) }
+    val listState = rememberLazyListState()
     val activeIndex = remember(lines, positionMs, lyricsOffsetMs) {
         LocalLyricsParser.activeLineIndex(lines, positionMs, lyricsOffsetMs)
     }
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) listState.animateScrollToItem(activeIndex)
+    }
     if (lines.isEmpty()) {
         Column(modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("No hay letras locales", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Coloca un archivo .lrc, .mlrc o .txt junto a la canción.", color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Esta canción no tiene letras incrustadas", color = MornyeColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Se muestran las letras guardadas dentro de los metadatos FLAC. No se buscan archivos externos.", color = MornyeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
     } else {
-        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(state = listState, modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             itemsIndexed(lines) { index, line ->
                 Text(
                     line.text,
