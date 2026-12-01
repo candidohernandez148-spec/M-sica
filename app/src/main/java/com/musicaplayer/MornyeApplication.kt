@@ -6,7 +6,8 @@ import kotlin.system.exitProcess
 
 class MornyeApplication : Application() {
     override fun onCreate() {
-        super.onCreate()\n        AppUpdateScheduler.ensureScheduled(this)
+        super.onCreate()
+        AppUpdateScheduler.ensureScheduled(this)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             CrashReporter.recordFatal(this, thread, error)
