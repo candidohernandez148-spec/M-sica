@@ -28,6 +28,20 @@ class LocalAudioTagReaderTest {
     }
 
     @Test
+    fun prefersEmbeddedSynchronizedLyricsOverUnsynchronizedLyrics() {
+        val comments = vorbisComments(
+            "LYRICS=Texto sin sincronizar",
+            "SYNCEDLYRICS=[00:01.00]Línea sincronizada"
+        )
+        val result = LocalAudioTagReader.read(
+            ("fLaC".toByteArray() + flacBlock(4, comments, last = true)).inputStream(),
+            "flac"
+        )
+        assertEquals("[00:01.00]Línea sincronizada", result.lyrics)
+        assertEquals(1_000L, LocalLyricsParser.parse(result.lyrics).first().timeMs)
+    }
+
+    @Test
     fun readsFlacEmbeddedPictureBlock() {
         val image = byteArrayOf(1, 2, 3, 4, 5)
         val picture = ByteArrayOutputStream().apply {
