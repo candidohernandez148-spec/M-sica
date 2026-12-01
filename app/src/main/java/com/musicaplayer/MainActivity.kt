@@ -711,7 +711,7 @@ private fun MusicaMusicApp(player: MediaController) {
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
         if (activeTab == "Inicio") {
         Row(
             Modifier.fillMaxWidth().padding(
@@ -787,7 +787,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth()
-                    .height(if (activeTab == "Buscar") 44.dp else 50.dp)
+                    .height(if (activeTab == "Buscar") 56.dp else 50.dp)
                     .focusRequester(searchFocusRequester),
                 singleLine = true,
                 placeholder = { Text("Buscar en tu música") },
