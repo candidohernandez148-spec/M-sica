@@ -167,6 +167,8 @@ class AppUpdateWorker(
                 .apply()
             UpdateNotificationManager(applicationContext).showReady(archive.versionName)
             Result.success()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             Result.retry()
         }
