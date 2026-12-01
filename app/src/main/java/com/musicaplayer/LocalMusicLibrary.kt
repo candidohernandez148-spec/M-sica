@@ -703,11 +703,11 @@ class LocalMusicLibrary(private val context: Context) {
     private fun readTrack(file: DocumentFile, folderPath: String): LocalMusicTrack? {
         val uri = file.uri
         val fileName = runCatching { file.name }.getOrNull()
-            ?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Pista FLAC"
+            ?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Pista de audio"
         val extension = fileName.substringAfterLast('.', "").lowercase()
         if (!LocalAudioFormatPolicy.isSupportedFileName(fileName)) return null
 
-        // A broken/unsupported metadata extractor must never make a valid FLAC
+        // A broken/unsupported metadata extractor must never make a supported track
         // disappear from the library. The filename and URI are sufficient to index it.
         val tags = runCatching { LocalAudioTagReader.read(context, uri, extension) }
             .getOrDefault(AudioTagData())
