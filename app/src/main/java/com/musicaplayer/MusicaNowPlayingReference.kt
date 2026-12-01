@@ -2,6 +2,11 @@ package com.musicaplayer
 
 import androidx.activity.compose.BackHandler
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -166,27 +171,40 @@ fun MusicaNowPlayingReference(
             MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
-            MusicaArtwork(
-                artworkBytes,
-                Modifier.size(artworkSize).align(Alignment.CenterHorizontally)
-                    .shadow(26.dp, RoundedCornerShape(30.dp)),
-                RoundedCornerShape(30.dp),
-                maxDecodeDimension = 1600
-            )
+            AnimatedContent(
+                targetState = artworkBytes,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(150)) },
+                label = "now playing artwork"
+            ) { artwork ->
+                MusicaArtwork(
+                    artwork,
+                    Modifier.size(artworkSize)
+                        .shadow(26.dp, RoundedCornerShape(30.dp)),
+                    RoundedCornerShape(30.dp),
+                    maxDecodeDimension = 1600
+                )
+            }
             Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        title,
-                        color = MusicaColors.text,
-                        fontSize = 20.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.25).sp,
-                        softWrap = true,
-                        overflow = TextOverflow.Clip
-                    )
+                    AnimatedContent(
+                        targetState = title,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(130)) },
+                        label = "now playing title"
+                    ) { displayedTitle ->
+                        Text(
+                            displayedTitle,
+                            color = MusicaColors.text,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.25).sp,
+                            softWrap = true,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
                     Text(
                         artist,
                         color = MusicaColors.secondary,

@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit
 private const val UPDATE_REPOSITORY = "candidohernandez148-spec/M-sica"
 private const val UPDATE_API = "https://api.github.com/repos/$UPDATE_REPOSITORY/releases/latest"
 private const val UPDATE_WORK_NAME = "musica_app_update_check"
+
 private const val UPDATE_PERIODIC_NAME = "musica_periodic_app_update_check"
 
 object AppUpdateScheduler {
@@ -53,6 +54,36 @@ object AppUpdateScheduler {
             ExistingWorkPolicy.KEEP,
             immediate
         )
+    }
+
+    suspend fun checkNow(context: Context): String {
+        val manager = WorkManager.getInstance(context.applicationContext)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<AppUpdateWorker>()
+            .setConstraints(constraints)
+            .build()
+        manager.enqueueUniqueWork(
+            UPDATE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+        repeat(60) {
+            kotlinx.coroutines.delay(1_000)
+            if (AppUpdateInstaller.pendingFile(context) != null) {
+                return "Hay una actualización lista para instalar."
+            }
+            val work = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                manager.getWorkInfosForUniqueWork(UPDATE_WORK_NAME).get().firstOrNull()
+            }
+            when (work?.state) {
+                androidx.work.WorkInfo.State.SUCCEEDED -> return "Ya tienes la versión más reciente."
+                androidx.work.WorkInfo.State.FAILED -> return "No se pudo comprobar la actualización. Inténtalo de nuevo."
+                else -> Unit
+            }
+        }
+        return "La comprobación tardó demasiado. Revisa tu conexión e inténtalo de nuevo."
     }
 }
 
