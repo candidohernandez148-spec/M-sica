@@ -753,21 +753,6 @@ private fun MusicaMusicApp(player: MediaController) {
             MusicaGlassSurface(
                 color = MusicaColors.surface.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { folderPicker.launch(library.savedTreeUri()) }
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = "Agregar música desde una carpeta",
-                        tint = MusicaColors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
-            MusicaGlassSurface(
-                color = MusicaColors.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { showRepositoryPage = true }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -814,9 +799,6 @@ private fun MusicaMusicApp(player: MediaController) {
                         else Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(48.dp))
                         Text(if (scanning) "Preparando tu biblioteca" else "Tu música empieza aquí", color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                         Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        if (!scanning) MusicaGlassSurface(color = MusicaColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 18.dp).clickable { folderPicker.launch(library.savedTreeUri()) }) {
-                            Text("Elegir carpeta de música", color = MusicaColors.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                        }
                     }
                 }
             } else {
@@ -896,9 +878,6 @@ private fun MusicaMusicApp(player: MediaController) {
                     Spacer(Modifier.height(12.dp))
                     Text("Tu biblioteca empieza aquí", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    MusicaGlassSurface(color = MusicaColors.elevated, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 10.dp).clickable { folderPicker.launch(null) }) {
-                        Text("Elegir carpeta de la SD", color = MusicaColors.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                    }
                 }
             }
         } else if (selectedAlbum != null) {
