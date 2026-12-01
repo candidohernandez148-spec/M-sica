@@ -42,6 +42,43 @@ class LocalAudioTagReaderTest {
     }
 
     @Test
+    fun joinsRepeatedArtistCreditsAndRemovesDuplicates() {
+        val comments = vorbisComments(
+            "ARTIST=Artista A",
+            "ARTIST=Artista B",
+            "ARTIST=artista a",
+            "ALBUMARTIST=Grupo principal",
+            "ALBUM_ARTIST=Invitado"
+        )
+        val result = LocalAudioTagReader.read(
+            ("fLaC".toByteArray() + flacBlock(4, comments, last = true)).inputStream(),
+            "flac"
+        )
+        assertEquals("Artista A, Artista B", result.artist)
+        assertEquals("Grupo principal, Invitado", result.albumArtist)
+    }
+
+    @Test
+    fun prefersFrontCoverPictureOverOtherPictureTypes() {
+        fun picture(type: Int, image: ByteArray): ByteArray = ByteArrayOutputStream().apply {
+            write(be32(type))
+            val mime = "image/png".toByteArray()
+            write(be32(mime.size)); write(mime)
+            write(be32(0))
+            write(be32(1)); write(be32(1)); write(be32(24)); write(be32(0))
+            write(be32(image.size)); write(image)
+        }.toByteArray()
+
+        val otherImage = byteArrayOf(1, 2, 3)
+        val frontCover = byteArrayOf(9, 8, 7, 6)
+        val stream = "fLaC".toByteArray() +
+            flacBlock(6, picture(4, otherImage), last = false) +
+            flacBlock(6, picture(3, frontCover), last = true)
+        val result = LocalAudioTagReader.read(stream.inputStream(), "flac")
+        assertTrue(result.artwork!!.contentEquals(frontCover))
+    }
+
+    @Test
     fun readsFlacEmbeddedPictureBlock() {
         val image = byteArrayOf(1, 2, 3, 4, 5)
         val picture = ByteArrayOutputStream().apply {
