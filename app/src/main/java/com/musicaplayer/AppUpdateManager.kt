@@ -31,8 +31,6 @@ private const val UPDATE_API = "https://api.github.com/repos/$UPDATE_REPOSITORY/
 private const val UPDATE_WORK_NAME = "musica_app_update_check"
 private const val UPDATE_PERIODIC_NAME = "musica_periodic_app_update_check"
 
-data class DownloadedAppUpdate(val file: File, val versionName: String)
-
 object AppUpdateScheduler {
     fun ensureScheduled(context: Context) {
         val manager = WorkManager.getInstance(context.applicationContext)
@@ -107,7 +105,7 @@ class AppUpdateWorker(
                 temporary.delete()
                 return@withContext Result.success()
             }
-            if (!hasSameSigningCertificate(applicationContext, archive, temporary)) {
+            if (!hasSameSigningCertificate(applicationContext, archive)) {
                 temporary.delete()
                 return@withContext Result.success()
             }
@@ -215,7 +213,6 @@ class AppUpdateWorker(
         val flags = if (Build.VERSION.SDK_INT >= 28) {
             PackageManager.GET_SIGNING_CERTIFICATES
         } else {
-            @Suppress("DEPRECATION")
             PackageManager.GET_SIGNATURES
         }
         return applicationContext.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
@@ -224,11 +221,13 @@ class AppUpdateWorker(
     private fun installedVersionCode(context: Context): Long =
         packageVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
 
-    private fun packageVersionCode(info: PackageInfo): Long =
-        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    @Suppress("DEPRECATION")
+    private fun packageVersionCode(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    }
 
     @Suppress("DEPRECATION")
-    private fun hasSameSigningCertificate(context: Context, archive: PackageInfo, apk: File): Boolean {
+    private fun hasSameSigningCertificate(context: Context, archive: PackageInfo): Boolean {
         val manager = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) {
             PackageManager.GET_SIGNING_CERTIFICATES
@@ -249,8 +248,22 @@ class AppUpdateWorker(
 }
 
 object AppUpdateInstaller {
-    fun pendingFile(context: Context): File? =
-        File(context.filesDir, "updates/pending-update.apk").takeIf { it.isFile && it.length() > 0L }
+    fun pendingFile(context: Context): File? {
+        val preferences = context.getSharedPreferences("app_update_state", Context.MODE_PRIVATE)
+        val pendingVersion = preferences.getLong("pending_version_code", 0L)
+        if (pendingVersion > 0L) {
+            @Suppress("DEPRECATION")
+            val installedInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            val installedVersion = if (Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode else installedInfo.versionCode.toLong()
+            if (installedVersion >= pendingVersion) {
+                File(context.filesDir, "updates/pending-update.apk").delete()
+                preferences.edit().clear().apply()
+                return null
+            }
+        }
+        return File(context.filesDir, "updates/pending-update.apk")
+            .takeIf { it.isFile && it.length() > 0L }
+    }
 
     fun pendingVersionName(context: Context): String =
         context.getSharedPreferences("app_update_state", Context.MODE_PRIVATE)
