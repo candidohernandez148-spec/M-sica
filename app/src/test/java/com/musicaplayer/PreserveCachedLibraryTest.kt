@@ -23,6 +23,21 @@ class PreserveCachedLibraryTest {
     }
 
     @Test
+    fun emptyProviderListingDoesNotPruneAnIndexedLibrary() {
+        assertEquals(true, shouldPreserveIndexedLibraryAfterEmptyScan(0, 24))
+    }
+
+    @Test
+    fun firstEmptyScanCanInitializeAnEmptyLibrary() {
+        assertEquals(false, shouldPreserveIndexedLibraryAfterEmptyScan(0, 0))
+    }
+
+    @Test
+    fun scanWithVisibleTracksCanPruneRemovedEntries() {
+        assertEquals(false, shouldPreserveIndexedLibraryAfterEmptyScan(12, 24))
+    }
+
+    @Test
     fun sourceFingerprintDetectsModifiedTimestamp() {
         assertEquals(true, isTrackSourceChanged(100L, 2048L, 200L, 2048L))
     }
