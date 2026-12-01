@@ -205,6 +205,20 @@ private fun MornyeMusicApp(player: MediaController) {
     var crashReport by remember { mutableStateOf(CrashReporter.read(context)) }
     var showCrashReport by remember { mutableStateOf(crashReport != null) }
 
+    var pendingUpdateFile by remember { mutableStateOf(AppUpdateInstaller.pendingFile(context)) }
+    var showAppUpdateDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        repeat(120) {
+            val downloaded = AppUpdateInstaller.pendingFile(context)
+            if (downloaded != null) {
+                pendingUpdateFile = downloaded
+                showAppUpdateDialog = true
+                return@LaunchedEffect
+            }
+            delay(15_000)
+        }
+    }
+
     fun playTrack(track: LocalMusicTrack) {
         val index = tracks.indexOfFirst { it.uri == track.uri }
         if (index < 0) return
@@ -1444,6 +1458,36 @@ private fun MornyeMusicApp(player: MediaController) {
                 }
             }
         )
+    }
+
+
+    if (showAppUpdateDialog && !showCrashReport) {
+        val updateFile = pendingUpdateFile
+        if (updateFile != null) {
+            AlertDialog(
+                onDismissRequest = { showAppUpdateDialog = false },
+                containerColor = MornyeColors.surface.copy(alpha = 0.96f),
+                tonalElevation = 0.dp,
+                title = { Text("Actualización lista") },
+                text = {
+                    Text(
+                        "Música descargó y verificó la versión ${AppUpdateInstaller.pendingVersionName(context)}. Para completar la actualización, Android te pedirá confirmar la instalación. Tu biblioteca y tus carpetas seleccionadas se conservarán.",
+                        color = MornyeColors.secondary,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = { AppUpdateInstaller.install(context, updateFile) }) {
+                        Text("Instalar actualización")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAppUpdateDialog = false }) {
+                        Text("Más tarde")
+                    }
+                }
+            )
+        }
     }
 
 }
