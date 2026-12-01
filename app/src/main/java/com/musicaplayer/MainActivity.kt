@@ -787,7 +787,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth()
-                    .height(if (activeTab == "Buscar") 56.dp else 50.dp)
+                    .height(if (activeTab == "Buscar") 64.dp else 50.dp)
                     .focusRequester(searchFocusRequester),
                 singleLine = true,
                 placeholder = { Text("Buscar en tu música") },
@@ -1235,7 +1235,7 @@ private fun MusicaMusicApp(player: MediaController) {
             }
             else -> {
                 if (section == "Pistas" && tracks.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().height(32.dp).padding(bottom = 2.dp), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 2.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { shuffleTracks(tracks) }) {
                             Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
                             Text("Reproducir aleatorio", color = MusicaColors.accent, modifier = Modifier.padding(start = 6.dp))
