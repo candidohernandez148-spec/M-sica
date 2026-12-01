@@ -584,7 +584,8 @@ private fun MornyeMusicApp(player: MediaController) {
         }
     }
     val albums = remember(visibleTracks) {
-        visibleTracks.groupBy { it.album to it.artist }.entries.sortedBy { it.key.first.lowercase() }
+        visibleTracks.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
+            .entries.sortedBy { it.key.first.lowercase() }
     }
     // Group library artists by album artist when the FLAC provides one,
     // matching Mornye's distinction between track artist and album artist.
@@ -758,7 +759,10 @@ private fun MornyeMusicApp(player: MediaController) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver a álbumes", tint = MornyeColors.accent, modifier = Modifier.size(18.dp))
                 Text("Todos los álbumes", color = MornyeColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
             }
-            val albumTracks = tracks.filter { it.album == selectedAlbum!!.first && it.artist == selectedAlbum!!.second }
+            val albumTracks = tracks.filter {
+                it.album == selectedAlbum!!.first &&
+                    (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) == selectedAlbum!!.second
+            }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(albumTracks, key = { it.uri.toString() }) { track ->
                     MornyeTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
