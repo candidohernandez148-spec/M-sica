@@ -489,11 +489,15 @@ class LocalMusicLibrary(private val context: Context) {
             val seen = ArrayList<String>(100)
             val pending = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
             var totalSeen = 0
-            val projection = arrayOf(
-                MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.DATE_MODIFIED, MediaStore.Audio.Media.SIZE,
-                MediaStore.Audio.Media.RELATIVE_PATH
-            )
+            val projection = buildList {
+                add(MediaStore.Audio.Media._ID)
+                add(MediaStore.Audio.Media.DISPLAY_NAME)
+                add(MediaStore.Audio.Media.DATE_MODIFIED)
+                add(MediaStore.Audio.Media.SIZE)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    add(MediaStore.Audio.Media.RELATIVE_PATH)
+                }
+            }.toTypedArray()
             context.contentResolver.query(
                 collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
                 "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
@@ -502,7 +506,9 @@ class LocalMusicLibrary(private val context: Context) {
                 val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                 val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
                 val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
-                val pathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                val pathColumn = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else -1
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameColumn)?.trim().orEmpty()
                     if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
