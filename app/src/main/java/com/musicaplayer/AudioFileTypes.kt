@@ -3,7 +3,7 @@ package com.musicaplayer
 import java.util.Locale
 
 object AudioFileTypes {
-    private val supportedExtensions = setOf("flac", "mp3")
+    private val supportedExtensions = setOf("flac")
 
     fun isSupportedName(name: String?): Boolean =
         name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT) in supportedExtensions
@@ -11,7 +11,7 @@ object AudioFileTypes {
     fun isSupported(name: String?, mimeType: String?): Boolean {
         val extension = name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
         if (extension.isNotBlank()) return extension in supportedExtensions
-        return mimeType?.lowercase(Locale.ROOT) in setOf("audio/flac", "audio/mpeg", "audio/mp3")
+        return mimeType?.lowercase(Locale.ROOT) in setOf("audio/flac")
     }
 
     fun isMp3(name: String?, mimeType: String?): Boolean =

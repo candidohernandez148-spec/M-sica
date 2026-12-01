@@ -141,6 +141,9 @@ interface LocalTrackDao {
     @Query("SELECT uri, sourceModifiedAt, sourceSizeBytes FROM local_tracks")
     suspend fun getTrackSourceStates(): List<LocalTrackSourceState>
 
+    @Query("SELECT COUNT(*) FROM local_tracks WHERE sourceTreeUri = :sourceUri")
+    suspend fun countTracksForSource(sourceUri: String): Int
+
     @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 

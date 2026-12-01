@@ -1,7 +1,7 @@
 package com.musicaplayer
 
 object LocalAudioFormatPolicy {
-    val supportedExtensions: Set<String> = setOf("flac", "mp3")
+    val supportedExtensions: Set<String> = setOf("flac")
 
     fun isSupportedFileName(fileName: String?): Boolean {
         if (fileName.isNullOrBlank()) return false

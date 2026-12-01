@@ -1,6 +1,8 @@
 # Actualizaciones automáticas de Música
 
-Música consulta las versiones estables publicadas en GitHub Releases al iniciar y, después, aproximadamente cada 24 horas cuando Android dispone de conexión. La consulta y descarga se ejecutan en segundo plano. La biblioteca local no se envía ni se modifica.
+Música consulta las versiones estables publicadas en GitHub Releases al iniciar y, después, aproximadamente cada 24 horas cuando Android dispone de conexión. WorkManager ejecuta las comprobaciones de forma persistente y respeta las restricciones de conectividad y ahorro de batería.
+
+Cuando hay una versión nueva, el APK se descarga en segundo plano. Durante la descarga se muestra una notificación persistente con el porcentaje y los datos transferidos. Al finalizar, Música publica un aviso separado para abrir la aplicación e instalar la actualización.
 
 ## Publicar una actualización
 
@@ -16,8 +18,10 @@ El actualizador compara el paquete y el número de versión, comprueba que el ce
 ## Qué sucede en el teléfono
 
 - La descarga se realiza solo desde GitHub Releases y únicamente cuando hay una versión estable más reciente.
-- Cuando termina, Música muestra el aviso al estar abierta.
+- Durante la descarga se muestra el progreso en una notificación de Android.
+- Al terminar, llega una notificación independiente para instalar la nueva versión.
 - Android solicita la confirmación final de instalación. Si es la primera vez, quizá debas permitir a Música instalar aplicaciones desde esa fuente en Ajustes.
+- En Android 13 y posteriores debes permitir las notificaciones para recibir el porcentaje y el aviso final. Si se deniegan, Android puede ocultar estas notificaciones.
 - La actualización conserva los datos privados de la app, la base Room y los permisos SAF siempre que el APK use la misma firma y el mismo identificador de aplicación.
 
-Android no permite que una aplicación normal se instale a sí misma silenciosamente. La confirmación del sistema es obligatoria.
+Android no permite que una aplicación normal se instale a sí misma silenciosamente. La confirmación del sistema es obligatoria. Las comprobaciones periódicas tampoco son exactas: Android puede retrasarlas por ahorro de batería o falta de conectividad.
