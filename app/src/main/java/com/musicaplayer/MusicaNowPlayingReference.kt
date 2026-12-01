@@ -171,12 +171,13 @@ fun MusicaNowPlayingReference(
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             AnimatedContent(
                 targetState = artworkBytes,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(150)) },
                 label = "now playing artwork"
             ) { artwork ->
                 MusicaArtwork(
                     artwork,
-                    Modifier.size(artworkSize).align(Alignment.CenterHorizontally)
+                    Modifier.size(artworkSize)
                         .shadow(26.dp, RoundedCornerShape(30.dp)),
                     RoundedCornerShape(30.dp),
                     maxDecodeDimension = 1600
