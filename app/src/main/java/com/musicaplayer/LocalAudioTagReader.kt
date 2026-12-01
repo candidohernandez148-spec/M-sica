@@ -19,14 +19,28 @@ data class AudioTagData(
         .mapNotNull { key -> values[key.uppercase(Locale.ROOT)]?.firstOrNull()?.trim() }
         .firstOrNull { it.isNotEmpty() }
 
+    /** Preserve repeated FLAC artist credits while removing case-insensitive duplicates. */
+    fun joined(vararg keys: String): String? = keys.asSequence()
+        .flatMap { key -> values[key.uppercase(Locale.ROOT)].orEmpty().asSequence() }
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinctBy { it.lowercase(Locale.ROOT) }
+        .joinToString(", ")
+        .takeIf(String::isNotEmpty)
+
     val title get() = first("TITLE", "©NAM")
-    val artist get() = first("ARTIST", "PERFORMER", "©ART")
+    val artist get() = joined("ARTIST", "PERFORMER", "©ART")
     val album get() = first("ALBUM", "©ALB")
-    val albumArtist get() = first("ALBUMARTIST", "ALBUM ARTIST", "AART", "©AART")
+    val albumArtist get() = joined("ALBUMARTIST", "ALBUM ARTIST", "ALBUM_ARTIST", "AART", "©AART")
     val genre get() = first("GENRE", "©GEN")
     val year get() = first("DATE", "YEAR", "©DAY")
     val trackNumber get() = first("TRACKNUMBER", "TRACK", "TRKN", "TRACK NO")
+    val trackTotal get() = first("TRACKTOTAL", "TOTALTRACKS")
     val discNumber get() = first("DISCNUMBER", "DISC", "DISK", "DISKNUMBER")
+    val discTotal get() = first("DISCTOTAL", "TOTALDISCS")
+    val isrc get() = first("ISRC")
+    val replayGainTrack get() = first("REPLAYGAIN_TRACK_GAIN")
+    val replayGainAlbum get() = first("REPLAYGAIN_ALBUM_GAIN")
     val composer get() = first("COMPOSER", "©WRT")
     val lyricist get() = first("LYRICIST", "TEXT")
     val lyrics get() = first("SYNCEDLYRICS", "SYNCED LYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "©LYR")
@@ -63,11 +77,21 @@ object LocalAudioTagReader {
         }
     }
 
+    private data class ParsedPicture(val type: Int, val bytes: ByteArray)
+
+    private fun preferPicture(current: ParsedPicture?, candidate: ParsedPicture?): ParsedPicture? =
+        when {
+            candidate == null -> current
+            current == null -> candidate
+            candidate.type == 3 && current.type != 3 -> candidate
+            else -> current
+        }
+
     private fun parseComments(
         bytes: ByteArray,
         littleEndian: Boolean,
         tags: MutableMap<String, MutableList<String>>
-    ): ByteArray? {
+    ): ParsedPicture? {
         var offset = 0
         fun readInt(): Int {
             if (offset + 4 > bytes.size) throw IllegalArgumentException("Truncated comment block")
@@ -90,7 +114,7 @@ object LocalAudioTagReader {
         offset += vendorLength
         if (offset + 4 > bytes.size) return null
         val count = readInt().coerceIn(0, 20_000)
-        var picture: ByteArray? = null
+        var picture: ParsedPicture? = null
         repeat(count) {
             if (offset + 4 > bytes.size) return picture
             val length = readInt()
@@ -111,13 +135,13 @@ object LocalAudioTagReader {
                                 bytes, valueStart, valueLength, android.util.Base64.DEFAULT
                             )
                             parseFlacPicture(decoded)
-                        }.getOrNull()
+                        }.getOrNull()?.let { picture = preferPicture(picture, it) }
                     }
                     "COVERART" -> if (picture == null && valueLength in 1..MAX_TAG_BLOCK) {
                         picture = runCatching {
                             android.util.Base64.decode(
                                 bytes, valueStart, valueLength, android.util.Base64.DEFAULT
-                            ).takeIf { it.size <= MAX_ARTWORK_BYTES }
+                            ).takeIf { it.size <= MAX_ARTWORK_BYTES }?.let { ParsedPicture(0, it) }
                         }.getOrNull()
                     }
                     else -> if (valueLength <= MAX_TEXT * 4) {
@@ -135,7 +159,7 @@ object LocalAudioTagReader {
         val data = DataInputStream(BufferedInputStream(input))
         val marker = ByteArray(4)
         if (runCatching { data.readFully(marker) }.isFailure || String(marker, Charsets.US_ASCII) != "fLaC") return null
-        var picture: ByteArray? = null
+        var picture: ParsedPicture? = null
         var finished = false
         while (!finished) {
             val header = runCatching { data.readUnsignedByte() }.getOrNull() ?: break
@@ -147,32 +171,39 @@ object LocalAudioTagReader {
                 if (length > MAX_TAG_BLOCK) { skipFully(data, length.toLong()); continue }
                 val block = ByteArray(length)
                 data.readFully(block)
-                if (type == 4) picture = runCatching { parseComments(block, true, tags) }.getOrNull() ?: picture
-                else if (picture == null) picture = parseFlacPicture(block)
+                if (type == 4) {
+                    picture = preferPicture(picture, runCatching { parseComments(block, true, tags) }.getOrNull())
+                } else if (type == 6) {
+                    picture = preferPicture(picture, parseFlacPicture(block))
+                }
             } else {
                 skipFully(data, length.toLong())
             }
         }
-        return picture
+        return picture?.bytes
     }
 
-    private fun parseFlacPicture(block: ByteArray): ByteArray? = runCatching {
+    private fun parseFlacPicture(block: ByteArray): ParsedPicture? = runCatching {
         var p = 0
         fun u32(): Long {
+            require(p >= 0 && p + 4 <= block.size) { "Truncated FLAC picture block" }
             val n = ((block[p].toLong() and 255) shl 24) or ((block[p + 1].toLong() and 255) shl 16) or
                 ((block[p + 2].toLong() and 255) shl 8) or (block[p + 3].toLong() and 255)
             p += 4
             return n
         }
-        p += 4 // picture type
-        val mime = u32().toInt()
-        p += mime
-        val description = u32().toInt()
-        p += description
+        val pictureType = u32().toInt()
+        val mimeLength = u32().toInt()
+        require(mimeLength >= 0 && mimeLength <= block.size - p)
+        p += mimeLength
+        val descriptionLength = u32().toInt()
+        require(descriptionLength >= 0 && descriptionLength <= block.size - p)
+        p += descriptionLength
+        require(p + 16 <= block.size)
         p += 16 // width, height, color depth, indexed colors
         val size = u32().toInt()
-        if (size <= 0 || size > MAX_ARTWORK_BYTES || p + size > block.size) null
-        else block.copyOfRange(p, p + size)
+        require(size in 1..MAX_ARTWORK_BYTES && size <= block.size - p)
+        ParsedPicture(pictureType, block.copyOfRange(p, p + size))
     }.getOrNull()
 
     private fun skipFully(input: InputStream, amount: Long) {
