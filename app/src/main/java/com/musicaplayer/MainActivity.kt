@@ -54,6 +54,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.LightbulbOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Edit
@@ -74,6 +78,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -212,6 +218,7 @@ private fun MusicaMusicApp(player: MediaController) {
     var showUpdateCheckDialog by remember { mutableStateOf(false) }
     var updateCheckMessage by remember { mutableStateOf("Buscando actualizaciones…") }
     var checkingUpdates by remember { mutableStateOf(false) }
+    var showRepositoryPage by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         repeat(120) {
             val downloaded = AppUpdateInstaller.pendingFile(context)
@@ -311,6 +318,10 @@ private fun MusicaMusicApp(player: MediaController) {
 
     fun navigateBack(): Boolean {
         keyboardController?.hide()
+        if (showRepositoryPage) {
+            showRepositoryPage = false
+            return true
+        }
         if (showPlayer) {
             if (showQueue) showQueue = false else showPlayer = false
             return true
@@ -354,7 +365,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     BackHandler(
-        enabled = showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
+        enabled = showRepositoryPage || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
             section != when (activeTab) {
                 "Biblioteca" -> "Biblioteca"
                 "Repositorio" -> "Carpetas"
@@ -681,6 +692,21 @@ private fun MusicaMusicApp(player: MediaController) {
                     Icon(
                         Icons.Default.FolderOpen,
                         contentDescription = "Agregar música desde una carpeta",
+                        tint = MusicaColors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            MusicaGlassSurface(
+                color = MusicaColors.surface.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(42.dp).clickable { showRepositoryPage = true }
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = "Información de Música y repositorio",
                         tint = MusicaColors.accent,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1517,6 +1543,129 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
         )
+    }
+
+    if (showRepositoryPage) {
+        val versionName = remember(context) {
+            runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull() ?: "No disponible"
+        }
+        fun openExternal(url: String) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+        }
+        Dialog(
+            onDismissRequest = { showRepositoryPage = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E))
+                        )
+                    )
+                    .padding(horizontal = 22.dp, vertical = 18.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showRepositoryPage = false }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MusicaColors.text)
+                    }
+                    Text(
+                        "Acerca de Música",
+                        color = MusicaColors.text,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                Column(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MusicaGlassSurface(
+                        color = MusicaColors.surface,
+                        shape = RoundedCornerShape(28.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                Modifier.size(76.dp).clip(RoundedCornerShape(24.dp))
+                                    .background(MusicaColors.elevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.MusicNote, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(42.dp))
+                            }
+                            Text("Música", color = MusicaColors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                            Text("Reproductor de música local", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text("Versión $versionName", color = MusicaColors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                        }
+                    }
+                    Text(
+                        "PROYECTO",
+                        color = MusicaColors.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.6.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 10.dp)
+                    )
+                    MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica") }.padding(horizontal = 16.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Code, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text("Repositorio", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Consultar el código fuente en GitHub", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary)
+                            }
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MusicaColors.divider))
+                            Row(
+                                Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica/issues/new") }.padding(horizontal = 16.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.BugReport, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text("Reportar un problema", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Ayudar a corregir errores de la aplicación", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary)
+                            }
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MusicaColors.divider))
+                            Row(
+                                Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica/issues/new") }.padding(horizontal = 16.dp, vertical = 17.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.LightbulbOutline, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text("Sugerir una mejora", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Compartir ideas para futuras versiones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary)
+                            }
+                        }
+                    }
+                    Text(
+                        "Música funciona con tu biblioteca local. El repositorio y los enlaces de ayuda se abren en Internet; escuchar tus canciones no requiere conexión.",
+                        color = MusicaColors.secondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp)
+                    )
+                }
+            }
+        }
     }
 
     if (showUpdateCheckDialog && !showCrashReport && !showAppUpdateDialog) {
