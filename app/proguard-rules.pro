@@ -1,1 +1,0 @@
-# Default application rules.

@@ -1,5 +1,8 @@
 package com.musicaplayer
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Bundle
 import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -8,7 +11,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,16 +28,64 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
-/** Local playback service with a restorable queue and persistent audio preferences. */
+private const val ACTION_TOGGLE_FAVORITE = "com.musicaplayer.action.TOGGLE_FAVORITE"
+
 @UnstableApi
-class MornyePlaybackService : MediaSessionService() {
+class MusicaPlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var equalizer: Equalizer? = null
     private var latestEqualizerPreferences = EqualizerPreferences()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var persistenceJob: Job? = null
     private var restoringSession = true
+    private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+
+    private val mediaSessionCallback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                .buildUpon()
+                .add(favoriteCommand)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != ACTION_TOGGLE_FAVORITE) {
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+            }
+            val result = SettableFuture.create<SessionResult>()
+            serviceScope.launch {
+                val uri = session.player.currentMediaItem?.localConfiguration?.uri?.toString()
+                if (uri.isNullOrBlank()) {
+                    result.set(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
+                } else {
+                    runCatching {
+                        val library = LocalMusicLibrary(this@MusicaPlaybackService)
+                        val nextFavorite = !library.collections.isFavorite(uri)
+                        library.collections.setFavorite(uri, nextFavorite)
+                        updateFavoriteButton(uri, nextFavorite)
+                    }.onSuccess {
+                        result.set(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }.onFailure {
+                        result.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    }
+                }
+            }
+            return result
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -38,11 +95,7 @@ class MornyePlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
             setHandleAudioBecomingNoisy(true)
-            // Keep playlist transitions continuous. Never pause at item boundaries.
             setPauseAtEndOfMediaItems(false)
-            // Prefer hardware offload only when it can preserve gapless transitions
-            // and the user's playback-speed setting. Media3 falls back to normal
-            // decoding when the device/format cannot satisfy these constraints.
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setAudioOffloadPreferences(
                     TrackSelectionParameters.AudioOffloadPreferences.Builder()
@@ -59,10 +112,18 @@ class MornyePlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) applyEqualizer(latestEqualizerPreferences, player)
             }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                loadNotificationArtwork(player, mediaItem)
+                mediaItem?.localConfiguration?.uri?.toString()?.let { updateFavoriteButton(it) }
+            }
         })
 
         player.addListener(sessionPersistenceListener)
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, player)
+            .setCallback(mediaSessionCallback)
+            .build()
+        session?.setCustomLayout(listOf(favoriteCommandButton(false)))
 
         serviceScope.launch {
             runCatching { restoreSession(player) }
@@ -77,23 +138,23 @@ class MornyePlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
-            PlaybackSettings.observe(this@MornyePlaybackService).collectLatest { preferences ->
+            PlaybackSettings.observe(this@MusicaPlaybackService).collectLatest { preferences ->
                 runCatching { player.setPlaybackSpeed(preferences.speed) }
                 preferences.sleepTimerEndAt?.let { endAt ->
                     val remaining = endAt - System.currentTimeMillis()
                     if (remaining <= 0L) {
                         player.pause()
-                        runCatching { PlaybackSettings.setSleepTimerEndAt(this@MornyePlaybackService, null) }
+                        runCatching { PlaybackSettings.setSleepTimerEndAt(this@MusicaPlaybackService, null) }
                     } else {
                         delay(remaining)
                         player.pause()
-                        PlaybackSettings.setSleepTimerEndAt(this@MornyePlaybackService, null)
+                        PlaybackSettings.setSleepTimerEndAt(this@MusicaPlaybackService, null)
                     }
                 }
             }
         }
         serviceScope.launch {
-            EqualizerSettings.observe(this@MornyePlaybackService).collectLatest { preferences ->
+            EqualizerSettings.observe(this@MusicaPlaybackService).collectLatest { preferences ->
                 latestEqualizerPreferences = preferences
                 applyEqualizer(preferences, player)
             }
@@ -195,6 +256,82 @@ class MornyePlaybackService : MediaSessionService() {
                 repeatMode = player.repeatMode
             )
         )
+    }
+
+    private fun favoriteCommandButton(isFavorite: Boolean): CommandButton =
+        CommandButton.Builder(
+            if (isFavorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+        )
+            .setDisplayName(if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos")
+            .setSessionCommand(favoriteCommand)
+            .build()
+
+    private fun updateFavoriteButton(trackUri: String, knownFavorite: Boolean? = null) {
+        serviceScope.launch {
+            val favorite = knownFavorite ?: withContext(Dispatchers.IO) {
+                LocalMusicLibrary(this@MusicaPlaybackService).collections.isFavorite(trackUri)
+            }
+            val currentUri = session?.player?.currentMediaItem?.localConfiguration?.uri?.toString()
+            if (currentUri == trackUri) {
+                session?.setCustomLayout(listOf(favoriteCommandButton(favorite)))
+            }
+        }
+    }
+
+    private fun loadNotificationArtwork(player: Player, mediaItem: MediaItem?) {
+        val uri = mediaItem?.localConfiguration?.uri ?: return
+        if (mediaItem.mediaMetadata.artworkData != null) return
+        serviceScope.launch {
+            val artwork = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalMusicLibrary(this@MusicaPlaybackService)
+                        .artworkFor(uri.toString())
+                        ?.let(::prepareNotificationArtwork)
+                }.getOrNull()
+            } ?: return@launch
+            val currentIndex = player.currentMediaItemIndex
+            val currentItem = player.currentMediaItem ?: return@launch
+            if (currentIndex !in 0 until player.mediaItemCount ||
+                currentItem.mediaId != mediaItem.mediaId ||
+                currentItem.localConfiguration?.uri != uri
+            ) return@launch
+            val metadata = currentItem.mediaMetadata.buildUpon()
+                .setArtworkData(artwork, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                .build()
+            player.replaceMediaItem(
+                currentIndex,
+                currentItem.buildUpon().setMediaMetadata(metadata).build()
+            )
+        }
+    }
+
+    private fun prepareNotificationArtwork(source: ByteArray): ByteArray? {
+        if (source.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 512) {
+            sampleSize *= 2
+        }
+        val bitmap = BitmapFactory.decodeByteArray(
+            source,
+            0,
+            source.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+        ) ?: return null
+        return try {
+            ByteArrayOutputStream().use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) null
+                else output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun applyEqualizer(preferences: EqualizerPreferences, player: ExoPlayer) {

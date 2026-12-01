@@ -22,9 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Compact, dark Mornye-inspired palette and reusable library primitives. */
-object MornyeColors {
-    // Quiet graphite palette with a restrained champagne accent.
+object MusicaColors {
     val background = Color(0xFF101113)
     val surface = Color(0xFF191B1E)
     val elevated = Color(0xFF24262A)
@@ -36,7 +34,7 @@ object MornyeColors {
 }
 
 @Composable
-fun MornyeSectionHeader(
+fun MusicaSectionHeader(
     title: String,
     action: String? = null,
     modifier: Modifier = Modifier
@@ -46,40 +44,34 @@ fun MornyeSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = MornyeColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        if (action != null) Text(action, color = MornyeColors.accent, fontSize = 13.sp)
+        Text(title, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (action != null) Text(action, color = MusicaColors.accent, fontSize = 13.sp)
     }
 }
 
 @Composable
-fun MornyeSurface(
+fun MusicaSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    MornyeGlassSurface(
-        color = MornyeColors.surface,
+    MusicaGlassSurface(
+        color = MusicaColors.surface,
         shape = RoundedCornerShape(18.dp),
         modifier = modifier
     ) { Column(Modifier.padding(14.dp), content = { content() }) }
 }
 
 @Composable
-fun MornyeTrackText(title: String, subtitle: String, modifier: Modifier = Modifier) {
+fun MusicaTrackText(title: String, subtitle: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, color = MornyeColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(subtitle, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1)
+        Text(title, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(subtitle, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
     }
 }
 
-
-/**
- * Lightweight Liquid Glass treatment: translucent layered tint and a fine
- * reflective stroke. It intentionally avoids per-card backdrop blur so lists
- * remain smooth on mid-range devices.
- */
 @Composable
-fun MornyeGlassSurface(
-    color: Color = MornyeColors.surface,
+fun MusicaGlassSurface(
+    color: Color = MusicaColors.surface,
     shape: Shape = RoundedCornerShape(20.dp),
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
@@ -95,7 +87,7 @@ fun MornyeGlassSurface(
         colors = listOf(
             Color.White.copy(alpha = 0.13f),
             Color.White.copy(alpha = 0.035f),
-            MornyeColors.accent.copy(alpha = 0.10f)
+            MusicaColors.accent.copy(alpha = 0.10f)
         )
     )
     androidx.compose.foundation.layout.Box(

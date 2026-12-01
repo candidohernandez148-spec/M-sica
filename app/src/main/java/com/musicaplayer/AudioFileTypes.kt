@@ -2,9 +2,8 @@ package com.musicaplayer
 
 import java.util.Locale
 
-/** Formats intentionally supported by this player. MP3 is excluded. */
 object AudioFileTypes {
-    private val supportedExtensions = setOf("flac", "m4a", "alac", "wav", "ogg", "opus")
+    private val supportedExtensions = setOf("flac", "mp3")
 
     fun isSupportedName(name: String?): Boolean =
         name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT) in supportedExtensions
@@ -12,9 +11,7 @@ object AudioFileTypes {
     fun isSupported(name: String?, mimeType: String?): Boolean {
         val extension = name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
         if (extension.isNotBlank()) return extension in supportedExtensions
-        return mimeType?.lowercase(Locale.ROOT) in setOf(
-            "audio/flac", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/x-wav", "audio/ogg", "application/ogg", "audio/opus"
-        )
+        return mimeType?.lowercase(Locale.ROOT) in setOf("audio/flac", "audio/mpeg", "audio/mp3")
     }
 
     fun isMp3(name: String?, mimeType: String?): Boolean =

@@ -1,4 +1,4 @@
-package com.musicaplayer.ui.mornye
+package com.musicaplayer.ui.musica
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,11 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Mornye-inspired native Compose design primitives.
- * Reimplemented for this application's local-only Kotlin architecture.
- */
-object MornyePalette {
+object MusicaPalette {
     val Background = Color(0xFF101113)
     val Surface = Color(0xFF1B1D20)
     val SurfaceRaised = Color(0xFF25272B)
@@ -46,7 +42,7 @@ object MornyePalette {
 }
 
 @Composable
-fun MornyeSectionHeading(
+fun MusicaSectionHeading(
     title: String,
     action: String? = null,
     onAction: (() -> Unit)? = null,
@@ -59,7 +55,7 @@ fun MornyeSectionHeading(
         Text(
             text = title,
             modifier = Modifier.weight(1f),
-            color = MornyePalette.TextPrimary,
+            color = MusicaPalette.TextPrimary,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -71,11 +67,11 @@ fun MornyeSectionHeading(
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(action, color = MornyePalette.Accent, fontSize = 12.sp)
+                Text(action, color = MusicaPalette.Accent, fontSize = 12.sp)
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = MornyePalette.Accent,
+                    tint = MusicaPalette.Accent,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -84,7 +80,7 @@ fun MornyeSectionHeading(
 }
 
 @Composable
-fun MornyeAlbumTile(
+fun MusicaAlbumTile(
     title: String,
     subtitle: String,
     artwork: ImageBitmap?,
@@ -97,7 +93,7 @@ fun MornyeAlbumTile(
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MornyePalette.SurfaceRaised),
+                .background(MusicaPalette.SurfaceRaised),
             contentAlignment = Alignment.Center
         ) {
             if (artwork != null) {
@@ -108,13 +104,13 @@ fun MornyeAlbumTile(
                     contentScale = ContentScale.Crop
                 )
             } else {
-                Text("♫", color = MornyePalette.TextSecondary, fontSize = 38.sp)
+                Text("♫", color = MusicaPalette.TextSecondary, fontSize = 38.sp)
             }
         }
         Spacer(Modifier.size(8.dp))
         Text(
             title,
-            color = MornyePalette.TextPrimary,
+            color = MusicaPalette.TextPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -122,7 +118,7 @@ fun MornyeAlbumTile(
         )
         Text(
             subtitle,
-            color = MornyePalette.TextSecondary,
+            color = MusicaPalette.TextSecondary,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -131,7 +127,7 @@ fun MornyeAlbumTile(
 }
 
 @Composable
-fun MornyeLibraryCategoryRow(
+fun MusicaLibraryCategoryRow(
     title: String,
     subtitle: String,
     symbol: String,
@@ -145,18 +141,18 @@ fun MornyeLibraryCategoryRow(
     ) {
         Box(
             modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
-                .background(MornyePalette.SurfaceRaised),
+                .background(MusicaPalette.SurfaceRaised),
             contentAlignment = Alignment.Center
         ) {
-            Text(symbol, color = MornyePalette.Accent, fontSize = 21.sp)
+            Text(symbol, color = MusicaPalette.Accent, fontSize = 21.sp)
         }
         Column(
             modifier = Modifier.weight(1f).padding(start = 14.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(title, color = MornyePalette.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = MornyePalette.TextSecondary, fontSize = 11.sp)
+            Text(title, color = MusicaPalette.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = MusicaPalette.TextSecondary, fontSize = 11.sp)
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MornyePalette.TextSecondary)
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaPalette.TextSecondary)
     }
 }

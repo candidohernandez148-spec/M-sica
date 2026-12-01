@@ -4,7 +4,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Offline-only favorites and playlists backed by the local Room database. */
 class LibraryCollectionsRepository(private val database: LocalLibraryDatabase) {
     private val dao get() = database.collectionsDao()
 
@@ -41,7 +40,6 @@ class LibraryCollectionsRepository(private val database: LocalLibraryDatabase) {
 
     suspend fun deletePlaylist(playlistId: Long) = withContext(Dispatchers.IO) {
         database.withTransaction {
-            // Explicitly remove children because this schema deliberately avoids cascading deletion.
             dao.clearPlaylistTracks(playlistId)
             dao.deletePlaylist(playlistId)
         }

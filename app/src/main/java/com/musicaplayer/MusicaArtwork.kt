@@ -31,10 +31,6 @@ private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 640
 private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1600
 private const val ARTWORK_CACHE_BYTES = 10 * 1024 * 1024
 
-/**
- * A small process-local cache prevents the same embedded cover from being
- * decoded repeatedly in library rows and playback surfaces.
- */
 private val artworkBitmapCache = object : LruCache<String, Bitmap>(ARTWORK_CACHE_BYTES) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
 }
@@ -53,8 +49,6 @@ private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
 
         val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
         var sampleSize = 1
-        // Avoid decoding a huge source bitmap and only shrinking it afterward.
-        // Keep at most about 1.5x the target dimension before the final resize.
         while (largestDimension / sampleSize > maxDimension * 1.5f) {
             sampleSize *= 2
         }
@@ -84,13 +78,12 @@ private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
 }
 
 @Composable
-fun MornyeArtwork(
+fun MusicaArtwork(
     bytes: ByteArray?,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
     maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION
 ) {
-    // Keep bitmap work off the main thread and reuse decoded embedded artwork.
     val bitmap by produceState<Bitmap?>(initialValue = null, bytes, maxDecodeDimension) {
         value = withContext(Dispatchers.IO) {
             decodeArtwork(bytes, maxDecodeDimension.coerceIn(128, NOW_PLAYING_ARTWORK_DECODE_DIMENSION))
@@ -98,7 +91,7 @@ fun MornyeArtwork(
     }
     val decodedBitmap = bitmap
     Box(
-        modifier = modifier.clip(shape).background(MornyeColors.elevated),
+        modifier = modifier.clip(shape).background(MusicaColors.elevated),
         contentAlignment = Alignment.Center
     ) {
         if (decodedBitmap != null && !decodedBitmap.isRecycled) {
@@ -113,17 +106,15 @@ fun MornyeArtwork(
             Icon(
                 Icons.Default.MusicNote,
                 contentDescription = null,
-                tint = MornyeColors.secondary,
+                tint = MusicaColors.secondary,
                 modifier = Modifier.fillMaxSize(0.45f)
             )
         }
     }
 }
 
-
-/** Fetches only the requested track's embedded cover, keeping the library cache lightweight. */
 @Composable
-fun MornyeTrackArtwork(
+fun MusicaTrackArtwork(
     trackUri: String,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
@@ -135,5 +126,5 @@ fun MornyeTrackArtwork(
             runCatching { LocalMusicLibrary(context).artworkFor(trackUri) }.getOrNull()
         }
     }
-    MornyeArtwork(bytes, modifier, shape, maxDecodeDimension)
+    MusicaArtwork(bytes, modifier, shape, maxDecodeDimension)
 }

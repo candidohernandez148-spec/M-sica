@@ -43,7 +43,18 @@ data class LocalTrackEntity(
     val isLossless: Boolean? = null,
     val tagReadVersion: Int = 1,
     @ColumnInfo(defaultValue = "0") val sourceModifiedAt: Long = 0L,
-    @ColumnInfo(defaultValue = "0") val sourceSizeBytes: Long = 0L
+    @ColumnInfo(defaultValue = "0") val sourceSizeBytes: Long = 0L,
+    val sourceTreeUri: String? = null,
+    @ColumnInfo(defaultValue = "0") val lastSeenScanId: Long = 0L
+)
+
+@Entity(tableName = "library_sources")
+data class LibrarySourceEntity(
+    @PrimaryKey val treeUri: String,
+    val displayName: String,
+    val scanId: Long,
+    val scanStatus: String,
+    val lastSuccessfulScanAt: Long
 )
 
 @Entity(tableName = "track_metadata_overrides")
@@ -171,8 +182,29 @@ interface LocalTrackDao {
     @Query("DELETE FROM local_tracks WHERE COALESCE(folderPath, '') = :folderPath OR (:folderPath <> '' AND substr(COALESCE(folderPath, ''), 1, length(:descendantPrefix)) = :descendantPrefix)")
     suspend fun deleteFolderTracks(folderPath: String, descendantPrefix: String): Int
 
+    @Query("UPDATE local_tracks SET sourceTreeUri = :treeUri, lastSeenScanId = :scanId WHERE uri IN (:uris)")
+    suspend fun markSeen(uris: List<String>, treeUri: String, scanId: Long)
+
+    @Query("DELETE FROM local_tracks WHERE sourceTreeUri = :treeUri AND lastSeenScanId <> :scanId")
+    suspend fun deleteTracksNotSeenInCompletedScan(treeUri: String, scanId: Long): Int
+
     @Query("DELETE FROM local_tracks")
     suspend fun deleteAll()
+}
+
+@Dao
+interface LibrarySourceDao {
+    @Query("SELECT * FROM library_sources WHERE treeUri = :treeUri LIMIT 1")
+    suspend fun get(treeUri: String): LibrarySourceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(source: LibrarySourceEntity)
+
+    @Query("UPDATE library_sources SET scanStatus = :status WHERE treeUri = :treeUri")
+    suspend fun setStatus(treeUri: String, status: String)
+
+    @Query("UPDATE library_sources SET scanStatus = 'complete', lastSuccessfulScanAt = :completedAt WHERE treeUri = :treeUri")
+    suspend fun complete(treeUri: String, completedAt: Long)
 }
 
 @Dao
@@ -241,35 +273,43 @@ interface LibraryCollectionsDao {
         TrackMetadataOverrideEntity::class,
         FavoriteTrackEntity::class,
         PlaylistEntity::class,
-        PlaylistTrackEntity::class
+        PlaylistTrackEntity::class,
+        LibrarySourceEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
     abstract fun localTrackDao(): LocalTrackDao
     abstract fun metadataOverrideDao(): TrackMetadataOverrideDao
     abstract fun collectionsDao(): LibraryCollectionsDao
+    abstract fun librarySourceDao(): LibrarySourceDao
 
     companion object {
-        /**
-         * Previous versions stored 256px JPEG copies. Re-read embedded art from
-         * the original audio files so the library keeps the untouched source bytes.
-         */
+        
+
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE local_tracks SET artworkBytes = NULL, tagReadVersion = 0")
             }
         }
 
-        /** Remove lyrics that older versions imported from adjacent sidecar files. */
+        
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE local_tracks SET lyrics = NULL, lyricsSource = NULL WHERE lyricsSource = 'sidecar'")
             }
         }
 
-        /** Store SAF file fingerprints so changed files can be re-indexed incrementally. */
+        
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN sourceTreeUri TEXT")
+                db.execSQL("ALTER TABLE local_tracks ADD COLUMN lastSeenScanId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS library_sources (treeUri TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, scanId INTEGER NOT NULL, scanStatus TEXT NOT NULL, lastSuccessfulScanAt INTEGER NOT NULL)")
+            }
+        }
+
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN sourceModifiedAt INTEGER NOT NULL DEFAULT 0")

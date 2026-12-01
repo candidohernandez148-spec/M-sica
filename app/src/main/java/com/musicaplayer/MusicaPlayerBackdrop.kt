@@ -13,9 +13,8 @@ import kotlinx.coroutines.withContext
 
 private const val BACKDROP_ARTWORK_MAX_DIMENSION = 256
 
-/** Builds the muted cover-derived gradient using a small sampled cover bitmap. */
 @Composable
-fun rememberMornyePlayerBackdrop(artworkBytes: ByteArray?): Brush {
+fun rememberMusicaPlayerBackdrop(artworkBytes: ByteArray?): Brush {
     val coverColor by produceState(Color(0xFF353638), artworkBytes) {
         value = withContext(Dispatchers.Default) {
             val bitmap = artworkBytes?.let { artwork ->
@@ -55,7 +54,7 @@ fun rememberMornyePlayerBackdrop(artworkBytes: ByteArray?): Brush {
         colors = listOf(
             lerp(coverColor, Color(0xFF101113), 0.62f),
             lerp(coverColor, Color(0xFF101113), 0.84f),
-            MornyeColors.background
+            MusicaColors.background
         )
     )
 }

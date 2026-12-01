@@ -5,22 +5,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioFileTypesTest {
-    @Test fun acceptsOnlyRequestedFormats() {
-        listOf("track.flac", "track.m4a", "track.alac", "track.wav", "track.ogg", "track.opus").forEach {
+    @Test fun acceptsOnlyFlacAndMp3() {
+        listOf("track.flac", "track.mp3", "TRACK.MP3").forEach {
             assertTrue(it, AudioFileTypes.isSupportedName(it))
         }
-        listOf("track.mp3", "track.aac", "track.wma", "track.txt").forEach {
+        listOf("track.m4a", "track.alac", "track.wav", "track.ogg", "track.opus",
+            "track.aac", "track.wma", "track.txt").forEach {
             assertFalse(it, AudioFileTypes.isSupportedName(it))
         }
     }
 
-    @Test fun rejectsUnsupportedPickerTypesAndAcceptsKnownAudioMimeTypes() {
+    @Test fun acceptsOnlyFlacAndMp3PickerMimeTypes() {
         assertTrue(AudioFileTypes.isSupported(null, "audio/flac"))
-        assertTrue(AudioFileTypes.isSupported(null, "audio/ogg"))
-        assertTrue(AudioFileTypes.isSupported("track.m4a", "audio/mp4"))
-        assertFalse(AudioFileTypes.isSupported("track.mp3", "audio/mpeg"))
+        assertTrue(AudioFileTypes.isSupported(null, "audio/mpeg"))
+        assertTrue(AudioFileTypes.isSupported("track.mp3", "audio/mpeg"))
         assertFalse(AudioFileTypes.isSupported("track.aac", "audio/aac"))
         assertFalse(AudioFileTypes.isSupported("track.wma", "audio/x-ms-wma"))
+        assertFalse(AudioFileTypes.isSupported("track.m4a", "audio/mp4"))
     }
 
     @Test fun detectsMp3ByExtensionOrMimeType() {

@@ -4,9 +4,10 @@ import android.app.Application
 import android.os.Process
 import kotlin.system.exitProcess
 
-class MornyeApplication : Application() {
+class MusicaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppUpdateScheduler.ensureScheduled(this)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             CrashReporter.recordFatal(this, thread, error)

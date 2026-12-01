@@ -17,10 +17,6 @@ data class DuplicateGroup(
     val tracks: List<DuplicateCandidate>
 )
 
-/**
- * Finds probable duplicate audio files without deleting or modifying anything.
- * Matching requires the same normalized title and artist plus a close duration.
- */
 object DuplicateTrackDetector {
     private const val MIN_DURATION_TOLERANCE_MS = 2_000L
     private const val RELATIVE_DURATION_TOLERANCE = 0.015
