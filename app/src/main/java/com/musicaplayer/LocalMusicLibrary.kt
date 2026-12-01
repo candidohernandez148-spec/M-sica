@@ -562,8 +562,7 @@ class LocalMusicLibrary(private val context: Context) {
                                 }
                         } else {
                             // An unchanged file is still present in this completed
-                            // traversal; record it without decoding its tags/artwork.
-                            seenUris.add(childUri)
+                            // traversal; it was marked above without decoding its tags/artwork.
                         }
                         if (seenUris.size >= 100) flushSeen()
                     }
