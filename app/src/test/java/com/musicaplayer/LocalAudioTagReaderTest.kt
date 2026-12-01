@@ -106,6 +106,74 @@ class LocalAudioTagReaderTest {
         }
     }
 
+    @Test
+    fun readsMp3Id3TagsArtworkAndSynchronizedLyrics() {
+        val frames = listOf(
+            id3Frame("TIT2", textFrame("Tema MP3")),
+            id3Frame("TPE1", textFrame("Artista MP3")),
+            id3Frame("TALB", textFrame("Álbum MP3")),
+            id3Frame("TPE2", textFrame("Artista del álbum")),
+            id3Frame("TCON", textFrame("Rock")),
+            id3Frame("TRCK", textFrame("3/12")),
+            id3Frame("USLT", byteArrayOf(3) + "eng".toByteArray() + byteArrayOf(0) + "Letra normal".toByteArray()),
+            id3Frame("SYLT", byteArrayOf(3) + "eng".toByteArray() + byteArrayOf(2, 1, 0) +
+                "Línea sincronizada".toByteArray() + byteArrayOf(0) + be32(61_250)),
+            id3Frame("APIC", byteArrayOf(3) + "image/png".toByteArray() + byteArrayOf(0, 3, 0) +
+                byteArrayOf(8, 7, 6, 5))
+        ).fold(ByteArrayOutputStream()) { out, frame -> out.apply { write(frame) } }.toByteArray()
+        val result = LocalAudioTagReader.read(id3Tag(frames).inputStream(), "mp3")
+        assertEquals("Tema MP3", result.title)
+        assertEquals("Artista MP3", result.artist)
+        assertEquals("Álbum MP3", result.album)
+        assertEquals("Artista del álbum", result.albumArtist)
+        assertEquals("Rock", result.genre)
+        assertEquals("3/12", result.trackNumber)
+        assertEquals("[01:01.25]Línea sincronizada", result.lyrics)
+        assertEquals(61_250L, LocalLyricsParser.parse(result.lyrics).first().timeMs)
+        assertTrue(result.artwork!!.contentEquals(byteArrayOf(8, 7, 6, 5)))
+    }
+
+    @Test
+    fun readsMp3UnsynchronizedLyricsWhenNoSyltFrameExists() {
+        val frames = id3Frame(
+            "USLT",
+            byteArrayOf(3) + "eng".toByteArray() + byteArrayOf(0) + "Solo texto".toByteArray()
+        )
+        val result = LocalAudioTagReader.read(id3Tag(frames).inputStream(), "mp3")
+        assertEquals("Solo texto", result.lyrics)
+        assertTrue(LocalLyricsParser.parse(result.lyrics).all { it.timeMs == null })
+    }
+
+    @Test
+    fun ignoresMalformedAndUnsupportedMp3MetadataSafely() {
+        val result = LocalAudioTagReader.read(byteArrayOf(1, 2, 3, 4).inputStream(), "mp3")
+        assertTrue(result.values.isEmpty())
+        assertTrue(result.artwork == null)
+        val unsupported = LocalAudioTagReader.read("not an audio file".byteInputStream(), "wav")
+        assertTrue(unsupported.values.isEmpty())
+    }
+
+    private fun textFrame(value: String): ByteArray = byteArrayOf(3) + value.toByteArray(Charsets.UTF_8)
+
+    private fun id3Frame(id: String, body: ByteArray): ByteArray = ByteArrayOutputStream().apply {
+        write(id.toByteArray(Charsets.ISO_8859_1))
+        write(be32(body.size))
+        write(byteArrayOf(0, 0))
+        write(body)
+    }.toByteArray()
+
+    private fun id3Tag(frames: ByteArray): ByteArray {
+        val size = frames.size
+        val header = byteArrayOf(
+            'I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 3, 0, 0,
+            ((size shr 21) and 0x7F).toByte(),
+            ((size shr 14) and 0x7F).toByte(),
+            ((size shr 7) and 0x7F).toByte(),
+            (size and 0x7F).toByte()
+        )
+        return header + frames
+    }
+
     private fun vorbisComments(vararg values: String): ByteArray {
         val out = ByteArrayOutputStream()
         val vendor = "Música".toByteArray()
