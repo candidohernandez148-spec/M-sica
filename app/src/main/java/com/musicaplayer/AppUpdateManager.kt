@@ -1,13 +1,19 @@
 package com.musicaplayer
 
 import android.content.Context
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.content.pm.ServiceInfo
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -121,7 +127,7 @@ class AppUpdateWorker(
             val temporary = File(updateDirectory, "pending-update.apk.part")
             val finalFile = File(updateDirectory, "pending-update.apk")
             temporary.delete()
-            download(selected.second, temporary, selected.third)
+            download(selected.second, temporary, selected.third, selected.first)
             if (!temporary.isFile || temporary.length() < 1024L) {
                 temporary.delete()
                 return@withContext Result.retry()
@@ -159,6 +165,7 @@ class AppUpdateWorker(
                 .putLong("pending_version_code", packageVersionCode(archive))
                 .putString("release_tag", release.optString("tag_name"))
                 .apply()
+            UpdateNotificationManager(applicationContext).showReady(archive.versionName)
             Result.success()
         } catch (_: Exception) {
             Result.retry()
@@ -182,7 +189,11 @@ class AppUpdateWorker(
         }
     }
 
-    private fun download(address: String, destination: File, expectedSize: Long) {
+    private suspend fun download(address: String, destination: File, expectedSize: Long, archiveName: String) {
+        val notifications = UpdateNotificationManager(applicationContext)
+        var lastPercent = -1
+        var lastUpdateAt = 0L
+        setForeground(notifications.progressInfo(archiveName, 0L, expectedSize))
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = 20_000
@@ -193,6 +204,7 @@ class AppUpdateWorker(
         try {
             if (connection.responseCode !in 200..299) error("APK download failed")
             val declaredLength = connection.contentLengthLong
+            val totalExpected = declaredLength.takeIf { it > 0L } ?: expectedSize
             val maximum = 300L * 1024L * 1024L
             if (declaredLength > maximum || expectedSize > maximum) error("APK is too large")
             connection.inputStream.use { input ->
@@ -200,12 +212,22 @@ class AppUpdateWorker(
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {
+                        if (isStopped) throw kotlinx.coroutines.CancellationException("Update download cancelled")
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
                         if (total > maximum) error("APK is too large")
                         output.write(buffer, 0, count)
+                        val percent = if (totalExpected > 0L) ((total * 100L) / totalExpected).toInt().coerceIn(0, 99) else -1
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (percent != lastPercent || now - lastUpdateAt >= 750L) {
+                            setForeground(notifications.progressInfo(archiveName, total, totalExpected))
+                            lastPercent = percent
+                            lastUpdateAt = now
+                        }
                     }
+                    output.flush()
+                    setForeground(notifications.progressInfo(archiveName, total, totalExpected, true))
                 }
             }
         } finally {
@@ -317,5 +339,74 @@ object AppUpdateInstaller {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(installIntent)
+    }
+}
+
+private class UpdateNotificationManager(private val context: Context) {
+    private val notificationManager = context.getSystemService(NotificationManager::class.java)
+
+    init {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Actualizaciones de Música", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Progreso de las actualizaciones de Música"
+                    setShowBadge(false)
+                }
+            )
+            notificationManager.createNotificationChannel(
+                NotificationChannel(READY_CHANNEL_ID, "Actualizaciones listas", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Avisos cuando una actualización está lista para instalar"
+                }
+            )
+        }
+    }
+
+    fun progressInfo(name: String, received: Long, total: Long, complete: Boolean = false): ForegroundInfo {
+        val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 100) else -1
+        val text = if (total > 0L) percent.toString() + "% · " + formatBytes(received) + " de " + formatBytes(total) else formatBytes(received) + " descargados"
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(if (complete) "Verificando actualización" else "Descargando actualización de Música")
+            .setContentText(if (complete) "Descarga terminada · Comprobando archivo" else name + " · " + text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (complete) "Descarga terminada. Música está verificando la firma y la integridad del APK." else name + " · " + text))
+            .setProgress(100, if (percent >= 0) percent else 0, percent < 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .build()
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        return ForegroundInfo(PROGRESS_NOTIFICATION_ID, notification, serviceType)
+    }
+
+    fun showReady(version: String) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) ?: return
+        val pendingIntent = PendingIntent.getActivity(
+            context, READY_REQUEST_CODE, launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, READY_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Actualización lista para instalar")
+            .setContentText("Música " + version + " ya está descargada. Toca para instalar.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("La versión " + version + " de Música está lista. Toca esta notificación para abrir Música y continuar con la instalación."))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching { androidx.core.app.NotificationManagerCompat.from(context).notify(READY_NOTIFICATION_ID, notification) }
+    }
+
+    private fun formatBytes(value: Long): String {
+        val mb = value / (1024.0 * 1024.0)
+        return if (mb >= 1.0) String.format(java.util.Locale.ROOT, "%.1f MB", mb) else (value / 1024L).coerceAtLeast(0L).toString() + " KB"
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "app_update_progress"
+        private const val READY_CHANNEL_ID = "app_update_ready"
+        private const val PROGRESS_NOTIFICATION_ID = 7401
+        private const val READY_NOTIFICATION_ID = 7402
+        private const val READY_REQUEST_CODE = 7403
     }
 }
