@@ -659,6 +659,7 @@ private fun MusicaMusicApp(player: MediaController) {
         exit = fadeOut(tween(160))
     ) {
     Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp)) {
+        if (activeTab == "Inicio") {
         Row(
             Modifier.fillMaxWidth().padding(
                 top = if (activeTab == "Buscar") 1.dp else 6.dp,
@@ -725,7 +726,8 @@ private fun MusicaMusicApp(player: MediaController) {
                     )
                 }
             }
-        }
+
+        }        }
         if (tracks.isNotEmpty() && activeTab == "Buscar") {
             OutlinedTextField(
                 value = query,
