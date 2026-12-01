@@ -438,6 +438,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     LaunchedEffect(Unit) {
+        MusicLibraryScanScheduler.ensureScheduled(context)
         favoriteUris = runCatching { library.collections.favoriteUris().toSet() }
             .getOrDefault(emptySet())
 
