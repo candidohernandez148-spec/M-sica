@@ -1,5 +1,9 @@
 package com.musicaplayer
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -23,6 +27,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
@@ -176,6 +181,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MusicaMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val library = remember(context) { LocalMusicLibrary(context) }
     val scope = rememberCoroutineScope()
     val searchFocusRequester = remember { FocusRequester() }
