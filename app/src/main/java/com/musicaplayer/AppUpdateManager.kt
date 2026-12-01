@@ -159,13 +159,16 @@ class AppUpdateWorker(
                 temporary.delete()
                 return@withContext Result.retry()
             }
+            val versionLabel = archive.versionName
+                ?: release.optString("tag_name").takeIf { it.isNotBlank() }
+                ?: "nueva versión"
             applicationContext.getSharedPreferences("app_update_state", Context.MODE_PRIVATE)
                 .edit()
-                .putString("pending_version_name", archive.versionName)
+                .putString("pending_version_name", versionLabel)
                 .putLong("pending_version_code", packageVersionCode(archive))
                 .putString("release_tag", release.optString("tag_name"))
                 .apply()
-            UpdateNotificationManager(applicationContext).showReady(archive.versionName)
+            UpdateNotificationManager(applicationContext).showReady(versionLabel)
             Result.success()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
