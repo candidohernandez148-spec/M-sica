@@ -870,7 +870,7 @@ private fun MornyeMusicApp(player: MediaController) {
                     items(categories, key = { it.first }) { item ->
                         MornyeGlassSurface(
                             color = MornyeColors.surface,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
                                 pushNavigationState()
                                 section = item.second.first
@@ -891,7 +891,12 @@ private fun MornyeMusicApp(player: MediaController) {
                                     "Duplicados" -> Icons.Default.ContentCopy
                                     else -> Icons.Default.Edit
                                 }
-                                Icon(categoryIcon, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(25.dp))
+                                Box(
+                                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MornyeColors.elevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(categoryIcon, contentDescription = null, tint = MornyeColors.accent, modifier = Modifier.size(22.dp))
+                                }
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                     Text(item.first, color = MornyeColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text(item.second.second, color = MornyeColors.secondary, fontSize = 12.sp)
