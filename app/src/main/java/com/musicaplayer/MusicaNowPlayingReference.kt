@@ -60,7 +60,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 
 @Composable
-fun MornyeNowPlayingReference(
+fun MusicaNowPlayingReference(
     player: MediaController,
     title: String,
     artist: String,
@@ -110,7 +110,7 @@ fun MornyeNowPlayingReference(
     Column(
         Modifier.fillMaxSize()
             .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
-            .background(rememberMornyePlayerBackdrop(artworkBytes))
+            .background(rememberMusicaPlayerBackdrop(artworkBytes))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 26.dp)
     ) {
@@ -120,11 +120,11 @@ fun MornyeNowPlayingReference(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = handleBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.text)
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MusicaColors.text)
             }
             Text(
                 "EN REPRODUCCIÓN",
-                color = MornyeColors.secondary,
+                color = MusicaColors.secondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.8.sp
@@ -133,9 +133,9 @@ fun MornyeNowPlayingReference(
         }
 
         if (showQueue) {
-            MornyeSectionHeader("A continuación")
+            MusicaSectionHeader("A continuación")
             if (player.mediaItemCount == 0) {
-                Text("La cola está vacía", color = MornyeColors.secondary, modifier = Modifier.padding(vertical = 28.dp))
+                Text("La cola está vacía", color = MusicaColors.secondary, modifier = Modifier.padding(vertical = 28.dp))
             } else {
                 val queueItems = remember(queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it) } }
                 androidx.compose.foundation.lazy.LazyColumn(
@@ -147,26 +147,26 @@ fun MornyeNowPlayingReference(
                         val current = index == player.currentMediaItemIndex
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (current) MornyeColors.elevated else Color.Transparent)
+                                .background(if (current) MusicaColors.elevated else Color.Transparent)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (current) MornyeColors.accent else MornyeColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.mediaMetadata.artist?.toString().orEmpty(), color = MornyeColors.secondary, fontSize = 12.sp)
+                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (current) MusicaColors.accent else MusicaColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.mediaMetadata.artist?.toString().orEmpty(), color = MusicaColors.secondary, fontSize = 12.sp)
                             }
                             IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MornyeColors.text)
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MusicaColors.text)
                             }
                         }
                     }
                 }
             }
         } else if (showLyrics) {
-            MornyeLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
+            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
-            MornyeArtwork(
+            MusicaArtwork(
                 artworkBytes,
                 Modifier.size(artworkSize).align(Alignment.CenterHorizontally)
                     .shadow(26.dp, RoundedCornerShape(30.dp)),
@@ -179,7 +179,7 @@ fun MornyeNowPlayingReference(
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         title,
-                        color = MornyeColors.text,
+                        color = MusicaColors.text,
                         fontSize = 20.sp,
                         lineHeight = 24.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -189,7 +189,7 @@ fun MornyeNowPlayingReference(
                     )
                     Text(
                         artist,
-                        color = MornyeColors.secondary,
+                        color = MusicaColors.secondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
@@ -201,7 +201,7 @@ fun MornyeNowPlayingReference(
                     Icon(
                         if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
-                        tint = if (isFavorite) MornyeColors.accent else MornyeColors.text,
+                        tint = if (isFavorite) MusicaColors.accent else MusicaColors.text,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -215,17 +215,17 @@ fun MornyeNowPlayingReference(
                 Icon(
                     Icons.Default.GraphicEq,
                     contentDescription = null,
-                    tint = MornyeColors.secondary,
+                    tint = MusicaColors.secondary,
                     modifier = Modifier.size(13.dp)
                 )
-                MornyeGlassSurface(
-                    color = MornyeColors.surface.copy(alpha = 0.72f),
+                MusicaGlassSurface(
+                    color = MusicaColors.surface.copy(alpha = 0.72f),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.padding(start = 5.dp).width(64.dp)
                 ) {
                     Text(
                         audioFormat,
-                        color = MornyeColors.secondary,
+                        color = MusicaColors.secondary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -242,14 +242,14 @@ fun MornyeNowPlayingReference(
                 onValueChangeFinished = { player.seekTo(seekPosition.toLong()); isSeeking = false },
                 valueRange = 0f..duration.coerceAtLeast(1f),
                 colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = MornyeColors.accent,
-                    activeTrackColor = MornyeColors.accent,
-                    inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.28f)
+                    thumbColor = MusicaColors.accent,
+                    activeTrackColor = MusicaColors.accent,
+                    inactiveTrackColor = MusicaColors.secondary.copy(alpha = 0.28f)
                 )
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatNowPlayingTime(displayedPosition), color = MornyeColors.secondary, fontSize = 12.sp)
-                Text("-${formatNowPlayingTime((duration - displayedPosition).coerceAtLeast(0f))}", color = MornyeColors.secondary, fontSize = 12.sp)
+                Text(formatNowPlayingTime(displayedPosition), color = MusicaColors.secondary, fontSize = 12.sp)
+                Text("-${formatNowPlayingTime((duration - displayedPosition).coerceAtLeast(0f))}", color = MusicaColors.secondary, fontSize = 12.sp)
             }
 
             Row(
@@ -258,29 +258,29 @@ fun MornyeNowPlayingReference(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (player.shuffleModeEnabled) MornyeColors.accent else MornyeColors.text, modifier = Modifier.size(25.dp))
+                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
                 }
                 IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
                 }
-                MornyeGlassSurface(
-                    color = MornyeColors.accent,
+                MusicaGlassSurface(
+                    color = MusicaColors.accent,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.size(70.dp).shadow(12.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
                 ) {
                     Box(
-                        Modifier.fillMaxSize().background(MornyeColors.accent)
+                        Modifier.fillMaxSize().background(MusicaColors.accent)
                             .clip(RoundedCornerShape(50))
                             .then(Modifier),
                         contentAlignment = Alignment.Center
                     ) {
                         IconButton(onClick = { if (isPlaying) player.pause() else player.play() }, modifier = Modifier.fillMaxSize()) {
-                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir", tint = MornyeColors.background, modifier = Modifier.size(38.dp))
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir", tint = MusicaColors.background, modifier = Modifier.size(38.dp))
                         }
                     }
                 }
                 IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(54.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MornyeColors.text, modifier = Modifier.size(40.dp))
+                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
                 }
                 IconButton(onClick = {
                     player.repeatMode = when (player.repeatMode) {
@@ -290,23 +290,23 @@ fun MornyeNowPlayingReference(
                     }
                 }) {
                     val icon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                    Icon(icon, contentDescription = "Repetición", tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MornyeColors.text else MornyeColors.accent, modifier = Modifier.size(24.dp))
+                    Icon(icon, contentDescription = "Repetición", tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MusicaColors.text else MusicaColors.accent, modifier = Modifier.size(24.dp))
                 }
             }
 
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.VolumeDown, contentDescription = "Volumen bajo", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
+                Icon(Icons.Default.VolumeDown, contentDescription = "Volumen bajo", tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
                 Slider(
                     value = volume,
                     onValueChange = { volume = it; player.volume = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                     colors = androidx.compose.material3.SliderDefaults.colors(
-                        thumbColor = MornyeColors.accent,
-                        activeTrackColor = MornyeColors.accent.copy(alpha = 0.78f),
-                        inactiveTrackColor = MornyeColors.secondary.copy(alpha = 0.22f)
+                        thumbColor = MusicaColors.accent,
+                        activeTrackColor = MusicaColors.accent.copy(alpha = 0.78f),
+                        inactiveTrackColor = MusicaColors.secondary.copy(alpha = 0.22f)
                     )
                 )
-                Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MornyeColors.secondary, modifier = Modifier.size(21.dp))
+                Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp),
@@ -314,18 +314,18 @@ fun MornyeNowPlayingReference(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { showLyrics = true }) {
-                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MornyeColors.secondary else MornyeColors.text, modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MusicaColors.secondary else MusicaColors.text, modifier = Modifier.size(27.dp))
                 }
                 IconButton(onClick = { showAudioSettings = true }) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = "Audio y salida", tint = MornyeColors.text, modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.GraphicEq, contentDescription = "Audio y salida", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
                 }
                 IconButton(onClick = onQueue) {
-                    Icon(Icons.Default.QueueMusic, contentDescription = "Cola de reproducción", tint = MornyeColors.text, modifier = Modifier.size(27.dp))
+                    Icon(Icons.Default.QueueMusic, contentDescription = "Cola de reproducción", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
                 }
             }
         }
     }
-    if (showAudioSettings) MornyeAudioSettingsDialog(onDismiss = { showAudioSettings = false })
+    if (showAudioSettings) MusicaAudioSettingsDialog(onDismiss = { showAudioSettings = false })
 }
 
 private fun formatNowPlayingTime(milliseconds: Float): String {

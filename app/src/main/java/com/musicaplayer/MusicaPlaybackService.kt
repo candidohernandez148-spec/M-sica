@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 
 /** Local playback service with a restorable queue and persistent audio preferences. */
 @UnstableApi
-class MornyePlaybackService : MediaSessionService() {
+class MusicaPlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var equalizer: Equalizer? = null
     private var latestEqualizerPreferences = EqualizerPreferences()
@@ -77,23 +77,23 @@ class MornyePlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
-            PlaybackSettings.observe(this@MornyePlaybackService).collectLatest { preferences ->
+            PlaybackSettings.observe(this@MusicaPlaybackService).collectLatest { preferences ->
                 runCatching { player.setPlaybackSpeed(preferences.speed) }
                 preferences.sleepTimerEndAt?.let { endAt ->
                     val remaining = endAt - System.currentTimeMillis()
                     if (remaining <= 0L) {
                         player.pause()
-                        runCatching { PlaybackSettings.setSleepTimerEndAt(this@MornyePlaybackService, null) }
+                        runCatching { PlaybackSettings.setSleepTimerEndAt(this@MusicaPlaybackService, null) }
                     } else {
                         delay(remaining)
                         player.pause()
-                        PlaybackSettings.setSleepTimerEndAt(this@MornyePlaybackService, null)
+                        PlaybackSettings.setSleepTimerEndAt(this@MusicaPlaybackService, null)
                     }
                 }
             }
         }
         serviceScope.launch {
-            EqualizerSettings.observe(this@MornyePlaybackService).collectLatest { preferences ->
+            EqualizerSettings.observe(this@MusicaPlaybackService).collectLatest { preferences ->
                 latestEqualizerPreferences = preferences
                 applyEqualizer(preferences, player)
             }

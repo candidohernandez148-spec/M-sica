@@ -30,7 +30,7 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".MornyePlaybackService"
+            android:name=".MusicaPlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

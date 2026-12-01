@@ -84,7 +84,7 @@ private fun decodeArtwork(bytes: ByteArray?, maxDimension: Int): Bitmap? {
 }
 
 @Composable
-fun MornyeArtwork(
+fun MusicaArtwork(
     bytes: ByteArray?,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
@@ -98,7 +98,7 @@ fun MornyeArtwork(
     }
     val decodedBitmap = bitmap
     Box(
-        modifier = modifier.clip(shape).background(MornyeColors.elevated),
+        modifier = modifier.clip(shape).background(MusicaColors.elevated),
         contentAlignment = Alignment.Center
     ) {
         if (decodedBitmap != null && !decodedBitmap.isRecycled) {
@@ -113,7 +113,7 @@ fun MornyeArtwork(
             Icon(
                 Icons.Default.MusicNote,
                 contentDescription = null,
-                tint = MornyeColors.secondary,
+                tint = MusicaColors.secondary,
                 modifier = Modifier.fillMaxSize(0.45f)
             )
         }
@@ -123,7 +123,7 @@ fun MornyeArtwork(
 
 /** Fetches only the requested track's embedded cover, keeping the library cache lightweight. */
 @Composable
-fun MornyeTrackArtwork(
+fun MusicaTrackArtwork(
     trackUri: String,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
@@ -135,5 +135,5 @@ fun MornyeTrackArtwork(
             runCatching { LocalMusicLibrary(context).artworkFor(trackUri) }.getOrNull()
         }
     }
-    MornyeArtwork(bytes, modifier, shape, maxDecodeDimension)
+    MusicaArtwork(bytes, modifier, shape, maxDecodeDimension)
 }

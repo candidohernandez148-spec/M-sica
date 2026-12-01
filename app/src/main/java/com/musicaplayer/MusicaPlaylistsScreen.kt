@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
-fun MornyePlaylistsScreen(
+fun MusicaPlaylistsScreen(
     tracks: List<LocalMusicTrack>,
     collections: LibraryCollectionsRepository,
     onPlay: (LocalMusicTrack) -> Unit,
@@ -65,35 +65,35 @@ fun MornyePlaylistsScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (selectedPlaylist != null) {
                 IconButton(onClick = { selectedPlaylist = null; playlistUris = emptyList() }) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MornyeColors.accent)
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MusicaColors.accent)
                 }
             }
             Text(
                 selectedPlaylist?.name ?: "Tus listas",
-                color = MornyeColors.text,
+                color = MusicaColors.text,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
             if (selectedPlaylist == null) {
                 IconButton(onClick = { playlistName = ""; showCreate = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Crear lista", tint = MornyeColors.accent)
+                    Icon(Icons.Default.Add, contentDescription = "Crear lista", tint = MusicaColors.accent)
                 }
             } else {
                 IconButton(onClick = { showAddTracks = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Añadir canciones", tint = MornyeColors.accent)
+                    Icon(Icons.Default.Add, contentDescription = "Añadir canciones", tint = MusicaColors.accent)
                 }
             }
         }
 
         if (selectedPlaylist == null) {
             if (playlists.isEmpty()) {
-                Text("Crea una lista para organizar tu música local.", color = MornyeColors.secondary, modifier = Modifier.padding(vertical = 16.dp))
+                Text("Crea una lista para organizar tu música local.", color = MusicaColors.secondary, modifier = Modifier.padding(vertical = 16.dp))
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(playlists, key = { it.id }) { playlist ->
-                        MornyeGlassSurface(
-                            color = MornyeColors.surface,
+                        MusicaGlassSurface(
+                            color = MusicaColors.surface,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
                                 selectedPlaylist = playlist
@@ -102,15 +102,15 @@ fun MornyePlaylistsScreen(
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(playlist.name, color = MornyeColors.text, fontWeight = FontWeight.SemiBold)
-                                    Text("Lista local", color = MornyeColors.secondary, fontSize = 12.sp)
+                                    Text(playlist.name, color = MusicaColors.text, fontWeight = FontWeight.SemiBold)
+                                    Text("Lista local", color = MusicaColors.secondary, fontSize = 12.sp)
                                 }
                                 IconButton(onClick = {
                                     scope.launch {
                                         collections.deletePlaylist(playlist.id)
                                         refreshPlaylists()
                                     }
-                                }) { Icon(Icons.Default.Delete, contentDescription = "Eliminar lista", tint = MornyeColors.secondary) }
+                                }) { Icon(Icons.Default.Delete, contentDescription = "Eliminar lista", tint = MusicaColors.secondary) }
                             }
                         }
                     }
@@ -119,25 +119,25 @@ fun MornyePlaylistsScreen(
         } else {
             val playlistTracks = playlistUris.mapNotNull { uri -> tracks.firstOrNull { it.uri.toString() == uri } }
             if (playlistTracks.isEmpty()) {
-                Text("Esta lista está vacía. Añade canciones de tu biblioteca.", color = MornyeColors.secondary, modifier = Modifier.padding(vertical = 16.dp))
+                Text("Esta lista está vacía. Añade canciones de tu biblioteca.", color = MusicaColors.secondary, modifier = Modifier.padding(vertical = 16.dp))
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(playlistTracks, key = { it.uri.toString() }) { track ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MornyeTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
+                            MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
                             Column(Modifier.weight(1f).clickable { onPlay(track) }) {
-                                Text(track.title, color = MornyeColors.text, fontWeight = FontWeight.Medium, maxLines = 1)
-                                Text(track.artist, color = MornyeColors.secondary, fontSize = 12.sp, maxLines = 1)
+                                Text(track.title, color = MusicaColors.text, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
                             }
                             IconButton(onClick = { onPlay(track) }) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir", tint = MornyeColors.accent)
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir", tint = MusicaColors.accent)
                             }
                             IconButton(onClick = {
                                 scope.launch {
                                     collections.removeTrack(selectedPlaylist!!.id, track.uri.toString())
                                     refreshPlaylistTracks(selectedPlaylist!!)
                                 }
-                            }) { Icon(Icons.Default.Delete, contentDescription = "Quitar de la lista", tint = MornyeColors.secondary) }
+                            }) { Icon(Icons.Default.Delete, contentDescription = "Quitar de la lista", tint = MusicaColors.secondary) }
                         }
                     }
                 }
@@ -148,7 +148,7 @@ fun MornyePlaylistsScreen(
     if (showCreate) {
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+            containerColor = MusicaColors.surface.copy(alpha = 0.94f),
             tonalElevation = 0.dp,
             title = { Text("Nueva lista") },
             text = {
@@ -175,7 +175,7 @@ fun MornyePlaylistsScreen(
     if (showAddTracks && selectedPlaylist != null) {
         AlertDialog(
             onDismissRequest = { showAddTracks = false },
-            containerColor = MornyeColors.surface.copy(alpha = 0.94f),
+            containerColor = MusicaColors.surface.copy(alpha = 0.94f),
             tonalElevation = 0.dp,
             title = { Text("Añadir canciones") },
             text = {
@@ -194,10 +194,10 @@ fun MornyePlaylistsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(track.title, color = MornyeColors.text, maxLines = 1)
-                                Text(track.artist, color = MornyeColors.secondary, fontSize = 12.sp)
+                                Text(track.title, color = MusicaColors.text, maxLines = 1)
+                                Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp)
                             }
-                            Text(if (alreadyAdded) "Añadida" else "Añadir", color = MornyeColors.accent, fontSize = 12.sp)
+                            Text(if (alreadyAdded) "Añadida" else "Añadir", color = MusicaColors.accent, fontSize = 12.sp)
                         }
                     }
                 }

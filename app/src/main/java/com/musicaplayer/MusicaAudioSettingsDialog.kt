@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
-fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
+fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var playback by remember { mutableStateOf(PlaybackPreferences()) }
@@ -43,21 +43,21 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MornyeColors.surface,
+        containerColor = MusicaColors.surface,
         tonalElevation = 8.dp,
         shape = RoundedCornerShape(28.dp),
-        title = { Text("Audio y reproducción", fontWeight = FontWeight.Bold, color = MornyeColors.text) },
+        title = { Text("Audio y reproducción", fontWeight = FontWeight.Bold, color = MusicaColors.text) },
         text = {
             Column(
                 Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Temporizador", fontWeight = FontWeight.SemiBold, color = MornyeColors.text)
+                Text("Temporizador", fontWeight = FontWeight.SemiBold, color = MusicaColors.text)
                 Text(
                     playback.sleepTimerEndAt?.let { endAt ->
                         "Se detendrá en aproximadamente ${((endAt - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L)} min"
                     } ?: "Sin temporizador activo",
-                    fontSize = 12.sp, color = MornyeColors.secondary
+                    fontSize = 12.sp, color = MusicaColors.secondary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf(15, 30, 45, 60).forEach { minutes ->
@@ -93,7 +93,7 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
                 Text(
                     "Positivo: retrasa la letra. Negativo: la adelanta.",
                     fontSize = 12.sp,
-                    color = MornyeColors.secondary
+                    color = MusicaColors.secondary
                 )
                 Slider(
                     value = playback.lyricsOffsetMs.toFloat(),
@@ -108,13 +108,13 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
                     steps = 99
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MornyeColors.text)
+                    Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MusicaColors.text)
                     Checkbox(checked = equalizer.enabled, onCheckedChange = { enabled ->
                         equalizer = equalizer.copy(enabled = enabled)
                         scope.launch { EqualizerSettings.save(context, equalizer) }
                     })
                 }
-                Text("Preajustes", fontSize = 12.sp, color = MornyeColors.secondary)
+                Text("Preajustes", fontSize = 12.sp, color = MusicaColors.secondary)
                 EqualizerPresets.values.keys.chunked(3).forEach { presets ->
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         presets.forEach { preset ->
@@ -128,7 +128,7 @@ fun MornyeAudioSettingsDialog(onDismiss: () -> Unit) {
                 }
                 Text(
                     "El ecualizador depende del efecto de audio disponible en Android y de la ruta de salida.",
-                    fontSize = 11.sp, color = MornyeColors.secondary
+                    fontSize = 11.sp, color = MusicaColors.secondary
                 )
             }
         },
