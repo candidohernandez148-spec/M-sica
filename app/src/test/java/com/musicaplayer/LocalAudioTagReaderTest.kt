@@ -134,6 +134,19 @@ class LocalAudioTagReaderTest {
     }
 
     @Test
+    fun readsMp3Id3v24SynchsafeFrameSizes() {
+        val frames = id3FrameV24("TIT2", textFrame("ID3 versión 2.4")) +
+            id3FrameV24(
+                "SYLT",
+                byteArrayOf(3) + "eng".toByteArray() + byteArrayOf(2, 1, 0) +
+                    "Primera línea".toByteArray() + byteArrayOf(0) + be32(2_500)
+            )
+        val result = LocalAudioTagReader.read(id3Tag(frames, version = 4).inputStream(), "mp3")
+        assertEquals("ID3 versión 2.4", result.title)
+        assertEquals("[00:02.50]Primera línea", result.lyrics)
+    }
+
+    @Test
     fun readsMp3UnsynchronizedLyricsWhenNoSyltFrameExists() {
         val frames = id3Frame(
             "USLT",
@@ -162,10 +175,22 @@ class LocalAudioTagReaderTest {
         write(body)
     }.toByteArray()
 
-    private fun id3Tag(frames: ByteArray): ByteArray {
+    private fun id3FrameV24(id: String, body: ByteArray): ByteArray = ByteArrayOutputStream().apply {
+        write(id.toByteArray(Charsets.ISO_8859_1))
+        write(byteArrayOf(
+            ((body.size shr 21) and 0x7F).toByte(),
+            ((body.size shr 14) and 0x7F).toByte(),
+            ((body.size shr 7) and 0x7F).toByte(),
+            (body.size and 0x7F).toByte()
+        ))
+        write(byteArrayOf(0, 0))
+        write(body)
+    }.toByteArray()
+
+    private fun id3Tag(frames: ByteArray, version: Int = 3): ByteArray {
         val size = frames.size
         val header = byteArrayOf(
-            'I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 3, 0, 0,
+            'I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), version.toByte(), 0, 0,
             ((size shr 21) and 0x7F).toByte(),
             ((size shr 14) and 0x7F).toByte(),
             ((size shr 7) and 0x7F).toByte(),
