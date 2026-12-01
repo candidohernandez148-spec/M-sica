@@ -98,8 +98,8 @@ class LocalAudioTagReaderTest {
     }
 
     @Test
-    fun ignoresEveryNonFlacTagReaderRequest() {
-        listOf("mp3", "m4a", "alac", "wav", "ogg", "opus").forEach { extension ->
+    fun ignoresUnsupportedTagReaderRequests() {
+        listOf("m4a", "alac", "wav", "ogg", "opus").forEach { extension ->
             val result = LocalAudioTagReader.read("not a flac file".byteInputStream(), extension)
             assertTrue("$extension should not be parsed", result.values.isEmpty())
             assertFalse("$extension should not return artwork", result.artwork != null)
