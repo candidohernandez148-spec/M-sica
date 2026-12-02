@@ -32,6 +32,7 @@ import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.library.MusicaTrackArtwork
+import com.musicaplayer.feature.library.MusicaTrackRow
 import com.musicaplayer.ui.theme.bouncePress
 
 @Composable
@@ -120,23 +121,23 @@ fun MusicaHomeScreen(
                         Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir playlist", tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
                     }
                 }
-                item {
-                    Text(
-                        "Escucha rápida",
-                        color = MusicaColors.text,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                items(highlights, key = { it.uri.toString() }) { track ->
-                    MusicaTrackRow(
-                        track,
-                        isFavorite = track.uri.toString() in favoriteUris,
-                        onFavorite = { onFavorite(track) }
-                    ) {
-                        onPlayTrack(track, highlights)
-                    }
+            }
+            item {
+                Text(
+                    "Escucha rápida",
+                    color = MusicaColors.text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            items(highlights, key = { it.uri.toString() }) { track ->
+                MusicaTrackRow(
+                    track,
+                    isFavorite = track.uri.toString() in favoriteUris,
+                    onFavorite = { onFavorite(track) }
+                ) {
+                    onPlayTrack(track, highlights)
                 }
             }
         }

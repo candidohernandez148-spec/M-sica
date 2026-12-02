@@ -796,7 +796,10 @@ private fun MusicaMusicApp(player: MediaController) {
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
-                    onClick = { showSettingsScreen = true },
+                    onClick = {
+                        keyboardController?.hide()
+                        showSettingsScreen = true
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
