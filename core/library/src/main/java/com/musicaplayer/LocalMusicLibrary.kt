@@ -476,7 +476,7 @@ class LocalMusicLibrary(private val context: Context) {
         val folderScope = selectedFolderScope(documentId) ?: return scan(selectedTree)
         return scanMutex.withLock {
         withContext(Dispatchers.IO) {
-            val sourceKey = "mediastore://selected-folder"
+            val sourceKey = "selected-folder"
             val sourceDao = database.librarySourceDao()
             val previousSource = sourceDao.get(sourceKey)
             val scanId = maxOf(System.currentTimeMillis(), (previousSource?.scanId ?: 0L) + 1L)
@@ -565,7 +565,7 @@ class LocalMusicLibrary(private val context: Context) {
 
     private suspend fun scanInternal(treeUri: Uri): List<LocalMusicTrack> = withContext(Dispatchers.IO) {
         val (root, rootChildren) = resolveReadableSafLibraryRoot(context, treeUri)
-        val treeKey = treeUri.toString()
+        val treeKey = "selected-folder"
         val sourceDao = database.librarySourceDao()
         val previousSource = sourceDao.get(treeKey)
         val scanId = maxOf(System.currentTimeMillis(), (previousSource?.scanId ?: 0L) + 1L)
