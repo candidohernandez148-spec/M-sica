@@ -1,0 +1,200 @@
+package com.musicaplayer.feature.library
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.musicaplayer.LocalMusicTrack
+import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.ui.theme.bouncePress
+
+@Composable
+fun MusicaLibraryCategoriesScreen(
+    onOpenCategory: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val categories = listOf(
+        "Canciones" to ("Pistas" to "Todas las canciones de tu dispositivo"),
+        "Álbumes" to ("Álbumes" to "Explora por portada y álbum"),
+        "Artistas" to ("Artistas" to "Toda tu música por intérprete"),
+        "Géneros" to ("Géneros" to "Organiza por estilo musical"),
+        "Favoritos" to ("Favoritos" to "Tus canciones favoritas"),
+        "Listas" to ("Listas" to "Tus listas de reproducción"),
+        "Duplicados" to ("Duplicados" to "Revisa posibles canciones repetidas"),
+        "Metadatos" to ("Metadatos" to "Edita título, artista y álbum")
+    )
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(categories, key = { it.first }) { item ->
+            MusicaGlassSurface(
+                color = MusicaColors.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().bouncePress(0.985f)
+                    .clickable { onOpenCategory(item.second.first) }
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val categoryIcon = when (item.first) {
+                        "Canciones" -> Icons.Default.MusicNote
+                        "Álbumes" -> Icons.Default.Album
+                        "Artistas" -> Icons.Default.Person
+                        "Géneros" -> Icons.Default.Category
+                        "Favoritos" -> Icons.Default.Favorite
+                        "Listas" -> Icons.Default.MusicNote
+                        "Duplicados" -> Icons.Default.ContentCopy
+                        else -> Icons.Default.Edit
+                    }
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MusicaColors.elevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(categoryIcon, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(item.first, color = MusicaColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(item.second.second, color = MusicaColors.secondary, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Abrir categoría", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MusicaAlbumGrid(
+    albums: List<Pair<Pair<String, String>, List<LocalMusicTrack>>>,
+    onOpenAlbum: (Pair<String, String>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 148.dp),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        gridItems(albums, key = { it.first.toString() }) { album ->
+            val first = album.second.firstOrNull()
+            if (first != null) {
+                Column(
+                    Modifier.fillMaxWidth().bouncePress(0.985f)
+                        .clickable { onOpenAlbum(album.first) }
+                ) {
+                    MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
+                    Text(album.first.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    Text(album.first.second, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MusicaArtistList(
+    artists: List<Pair<String, List<LocalMusicTrack>>>,
+    onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items(artists, key = { it.first }) { artist ->
+            val first = artist.second.firstOrNull()
+            if (first != null) {
+                Row(
+                    Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenArtist(artist.first) }.padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MusicaTrackArtwork(first.uri.toString(), Modifier.size(58.dp), RoundedCornerShape(18.dp), maxDecodeDimension = 384)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(artist.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${artist.second.map { it.album }.distinct().size} álbumes · ${artist.second.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Ver álbumes de ${artist.first}", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MusicaGenreList(
+    genres: List<Pair<String, List<LocalMusicTrack>>>,
+    onOpenGenre: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(genres, key = { it.first }) { genre ->
+            MusicaGlassSurface(
+                color = MusicaColors.surface,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenGenre(genre.first) }
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Category, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(genre.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${genre.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Abrir género", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MusicaFavoritesScreen(
+    tracks: List<LocalMusicTrack>,
+    onFavorite: (LocalMusicTrack) -> Unit,
+    onPlay: (LocalMusicTrack) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (tracks.isEmpty()) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                "Todavía no tienes canciones favoritas. Usa el corazón de una canción para guardarla aquí.",
+                color = MusicaColors.secondary,
+                fontSize = 13.sp
+            )
+        }
+    } else {
+        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(tracks, key = { it.uri.toString() }) { track ->
+                MusicaTrackRow(track, isFavorite = true, onFavorite = { onFavorite(track) }) {
+                    onPlay(track)
+                }
+            }
+        }
+    }
+}
