@@ -12,6 +12,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,12 +62,15 @@ import com.musicaplayer.feature.components.MusicaArtwork
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.MusicaSectionHeader
+import com.musicaplayer.MusicaUiPreferences
 import com.musicaplayer.rememberMusicaPlayerBackdrop
 import com.musicaplayer.edgeSwipeToBack
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +103,9 @@ fun MusicaNowPlayingReference(
     isPlaying: Boolean,
     onFavorite: () -> Unit,
     onArtistClick: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    uiPreferences: MusicaUiPreferences,
     showQueue: Boolean,
     queueVersion: Int,
     onQueue: () -> Unit,
@@ -229,7 +237,42 @@ fun MusicaNowPlayingReference(
                     artwork,
                     Modifier.size(artworkSize)
                         .shadow(24.dp, RoundedCornerShape(26.dp))
-                        .then(coverSharedModifier),
+                        .then(coverSharedModifier)
+                        .pointerInput(uiPreferences.artworkTapAction, uiPreferences.artworkDoubleTapAction) {
+                            detectTapGestures(
+                                onTap = {
+                                    when (uiPreferences.artworkTapAction) {
+                                        "pause" -> if (player.isPlaying) player.pause() else player.play()
+                                        "favorite" -> onFavorite()
+                                    }
+                                },
+                                onDoubleTap = {
+                                    when (uiPreferences.artworkDoubleTapAction) {
+                                        "pause" -> if (player.isPlaying) player.pause() else player.play()
+                                        "favorite" -> onFavorite()
+                                    }
+                                }
+                            )
+                        }
+                        .pointerInput(uiPreferences.artworkSwipeAction) {
+                            var dragDistance = 0f
+                            var handled = false
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragDistance = 0f; handled = false },
+                                onHorizontalDrag = { change, amount ->
+                                    dragDistance += amount
+                                    if (!handled && abs(dragDistance) > 52.dp.toPx()) {
+                                        if (uiPreferences.artworkSwipeAction == "skip") {
+                                            if (dragDistance < 0f) onNext() else onPrevious()
+                                            handled = true
+                                            change.consume()
+                                        }
+                                    }
+                                },
+                                onDragEnd = { dragDistance = 0f; handled = false },
+                                onDragCancel = { dragDistance = 0f; handled = false }
+                            )
+                        },
                     RoundedCornerShape(26.dp),
                     maxDecodeDimension = 1600
                 )
@@ -325,8 +368,10 @@ fun MusicaNowPlayingReference(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
-                    Icon(Icons.Default.Shuffle, contentDescription = if (player.shuffleModeEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
+                if (uiPreferences.nowPlayingShowShuffle) {
+                    IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
+                        Icon(Icons.Default.Shuffle, contentDescription = if (player.shuffleModeEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
+                    }
                 }
                 IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
@@ -350,20 +395,22 @@ fun MusicaNowPlayingReference(
                 IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(54.dp)) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
                 }
-                IconButton(onClick = {
-                    player.repeatMode = when (player.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        else -> Player.REPEAT_MODE_OFF
+                if (uiPreferences.nowPlayingShowRepeat) {
+                    IconButton(onClick = {
+                        player.repeatMode = when (player.repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                    }) {
+                        val icon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                        val repeatDescription = when (player.repeatMode) {
+                            Player.REPEAT_MODE_ALL -> "Repetición de la cola activada"
+                            Player.REPEAT_MODE_ONE -> "Repetición de una canción activada"
+                            else -> "Repetición desactivada"
+                        }
+                        Icon(icon, contentDescription = repeatDescription, tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MusicaColors.text else MusicaColors.accent, modifier = Modifier.size(24.dp))
                     }
-                }) {
-                    val icon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                    val repeatDescription = when (player.repeatMode) {
-                        Player.REPEAT_MODE_ALL -> "Repetición de la cola activada"
-                        Player.REPEAT_MODE_ONE -> "Repetición de una canción activada"
-                        else -> "Repetición desactivada"
-                    }
-                    Icon(icon, contentDescription = repeatDescription, tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MusicaColors.text else MusicaColors.accent, modifier = Modifier.size(24.dp))
                 }
             }
 
@@ -386,14 +433,20 @@ fun MusicaNowPlayingReference(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { showLyrics = true }) {
-                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MusicaColors.secondary else MusicaColors.text, modifier = Modifier.size(27.dp))
+                if (uiPreferences.nowPlayingShowLyrics) {
+                    IconButton(onClick = { showLyrics = true }) {
+                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MusicaColors.secondary else MusicaColors.text, modifier = Modifier.size(27.dp))
+                    }
                 }
-                IconButton(onClick = { showAudioSettings = true }) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = "Audio y salida", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                if (uiPreferences.nowPlayingShowAudio) {
+                    IconButton(onClick = { showAudioSettings = true }) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = "Audio y salida", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                    }
                 }
-                IconButton(onClick = onQueue) {
-                    Icon(Icons.Default.QueueMusic, contentDescription = "Cola de reproducción", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                if (uiPreferences.nowPlayingShowQueue) {
+                    IconButton(onClick = onQueue) {
+                        Icon(Icons.Default.QueueMusic, contentDescription = "Cola de reproducción", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                    }
                 }
             }
         }

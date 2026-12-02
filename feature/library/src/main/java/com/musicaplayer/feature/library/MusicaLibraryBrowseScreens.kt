@@ -214,7 +214,8 @@ fun MusicaFavoritesScreen(
 fun MusicaComposerList(
     composers: List<Pair<String, List<LocalMusicTrack>>>,
     onOpenComposer: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gridLayout: Boolean = false
 ) {
     if (composers.isEmpty()) {
         MusicaEmptyState(
@@ -224,23 +225,42 @@ fun MusicaComposerList(
             modifier = modifier
         )
     } else {
-        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(composers, key = { it.first }) { composer ->
-                val first = composer.second.firstOrNull()
-                Row(
-                    Modifier.fillMaxWidth().bouncePress(0.985f)
-                        .clickable { onOpenComposer(composer.first) }
-                        .padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (first != null) {
-                        MusicaTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(16.dp), maxDecodeDimension = 384)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (gridLayout) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 148.dp),
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                gridItems(composers, key = { it.first }) { composer ->
+                    val first = composer.second.firstOrNull()
+                    Column(
+                        Modifier.fillMaxWidth().bouncePress(0.985f)
+                            .clickable { onOpenComposer(composer.first) }
+                    ) {
+                        if (first != null) MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(18.dp), maxDecodeDimension = 384)
+                        Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
                         Text("${composer.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                }
+            }
+        } else {
+            LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(composers, key = { it.first }) { composer ->
+                    val first = composer.second.firstOrNull()
+                    Row(
+                        Modifier.fillMaxWidth().bouncePress(0.985f)
+                            .clickable { onOpenComposer(composer.first) }
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (first != null) MusicaTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(16.dp), maxDecodeDimension = 384)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${composer.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                    }
                 }
             }
         }

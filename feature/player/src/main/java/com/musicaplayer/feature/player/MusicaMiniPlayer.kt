@@ -68,6 +68,9 @@ fun MusicaMiniPlayer(
     isPlaying: Boolean,
     isPreparing: Boolean,
     shuffleEnabled: Boolean,
+    showShuffleButton: Boolean = true,
+    showPreviousButton: Boolean = false,
+    showNextButton: Boolean = true,
     onOpen: () -> Unit,
     onShuffle: () -> Unit,
     onPlayPause: () -> Unit,
@@ -176,13 +179,15 @@ fun MusicaMiniPlayer(
                             modifier = Modifier.clickable(onClick = onArtistClick)
                         )
                     }
-                    IconButton(onClick = onShuffle, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
-                        Icon(
-                            Icons.Default.Shuffle,
-                            contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
-                            tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    if (showShuffleButton) {
+                        IconButton(onClick = onShuffle, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
+                            Icon(
+                                Icons.Default.Shuffle,
+                                contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
+                                tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onPlayPause,
@@ -205,13 +210,20 @@ fun MusicaMiniPlayer(
                             )
                         }
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
-                        Icon(
-                            Icons.Default.SkipNext,
-                            contentDescription = "Siguiente",
-                            tint = MusicaColors.text,
-                            modifier = Modifier.size(23.dp)
-                        )
+                    if (showPreviousButton) {
+                        IconButton(onClick = onPrevious, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(23.dp))
+                        }
+                    }
+                    if (showNextButton) {
+                        IconButton(onClick = onNext, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = "Siguiente",
+                                tint = MusicaColors.text,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
                     }
                 }
                 val progress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f

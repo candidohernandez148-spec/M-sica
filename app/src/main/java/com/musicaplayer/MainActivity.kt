@@ -161,6 +161,8 @@ import com.musicaplayer.feature.search.MusicaSearchResults
 import com.musicaplayer.feature.folders.MusicaFoldersScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class MusicNavigationSnapshot(
     val activeTab: String,
@@ -238,6 +240,15 @@ private fun openExternalUrl(context: android.content.Context, url: String) {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MusicaMusicApp(player: MediaController) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val uiPreferences by MusicaUiSettings.observe(context).collectAsState(initial = MusicaUiPreferences())
+    MusicaDynamicTheme(uiPreferences) {
+        MusicaMusicAppContent(player, uiPreferences)
+    }
+}
+
+@Composable
+private fun MusicaMusicAppContent(player: MediaController, uiPreferences: MusicaUiPreferences) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val versionName = remember(context) {
         runCatching {
@@ -326,6 +337,36 @@ private fun MusicaMusicApp(player: MediaController) {
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showAudioSettingsDialog by remember { mutableStateOf(false) }
     var showRepositoryPage by remember { mutableStateOf(false) }
+    var styleMessage by remember { mutableStateOf<String?>(null) }
+
+    val exportStyleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(MusicaUiSettings.encodeStyle(uiPreferences).toByteArray(Charsets.UTF_8))
+                    } ?: error("No se pudo abrir el archivo de destino")
+                }
+            }
+            styleMessage = if (result.isSuccess) "Estilo exportado correctamente." else "No se pudo exportar el estilo."
+        }
+    }
+    val importStyleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val imported = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("No se pudo leer el archivo")
+                }
+            }.getOrNull()?.let { MusicaUiSettings.decodeStyle(it, uiPreferences) }
+            if (imported != null) {
+                MusicaUiSettings.save(context, imported)
+                styleMessage = "Estilo importado correctamente."
+            } else {
+                styleMessage = "El archivo no contiene un estilo de Música válido."
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         repeat(120) {
             val downloaded = AppUpdateInstaller.pendingFile(context)
@@ -677,6 +718,13 @@ private fun MusicaMusicApp(player: MediaController) {
         tracks.firstOrNull { it.uri.toString() == currentMediaUri }
     }
     val currentLyrics = currentTrack?.lyrics
+    LaunchedEffect(currentArtworkBytes, uiPreferences.dynamicColors, uiPreferences.styleName, uiPreferences.themeMode) {
+        if (uiPreferences.dynamicColors) {
+            MusicaColors.accentFromArtwork(currentArtworkBytes)?.let(MusicaColors::updateAccent)
+        } else {
+            MusicaColors.updateAccent(MusicaUiSettings.styleAccent(uiPreferences.styleName))
+        }
+    }
     val currentArtworkBytes by produceState<ByteArray?>(
         initialValue = player.mediaMetadata.artworkData,
         currentTrack?.uri?.toString()
@@ -708,6 +756,9 @@ private fun MusicaMusicApp(player: MediaController) {
                 ?: "FORMATO DESCONOCIDO",
             isFavorite = currentTrack?.uri?.toString()?.let { it in favoriteUris } == true,
             isPlaying = isPlaying,
+            onNext = { player.seekToNextMediaItem() },
+            onPrevious = { player.seekToPreviousMediaItem() },
+            uiPreferences = uiPreferences,
             onFavorite = {
                 currentTrack?.uri?.toString()?.let { uri ->
                     scope.launch {
@@ -867,6 +918,11 @@ private fun MusicaMusicApp(player: MediaController) {
         if (showSettingsScreen) {
             MusicaSettingsScreen(
                 currentVersion = versionName,
+                uiPreferences = uiPreferences,
+                styleMessage = styleMessage,
+                onUiPreferencesChange = { updated -> scope.launch { MusicaUiSettings.save(context, updated) } },
+                onImportStyle = { importStyleLauncher.launch(arrayOf("application/json", "text/plain")) },
+                onExportStyle = { exportStyleLauncher.launch("musica-style.json") },
                 checkingUpdates = checkingUpdates,
                 onBack = { showSettingsScreen = false },
                 onOpenAudioSettings = {
@@ -1131,9 +1187,15 @@ private fun MusicaMusicApp(player: MediaController) {
             "Compositores" -> MusicaComposerList(
                 composers = composers.map { it.key to it.value },
                 onOpenComposer = { composer -> pushNavigationState(); selectedComposer = composer },
+                modifier = Modifier.weight(1f),
+                gridLayout = uiPreferences.detailLayout == "grid"
+            )
+            "Audiolibros" -> MusicaAudiobooksScreen(
+                tracks = tracks,
+                layoutMode = uiPreferences.detailLayout,
+                onPlay = { track, queue -> playTrack(track, queue) },
                 modifier = Modifier.weight(1f)
             )
-            "Audiolibros" -> MusicaAudiobooksScreen(modifier = Modifier.weight(1f))
             "Listas" -> {
                 MusicaPlaylistsScreen(
                     tracks = tracks,
@@ -1223,6 +1285,9 @@ private fun MusicaMusicApp(player: MediaController) {
                 isPlaying = isPlaying,
                 isPreparing = isPreparing,
                 shuffleEnabled = shuffleEnabled,
+                showShuffleButton = uiPreferences.miniShowShuffle,
+                showPreviousButton = uiPreferences.miniShowPrevious,
+                showNextButton = uiPreferences.miniShowNext,
                 onOpen = { showPlayer = true },
                 onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
