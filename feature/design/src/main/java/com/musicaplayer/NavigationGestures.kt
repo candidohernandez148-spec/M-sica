@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
-internal fun Modifier.edgeSwipeToBack(key: Any?, onBack: () -> Unit): Modifier = pointerInput(key) {
+fun Modifier.edgeSwipeToBack(key: Any?, onBack: () -> Unit): Modifier = pointerInput(key) {
     var startX = 0f
     var dragDistance = 0f
     var triggered = false

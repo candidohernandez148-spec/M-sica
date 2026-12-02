@@ -130,6 +130,7 @@ import com.musicaplayer.ui.theme.Motion
 import com.musicaplayer.feature.settings.MusicaAboutScreen
 import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
 import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
+import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -645,7 +646,10 @@ private fun MusicaMusicApp(player: MediaController) {
             showQueue = showQueue,
             queueVersion = queueVersion,
             onQueue = { showQueue = !showQueue },
-            onBack = { showQueue = false; showPlayer = false }
+            onBack = { showQueue = false; showPlayer = false },
+            artwork = { bytes, modifier, shape, maxDimension -> MusicaArtwork(bytes, modifier, shape, maxDimension) },
+            lyricsPanel = { lyrics, currentPosition, offset, modifier -> MusicaLyricsPanel(lyrics, currentPosition, offset, modifier) },
+            audioSettings = { onDismiss -> MusicaAudioSettingsDialog(onDismiss) }
         )
     }
 

@@ -1,4 +1,4 @@
-package com.musicaplayer
+package com.musicaplayer.feature.player
 
 import androidx.activity.compose.BackHandler
 
@@ -56,6 +56,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.MusicaSectionHeader
+import com.musicaplayer.rememberMusicaPlayerBackdrop
+import com.musicaplayer.edgeSwipeToBack
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -93,7 +99,10 @@ fun MusicaNowPlayingReference(
     showQueue: Boolean,
     queueVersion: Int,
     onQueue: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    artwork: @Composable (ByteArray?, Modifier, Shape, Int) -> Unit,
+    lyricsPanel: @Composable (String?, Long, Long, Modifier) -> Unit,
+    audioSettings: @Composable (() -> Unit) -> Unit
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
@@ -207,7 +216,7 @@ fun MusicaNowPlayingReference(
                 }
             }
         } else if (showLyrics) {
-            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
+            lyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             AnimatedContent(
@@ -216,13 +225,13 @@ fun MusicaNowPlayingReference(
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(150)) },
                 label = "now playing artwork"
             ) { artwork ->
-                MusicaArtwork(
+                artwork(
                     artwork,
                     Modifier.size(artworkSize)
                         .shadow(26.dp, RoundedCornerShape(30.dp))
                         .then(coverSharedModifier),
                     RoundedCornerShape(30.dp),
-                    maxDecodeDimension = 1600
+                    1600
                 )
             }
             Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
@@ -383,7 +392,7 @@ fun MusicaNowPlayingReference(
             }
         }
     }
-    if (showAudioSettings) MusicaAudioSettingsDialog(onDismiss = { showAudioSettings = false })
+    if (showAudioSettings) audioSettings { showAudioSettings = false }
 }
 
 private fun formatNowPlayingTime(milliseconds: Float): String {
