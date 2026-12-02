@@ -52,6 +52,7 @@ fun MusicaHomeScreen(
     onChooseFolder: () -> Unit,
     onFavorite: (LocalMusicTrack) -> Unit,
     onPlayTrack: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
+    onOpenArtist: (LocalMusicTrack) -> Unit,
     onPlayPlaylist: (List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -101,7 +102,7 @@ fun MusicaHomeScreen(
                     Text("Recientes", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                 }
                 items(recentTracks.take(5), key = { "recent-${it.uri}" }) { track ->
-                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) {
+                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }, onArtistClick = { onOpenArtist(track) }) {
                         onPlayTrack(track, recentTracks)
                     }
                 }
@@ -196,7 +197,8 @@ fun MusicaHomeScreen(
                 MusicaTrackRow(
                     track,
                     isFavorite = track.uri.toString() in favoriteUris,
-                    onFavorite = { onFavorite(track) }
+                    onFavorite = { onFavorite(track) },
+                    onArtistClick = { onOpenArtist(track) }
                 ) {
                     onPlayTrack(track, highlights)
                 }
