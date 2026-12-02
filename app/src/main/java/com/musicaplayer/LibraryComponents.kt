@@ -96,7 +96,7 @@ internal fun MusicaLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs
     if (lines.isEmpty()) {
         Column(modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Esta canción no tiene letras incrustadas", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Se muestran las letras guardadas dentro de los metadatos FLAC. No se buscan archivos externos.", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Se muestran las letras incrustadas en los metadatos de la canción. No se buscan archivos externos.", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
     } else {
         LazyColumn(state = listState, modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
