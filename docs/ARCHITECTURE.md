@@ -1,34 +1,52 @@
 # Arquitectura de Música
 
-Música usa una aplicación coordinadora, módulos de dominio y módulos de interfaz independientes.
+Música usa una arquitectura Feature-First para Android con Jetpack Compose, Media3/ExoPlayer y MediaSession.
 
 ## Módulos
 
-- `:app`: entrada Android, permisos, ciclo de vida, navegación global, servicio Media3 y coordinación entre módulos.
-- `:core:audio`: preferencias y diagnósticos de audio, estado persistido de reproducción, restauración y orden de la cola.
-- `:core:library`: acceso local, SAF, MediaStore limitado a la carpeta elegida, persistencia, metadatos, letras incrustadas, detección de duplicados y escaneo periódico.
-- `:feature:design`: sistema visual compartido, superficies Liquid Glass, colores, animaciones, navegación inferior y gestos.
-- `:feature:components`: componentes Compose reutilizables de biblioteca, como filas de pistas y carátulas; depende de core y diseño, no de otras features.
-- `:feature:home`: pantalla Inicio, recomendaciones y mezclas locales.
-- `:feature:library`: estado y exploración de categorías, álbumes, artistas, géneros y favoritos, además de carátulas y filas reutilizables.
-- `:feature:search`: campo de búsqueda y resultados de canciones.
-- `:feature:folders`: exploración de carpetas y canciones de cada carpeta.
-- `:feature:player`: minirreproductor, reproductor ampliado, transiciones compartidas de portada y panel de letras.
-- `:feature:playlists`: listas locales creadas dentro de la aplicación.
-- `:feature:settings`: ajustes de audio, información y comprobación de actualizaciones.
+- `:app`: entrada Android, permisos, ciclo de vida, navegación global y wiring de Hilt.
+- `:core:audio`: preferencias y diagnósticos de audio, estado persistido de reproducción y orden de la cola.
+- `:core:library`: catálogo local con Room, escaneo MediaStore/SAF y abstracciones multi-fuente.
+- `:feature:design`: sistema visual compartido (temas, superficies, navegación y motion).
+- `:feature:components`: componentes Compose reutilizables de biblioteca; depende de `:core:library` y `:feature:design`.
+- `:feature:home`: pantalla de inicio y recomendaciones.
+- `:feature:library`: exploración de canciones, álbumes, artistas, géneros y favoritos.
+- `:feature:player`: mini-player, now playing y cola.
+- `:feature:playlists`: listas de reproducción locales.
+- `:feature:search`: búsqueda de biblioteca.
+- `:feature:settings`: ajustes de audio y aplicación.
+- `:feature:folders`: navegación por carpetas.
+- `:feature:cast`: base para reproducción remota y sesiones de casting.
+- `:feature:audiobooks`: base para flujos de audiolibros.
+- `:feature:wear`: base para controles Wear.
+
+## Capa de servicios (`app/src/main/java/com/musicaplayer/services`)
+
+- `audio_handler/MusicaAudioHandler`: operaciones de reproducción sobre `Player`.
+- `media_provider_manager/MediaProviderManager`: orquesta proveedores, refresco y catálogo por fuente.
+- `cache_manager/MediaCacheManager`: caché en memoria por proveedor.
+- `eq_engine/EqEngine`: normalización de presets y bandas del ecualizador.
+- `di/MultiSourceServicesModule`: registro de dependencias con Hilt.
+
+## Abstracción multi-fuente
+
+`MediaProvider` define una interfaz común para todas las fuentes. Implementaciones incluidas:
+
+- `LocalProvider` (MediaStore/SAF en dispositivo)
+- `PlexProvider`, `JellyfinProvider`, `SubsonicProvider` (REST)
+- `SmbProvider`, `WebDavProvider` (NAS)
+- `CloudProvider` para Google Drive, OneDrive y Dropbox
+
+Cada proveedor retorna `ProviderScanResult` con `ProviderTrack` normalizado para mantener una cola unificada en Media3.
 
 ## Reglas
 
-- La biblioteca solo lee la carpeta elegida y conserva el permiso SAF.
-- El escaneo incremental no debe borrar la biblioteca ni usar migraciones destructivas.
-- No combinar fuentes de escaneo que creen entradas duplicadas.
-- Metadatos, carátulas y letras se leen localmente; no buscar archivos externos `.lrc`.
-- No añadir descargas de música ni importación/exportación M3U.
-- Internet se limita a comprobar y obtener actualizaciones de la aplicación.
-- Las animaciones deben ser breves y no mantener trabajo gráfico continuo cuando la interfaz está inactiva.
-- Las features consumen componentes compartidos desde `:feature:components` y evitan depender unas de otras para UI reutilizable.
-- El color del fondo del reproductor se extrae de carátulas reducidas; no decodificar imágenes originales a resolución completa para fondos.
+- Room mantiene persistencia local del catálogo y metadatos de reproducción.
+- Los permisos de audio se solicitan en runtime antes de escanear MediaStore.
+- Las features consumen UI compartida de `:feature:components` para evitar dependencias cruzadas.
+- El contrato `MediaProvider` desacopla fuentes remotas/locales de la UI y del reproductor.
+- La sesión de reproducción siempre se controla mediante MediaSession.
 
 ## Validación
 
-El workflow Android debe ejecutar pruebas unitarias y compilar APK debug y release. Los permisos SD, audio cableado/Bluetooth, notificación y pantalla bloqueada requieren validación en dispositivo real.
+El workflow Android ejecuta pruebas unitarias y compila APK debug/release. Validar en dispositivo real permisos, controles de notificación, audio cableado/Bluetooth y sesión en segundo plano.
