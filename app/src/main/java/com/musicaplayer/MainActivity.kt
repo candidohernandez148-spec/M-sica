@@ -132,6 +132,7 @@ import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
 import com.musicaplayer.feature.settings.MusicaAudioSettingsDialog
 import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
+import com.musicaplayer.feature.player.MusicaMiniPlayer
 import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.feature.library.MusicaTrackArtwork
 import com.musicaplayer.feature.library.MusicaTrackRow
@@ -1207,148 +1208,42 @@ private fun MusicaMusicApp(player: MediaController) {
         }
         AnimatedVisibility(
             visible = activeTrackUri != null || player.currentMediaItem != null,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 })
+            enter = fadeIn(tween(Motion.DURATION_FAST, easing = Motion.Emphasized)) +
+                slideInVertically(
+                    animationSpec = tween(Motion.DURATION_FAST, easing = Motion.Emphasized),
+                    initialOffsetY = { it / 5 }
+                ),
+            exit = fadeOut(tween(Motion.DURATION_FAST)) +
+                slideOutVertically(
+                    animationSpec = tween(Motion.DURATION_FAST),
+                    targetOffsetY = { it / 5 }
+                )
         ) {
-            val miniVisibilityScope = this
-            MusicaGlassSurface(
-                color = MusicaColors.surface,
-                shape = RoundedCornerShape(18.dp),
+            MusicaMiniPlayer(
+                player = player,
                 hazeState = hazeState,
-                modifier = Modifier.fillMaxWidth()
-                    .animateContentSize()
-                    .padding(top = 8.dp, bottom = 8.dp)
-                    .pointerInput(showPlayer) {
-                        var upwardDrag = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { upwardDrag = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                upwardDrag += dragAmount
-                                if (upwardDrag < -40.dp.toPx()) {
-                                    showPlayer = true
-                                    change.consume()
-                                }
-                            },
-                            onDragEnd = { upwardDrag = 0f },
-                            onDragCancel = { upwardDrag = 0f }
-                        )
-                    }
-                    .clickable { showPlayer = true }
-                    .then(with(this@SharedTransitionLayout) {
-                        Modifier.sharedElement(
-                            sharedContentState = rememberSharedContentState(key = "playerContainer"),
-                            animatedVisibilityScope = miniVisibilityScope,
-                            boundsTransform = { _, _ -> Motion.SpringBounds }
-                        )
-                    })
-            ) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 9.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AnimatedContent(
-                            targetState = currentArtworkBytes,
-                            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(130)) },
-                            label = "mini player artwork"
-                        ) { artwork ->
-                            MusicaArtwork(
-                                artwork,
-                                Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).then(with(this@SharedTransitionLayout) {
-                                    Modifier.sharedElement(
-                                        sharedContentState = rememberSharedContentState(key = "cover"),
-                                        animatedVisibilityScope = miniVisibilityScope,
-                                        boundsTransform = { _, _ -> Motion.SpringBounds }
-                                    )
-                                })
-                            )
-                        }
-                        Column(
-                            Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = currentTitle,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                                label = "mini player title"
-                            ) { title ->
-                                Text(
-                                    title,
-                                    color = MusicaColors.text,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = true,
-                                    overflow = TextOverflow.Clip
-                                )
-                            }
-                            Text(
-                                currentArtist,
-                                color = MusicaColors.secondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) }
-                            )
-                        }
-                        IconButton(
-                            onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Shuffle,
-                                contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
-                                tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { if (player.isPlaying) player.pause() else player.play() },
-                            enabled = !isPreparing,
-                            modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(MusicaColors.accent)
-                        ) {
-                            if (isPreparing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = MusicaColors.background,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = "Reproducir o pausar",
-                                    tint = MusicaColors.background,
-                                    modifier = Modifier.size(23.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { player.seekToNextMediaItem() },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.SkipNext,
-                                contentDescription = "Siguiente",
-                                tint = MusicaColors.text,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
-                    }
-                    val miniProgress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
-                            .clip(RoundedCornerShape(50)).background(MusicaColors.divider)
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth(miniProgress).height(2.dp)
-                                .clip(RoundedCornerShape(50)).background(MusicaColors.accent)
-                        )
-                    }
-                    Spacer(Modifier.height(5.dp))
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this,
+                title = currentTitle,
+                artist = currentArtist,
+                artworkBytes = currentArtworkBytes,
+                position = position,
+                duration = duration,
+                isPlaying = isPlaying,
+                isPreparing = isPreparing,
+                shuffleEnabled = shuffleEnabled,
+                onOpen = { showPlayer = true },
+                onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
+                onNext = { player.seekToNextMediaItem() },
+                onArtistClick = {
+                    openArtist(
+                        currentTrack?.albumArtist?.takeIf { it.isNotBlank() }
+                            ?: currentTrack?.artist?.takeIf { it.isNotBlank() }
+                            ?: currentArtist
+                    )
                 }
-            }
+            )
         }
         MusicaGlassSurface(
             color = MusicaColors.surface,
