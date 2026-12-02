@@ -14,7 +14,15 @@ La reproducción de la biblioteca local no necesita una cuenta ni conexión a In
 - Índice local con Room, detección de pistas repetidas, exclusión de carpetas y conservación del catálogo anterior si un escaneo devuelve cero pistas.
 - Actualización de la biblioteca y enriquecimiento de metadatos en segundo plano.
 
-La política de escaneo de la rama actual acepta archivos **FLAC y MP3**. El lector de etiquetas también contiene rutinas para ambos formatos. Otros formatos no se deben considerar compatibles mientras no estén incluidos en la política de archivos y verificados mediante pruebas.
+La política de escaneo de la rama actual acepta únicamente estos formatos:
+
+| Formato | Escaneo de biblioteca | Metadatos incrustados |
+|---|---:|---:|
+| FLAC (.flac) | Sí | Sí |
+| MP3 (.mp3) | Sí | Sí |
+| ALAC, M4A, WAV, OGG, OPUS, AAC, AIFF y WMA | No | No |
+
+El filtro se aplica tanto al escaneo SAF como a la consulta de MediaStore y a la lectura de pistas. FLAC utiliza etiquetas Vorbis Comments y bloques de portada; MP3 utiliza etiquetas ID3. Se leen los campos disponibles y las letras incrustadas que el lector reconoce. No se buscan archivos .lrc externos. Otros formatos no se deben considerar compatibles mientras no se incorporen expresamente a la política y se verifiquen mediante pruebas.
 
 ### Información y organización musical
 - Lectura local de etiquetas: título, artista, álbum, artista del álbum, género, año, número de pista/disco, compositor y otros campos disponibles.
