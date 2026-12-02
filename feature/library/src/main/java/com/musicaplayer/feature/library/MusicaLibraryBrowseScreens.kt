@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
@@ -56,6 +57,9 @@ fun MusicaLibraryCategoriesScreen(
         "Álbumes" to ("Álbumes" to "Explora por portada y álbum"),
         "Artistas" to ("Artistas" to "Toda tu música por intérprete"),
         "Géneros" to ("Géneros" to "Organiza por estilo musical"),
+        "Compositores" to ("Compositores" to "Explora por autoría musical"),
+        "Audiolibros" to ("Audiolibros" to "Contenido hablado de tu biblioteca local"),
+        "Carpetas" to ("Carpetas" to "Explora la carpeta de música seleccionada"),
         "Favoritos" to ("Favoritos" to "Tus canciones favoritas"),
         "Listas" to ("Listas" to "Tus listas de reproducción"),
         "Duplicados" to ("Duplicados" to "Revisa posibles canciones repetidas"),
@@ -75,6 +79,9 @@ fun MusicaLibraryCategoriesScreen(
                         "Álbumes" -> Icons.Default.Album
                         "Artistas" -> Icons.Default.Person
                         "Géneros" -> Icons.Default.Category
+                        "Compositores" -> Icons.Default.Person
+                        "Audiolibros" -> Icons.Default.Book
+                        "Carpetas" -> Icons.Default.FolderOpen
                         "Favoritos" -> Icons.Default.Favorite
                         "Listas" -> Icons.Default.MusicNote
                         "Duplicados" -> Icons.Default.ContentCopy
@@ -196,6 +203,44 @@ fun MusicaFavoritesScreen(
             items(tracks, key = { it.uri.toString() }) { track ->
                 MusicaTrackRow(track, isFavorite = true, onFavorite = { onFavorite(track) }) {
                     onPlay(track)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun MusicaComposerList(
+    composers: List<Pair<String, List<LocalMusicTrack>>>,
+    onOpenComposer: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (composers.isEmpty()) {
+        MusicaEmptyState(
+            icon = Icons.Default.Person,
+            title = "No hay compositores en tu biblioteca",
+            description = "Se mostrarán aquí cuando los archivos incluyan el campo de compositor en sus metadatos.",
+            modifier = modifier
+        )
+    } else {
+        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(composers, key = { it.first }) { composer ->
+                val first = composer.second.firstOrNull()
+                Row(
+                    Modifier.fillMaxWidth().bouncePress(0.985f)
+                        .clickable { onOpenComposer(composer.first) }
+                        .padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (first != null) {
+                        MusicaTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(16.dp), maxDecodeDimension = 384)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${composer.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
                 }
             }
         }
