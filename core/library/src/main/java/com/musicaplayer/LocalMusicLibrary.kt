@@ -548,6 +548,9 @@ class LocalMusicLibrary(private val context: Context) {
                 }
                 database.withTransaction {
                     dao.deleteTracksNotSeenInCompletedScan(sourceKey, scanId)
+                    database.metadataOverrideDao().deleteOrphanOverrides()
+                    database.collectionsDao().deleteOrphanFavorites()
+                    database.collectionsDao().deleteOrphanPlaylistTracks()
                     sourceDao.complete(sourceKey, System.currentTimeMillis())
                 }
                 cachedTracks()
@@ -656,6 +659,9 @@ class LocalMusicLibrary(private val context: Context) {
 
             database.withTransaction {
                 database.localTrackDao().deleteTracksNotSeenInCompletedScan(treeKey, scanId)
+                database.metadataOverrideDao().deleteOrphanOverrides()
+                database.collectionsDao().deleteOrphanFavorites()
+                database.collectionsDao().deleteOrphanPlaylistTracks()
                 sourceDao.complete(treeKey, System.currentTimeMillis())
             }
             cachedTracks()
