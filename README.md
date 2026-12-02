@@ -79,3 +79,5 @@ No se requieren secretos de firma en GitHub. La clave privada permanece en el di
 
 
 La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` y flujos reactivos; la selección de carpetas y el acceso persistente se gestionan con SAF.
+
+El acceso a canciones se limita a las carpetas que el usuario selecciona mediante SAF; el escaneo periódico en segundo plano reutiliza únicamente esos permisos persistentes y no requiere permiso global de audio.
