@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
+import com.musicaplayer.feature.components.MusicaTrackArtwork
+import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.ui.theme.bouncePress

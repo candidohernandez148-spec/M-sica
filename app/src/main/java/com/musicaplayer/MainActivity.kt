@@ -137,9 +137,9 @@ import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import com.musicaplayer.feature.player.MusicaMiniPlayer
 import com.musicaplayer.MusicaBottomNavigation
-import com.musicaplayer.feature.library.MusicaArtwork
-import com.musicaplayer.feature.library.MusicaTrackArtwork
-import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.feature.components.MusicaArtwork
+import com.musicaplayer.feature.components.MusicaTrackArtwork
+import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.feature.library.MusicaLibraryCategoriesScreen
 import com.musicaplayer.feature.library.MusicaAlbumGrid
 import com.musicaplayer.feature.library.MusicaArtistList
@@ -284,34 +284,24 @@ private fun MusicaMusicApp(player: MediaController) {
     var showCrashReport by remember { mutableStateOf(crashReport != null) }
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val saved = library.savedTreeUri()
-        val hasSavedGrant = saved != null && context.contentResolver.persistedUriPermissions.any {
-            it.uri == saved && it.isReadPermission
-        }
-        if (granted && hasSavedGrant) {
-            MusicLibraryScanScheduler.ensureScheduled(context)
-            libraryViewModel.scanDeviceStorage()
-        } else if (saved != null && hasSavedGrant) {
-            libraryViewModel.scanFolder(saved)
-        } else {
-            libraryViewModel.setMessage("Selecciona una única carpeta para que Música lea solo tus canciones.")
-        }
-    }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-
-    }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (audioPermission in results) {
+            val saved = library.savedTreeUri()
+            val hasSavedGrant = saved != null && context.contentResolver.persistedUriPermissions.any {
+                it.uri == saved && it.isReadPermission
+            }
+            if (results[audioPermission] == true && hasSavedGrant) {
+                MusicLibraryScanScheduler.ensureScheduled(context)
+                libraryViewModel.scanDeviceStorage()
+            } else if (hasSavedGrant && saved != null) {
+                libraryViewModel.scanFolder(saved)
+            } else {
+                libraryViewModel.setMessage("Selecciona una única carpeta para que Música lea solo tus canciones.")
+            }
         }
     }
-
     var pendingUpdateFile by remember { mutableStateOf(AppUpdateInstaller.pendingFile(context)) }
     var showAppUpdateDialog by remember { mutableStateOf(false) }
     var showUpdateCheckDialog by remember { mutableStateOf(false) }
@@ -520,6 +510,15 @@ private fun MusicaMusicApp(player: MediaController) {
         val savedTreeUri = library.savedTreeUri()
         val hasSavedTreeGrant = savedTreeUri != null && context.contentResolver.persistedUriPermissions.any { it.uri == savedTreeUri && it.isReadPermission }
         val hasAudioPermission = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        val permissionsToRequest = buildList {
+            if (!hasAudioPermission && !hasSavedTreeGrant) add(audioPermission)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }.distinct()
+        if (permissionsToRequest.isNotEmpty()) permissionsLauncher.launch(permissionsToRequest.toTypedArray())
         if (hasAudioPermission && savedTreeUri != null && hasSavedTreeGrant) {
             MusicLibraryScanScheduler.ensureScheduled(context)
             libraryViewModel.scanDeviceStorage()
@@ -527,7 +526,6 @@ private fun MusicaMusicApp(player: MediaController) {
             libraryViewModel.scanFolder(savedTreeUri)
         } else if (!hasAudioPermission) {
             libraryViewModel.setMessage("Permite el acceso o selecciona una única carpeta para añadir tu música.")
-            audioPermissionLauncher.launch(audioPermission)
         } else {
             libraryViewModel.setMessage("Selecciona una única carpeta para que Música lea solo tus canciones.")
         }

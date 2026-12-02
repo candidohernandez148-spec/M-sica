@@ -56,7 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.musicaplayer.feature.library.MusicaArtwork
+import com.musicaplayer.feature.components.MusicaArtwork
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.MusicaSectionHeader

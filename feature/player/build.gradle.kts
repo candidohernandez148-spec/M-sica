@@ -18,7 +18,7 @@ android {
 
 dependencies {
     implementation(project(":feature:design"))
-    implementation(project(":feature:library"))
+    implementation(project(":feature:components"))
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.11.0")
