@@ -11,7 +11,7 @@ fun MusicaAudiobooksScreen(modifier: Modifier = Modifier) {
     MusicaEmptyState(
         icon = Icons.Default.Book,
         title = "Audiolibros",
-        description = "Gestiona capítulos y progreso de reproducción por fuente en una cola dedicada.",
+        description = "Esta sección está preparada para organizar audiolibros locales. Todavía no hay un catálogo de audiolibros implementado.",
         modifier = modifier
     )
 }
