@@ -20,6 +20,8 @@ data class MusicaUiPreferences(
     val miniShowPrevious: Boolean = false,
     val miniShowNext: Boolean = true,
     val nowPlayingShowShuffle: Boolean = true,
+    val nowPlayingShowPrevious: Boolean = true,
+    val nowPlayingShowNext: Boolean = true,
     val nowPlayingShowRepeat: Boolean = true,
     val nowPlayingShowLyrics: Boolean = true,
     val nowPlayingShowAudio: Boolean = true,
@@ -38,6 +40,8 @@ object MusicaUiSettings {
     private val miniPreviousKey = booleanPreferencesKey("mini_previous")
     private val miniNextKey = booleanPreferencesKey("mini_next")
     private val nowShuffleKey = booleanPreferencesKey("now_shuffle")
+    private val nowPreviousKey = booleanPreferencesKey("now_previous")
+    private val nowNextKey = booleanPreferencesKey("now_next")
     private val nowRepeatKey = booleanPreferencesKey("now_repeat")
     private val nowLyricsKey = booleanPreferencesKey("now_lyrics")
     private val nowAudioKey = booleanPreferencesKey("now_audio")
@@ -56,6 +60,8 @@ object MusicaUiSettings {
             miniShowPrevious = p[miniPreviousKey] ?: false,
             miniShowNext = p[miniNextKey] ?: true,
             nowPlayingShowShuffle = p[nowShuffleKey] ?: true,
+            nowPlayingShowPrevious = p[nowPreviousKey] ?: true,
+            nowPlayingShowNext = p[nowNextKey] ?: true,
             nowPlayingShowRepeat = p[nowRepeatKey] ?: true,
             nowPlayingShowLyrics = p[nowLyricsKey] ?: true,
             nowPlayingShowAudio = p[nowAudioKey] ?: true,
@@ -76,6 +82,8 @@ object MusicaUiSettings {
             p[miniPreviousKey] = value.miniShowPrevious
             p[miniNextKey] = value.miniShowNext
             p[nowShuffleKey] = value.nowPlayingShowShuffle
+            p[nowPreviousKey] = value.nowPlayingShowPrevious
+            p[nowNextKey] = value.nowPlayingShowNext
             p[nowRepeatKey] = value.nowPlayingShowRepeat
             p[nowLyricsKey] = value.nowPlayingShowLyrics
             p[nowAudioKey] = value.nowPlayingShowAudio

@@ -111,6 +111,8 @@ fun MusicaSettingsScreen(
             SettingsToggleRow("Mini-player: anterior", uiPreferences.miniShowPrevious) { onUiPreferencesChange(uiPreferences.copy(miniShowPrevious = it)) }
             SettingsToggleRow("Mini-player: siguiente", uiPreferences.miniShowNext) { onUiPreferencesChange(uiPreferences.copy(miniShowNext = it)) }
             SettingsToggleRow("Now Playing: aleatorio", uiPreferences.nowPlayingShowShuffle) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowShuffle = it)) }
+            SettingsToggleRow("Now Playing: anterior", uiPreferences.nowPlayingShowPrevious) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowPrevious = it)) }
+            SettingsToggleRow("Now Playing: siguiente", uiPreferences.nowPlayingShowNext) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowNext = it)) }
             SettingsToggleRow("Now Playing: repetir", uiPreferences.nowPlayingShowRepeat) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowRepeat = it)) }
             SettingsToggleRow("Now Playing: letras", uiPreferences.nowPlayingShowLyrics) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowLyrics = it)) }
             SettingsToggleRow("Now Playing: audio", uiPreferences.nowPlayingShowAudio) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowAudio = it)) }
@@ -278,7 +280,7 @@ private fun SettingsToggleRow(
     onToggle: (Boolean) -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onToggle(!enabled) }
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { onToggle(!enabled) }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

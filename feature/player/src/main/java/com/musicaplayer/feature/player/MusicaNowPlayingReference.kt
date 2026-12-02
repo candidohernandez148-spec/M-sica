@@ -374,8 +374,10 @@ fun MusicaNowPlayingReference(
                         Icon(Icons.Default.Shuffle, contentDescription = if (player.shuffleModeEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
                     }
                 }
-                IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
+                if (uiPreferences.nowPlayingShowPrevious) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(54.dp)) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
+                    }
                 }
                 MusicaGlassSurface(
                     color = MusicaColors.accent,
@@ -393,8 +395,10 @@ fun MusicaNowPlayingReference(
                         }
                     }
                 }
-                IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(54.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
+                if (uiPreferences.nowPlayingShowNext) {
+                    IconButton(onClick = onNext, modifier = Modifier.size(54.dp)) {
+                        Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
+                    }
                 }
                 if (uiPreferences.nowPlayingShowRepeat) {
                     IconButton(onClick = {
