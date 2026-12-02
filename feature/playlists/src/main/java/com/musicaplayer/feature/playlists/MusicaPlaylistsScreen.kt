@@ -47,7 +47,7 @@ import com.musicaplayer.feature.library.MusicaTrackArtwork
 fun MusicaPlaylistsScreen(
     tracks: List<LocalMusicTrack>,
     collections: LibraryCollectionsRepository,
-    onPlay: (LocalMusicTrack) -> Unit,
+    onPlay: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -131,11 +131,11 @@ fun MusicaPlaylistsScreen(
                     items(playlistTracks, key = { it.uri.toString() }) { track ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
-                            Column(Modifier.weight(1f).clickable { onPlay(track) }) {
+                            Column(Modifier.weight(1f).clickable { onPlay(track, playlistTracks) }) {
                                 Text(track.title, color = MusicaColors.text, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
                             }
-                            IconButton(onClick = { onPlay(track) }) {
+                            IconButton(onClick = { onPlay(track, playlistTracks) }) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir", tint = MusicaColors.accent)
                             }
                             IconButton(onClick = {

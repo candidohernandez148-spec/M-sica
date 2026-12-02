@@ -322,8 +322,8 @@ private fun MusicaMusicApp(player: MediaController) {
         }
     }
 
-    fun playTrack(track: LocalMusicTrack) {
-        val index = tracks.indexOfFirst { it.uri == track.uri }
+    fun playTrack(track: LocalMusicTrack, queue: List<LocalMusicTrack> = tracks) {
+        val index = queue.indexOfFirst { it.uri == track.uri }
         if (index < 0) return
         activeTrackUri = track.uri.toString()
         currentTitle = track.title
@@ -332,7 +332,7 @@ private fun MusicaMusicApp(player: MediaController) {
         duration = track.durationMs.toFloat().coerceAtLeast(0f)
         isPreparing = true
         ListeningHistory.record(context, track)
-        player.setMediaItems(tracks.map { it.mediaItem }, index, 0L)
+        player.setMediaItems(queue.map { it.mediaItem }, index, 0L)
         player.prepare()
         player.play()
     }
@@ -722,6 +722,29 @@ private fun MusicaMusicApp(player: MediaController) {
     val folders = remember(visibleTracks) {
         visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
     }
+    val selectedAlbumTracks = remember(tracks, selectedAlbum) {
+        selectedAlbum?.let { album ->
+            tracks.filter {
+                it.album == album.first &&
+                    (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) == album.second
+            }
+        }.orEmpty()
+    }
+    val selectedFolderTracks = remember(visibleTracks, selectedFolder) {
+        selectedFolder?.let { folder ->
+            visibleTracks.filter { it.folderPath == folder || it.folderPath.startsWith("$folder/") }
+        }.orEmpty()
+    }
+    val selectedGenreTracks = remember(visibleTracks, selectedGenre) {
+        selectedGenre?.let { genre ->
+            visibleTracks.filter {
+                (it.genre?.trim()?.takeIf(String::isNotEmpty) ?: "Sin género") == genre
+            }
+        }.orEmpty()
+    }
+    val favoriteTracks = remember(visibleTracks, favoriteUris) {
+        visibleTracks.filter { it.uri.toString() in favoriteUris }
+    }
     val duplicateGroups = remember(tracks) {
         DuplicateTrackDetector.findGroups(tracks.map {
             DuplicateCandidate(it.uri.toString(), it.title, it.artist, it.durationMs)
@@ -856,10 +879,7 @@ private fun MusicaMusicApp(player: MediaController) {
             MusicaAlbumDetailScreen(
                 title = selectedAlbum!!.first,
                 artist = selectedAlbum!!.second,
-                tracks = tracks.filter {
-                    it.album == selectedAlbum!!.first &&
-                        (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) == selectedAlbum!!.second
-                },
+                tracks = selectedAlbumTracks,
                 favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
                 onFavorite = { track ->
@@ -870,7 +890,7 @@ private fun MusicaMusicApp(player: MediaController) {
                         favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                     }
                 },
-                onPlay = { playTrack(it) },
+                onPlay = { playTrack(it, selectedAlbumTracks) },
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedArtist != null) {
@@ -886,7 +906,7 @@ private fun MusicaMusicApp(player: MediaController) {
             MusicaFoldersScreen(
                 folders = emptyList(),
                 selectedFolder = selectedFolder,
-                folderTracks = visibleTracks.filter { it.folderPath == selectedFolder || it.folderPath.startsWith("$selectedFolder/") },
+                folderTracks = selectedFolderTracks,
                 favoriteUris = favoriteUris,
                 onOpenFolder = { selectedFolder = it },
                 onBack = { selectedFolder = null },
@@ -898,16 +918,14 @@ private fun MusicaMusicApp(player: MediaController) {
                         favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                     }
                 },
-                onPlay = { playTrack(it) },
+                onPlay = { playTrack(it, selectedFolderTracks) },
                 onDelete = { folderDeleteError = null; folderToDelete = it },
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedGenre != null) {
             MusicaGenreDetailScreen(
                 genreName = selectedGenre!!,
-                tracks = visibleTracks.filter {
-                    (it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género") == selectedGenre
-                },
+                tracks = selectedGenreTracks,
                 favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
                 onFavorite = { track ->
@@ -918,7 +936,7 @@ private fun MusicaMusicApp(player: MediaController) {
                         favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                     }
                 },
-                onPlay = { playTrack(it) },
+                onPlay = { playTrack(it, selectedGenreTracks) },
                 modifier = Modifier.weight(1f)
             )
         } else when (section) {
@@ -955,14 +973,14 @@ private fun MusicaMusicApp(player: MediaController) {
                 )
             }
             "Favoritos" -> MusicaFavoritesScreen(
-                tracks = visibleTracks.filter { it.uri.toString() in favoriteUris },
+                tracks = favoriteTracks,
                 onFavorite = { track ->
                     scope.launch {
                         library.collections.setFavorite(track.uri.toString(), false)
                         favoriteUris = favoriteUris - track.uri.toString()
                     }
                 },
-                onPlay = { playTrack(it) },
+                onPlay = { playTrack(it, favoriteTracks) },
                 modifier = Modifier.weight(1f)
             )
             "Metadatos" -> MusicaMetadataListScreen(
@@ -992,6 +1010,9 @@ private fun MusicaMusicApp(player: MediaController) {
                             Text("${duplicateGroups.size} grupos para revisar · Sin eliminación automática", color = MusicaColors.secondary, fontSize = 12.sp)
                         }
                         items(duplicateGroups, key = { it.key + it.tracks.first().uri }) { group ->
+                            val groupTracks = group.tracks.mapNotNull { candidate ->
+                                tracks.firstOrNull { it.uri.toString() == candidate.uri }
+                            }
                             MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp)) {
                                     Text(group.tracks.first().title, color = MusicaColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -1005,7 +1026,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                                     Text(formatTime(track.durationMs.toFloat()), color = MusicaColors.text, fontSize = 12.sp)
                                                 }
                                                 IconButton(onClick = {
-                                                    playTrack(track)
+                                                    playTrack(track, groupTracks)
                                                 }) {
                                                     Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir para revisar", tint = MusicaColors.accent)
                                                 }
@@ -1028,8 +1049,8 @@ private fun MusicaMusicApp(player: MediaController) {
                     tracks = tracks,
                     collections = library.collections,
                     modifier = Modifier.weight(1f),
-                    onPlay = { track ->
-                        playTrack(track)
+                    onPlay = { track, queue ->
+                        playTrack(track, queue)
                     }
                 )
             }
@@ -1064,7 +1085,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                 favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                             }
                         },
-                        onPlay = { playTrack(it) },
+                        onPlay = { playTrack(it, visibleTracks) },
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -1077,7 +1098,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                 favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
                             }
                         }) {
-                            playTrack(track)
+                            playTrack(track, visibleTracks)
                         }
                     }
                 }
