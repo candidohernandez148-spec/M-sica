@@ -36,7 +36,7 @@ La migración todavía está en desarrollo. No se considera terminada hasta comp
 
 La cola se reproduce como una sola playlist de Media3: el servicio no detiene ni vuelve a preparar el reproductor al cambiar de canción. Se solicita audio offload solo cuando el dispositivo y el formato admiten transiciones sin cortes y también el cambio de velocidad; si no cumplen esas condiciones, Media3 conserva la ruta normal de decodificación. Esto evita priorizar el ahorro de batería sobre la continuidad o la velocidad seleccionada.
 
-La continuidad real depende además del códec, los metadatos de encoder delay/padding, la versión de Android y la salida de audio. Por eso esta configuración es una habilitación compatible y condicionada, no una garantía de reproducción sin silencios en todos los archivos o dispositivos. Debe validarse auditivamente en hardware real, incluyendo cambios entre FLAC, ALAC/M4A, WAV, OGG y OPUS.
+La continuidad real depende además del códec, los metadatos de encoder delay/padding, la versión de Android y la salida de audio. Por eso esta configuración es una habilitación compatible y condicionada, no una garantía de reproducción sin silencios en todos los archivos o dispositivos. Debe validarse auditivamente en hardware real.
 
 ## Audio y limitaciones de Android
 
@@ -51,30 +51,36 @@ gradle :app:assembleDebug
 gradle :app:testDebugUnitTest
 ```
 
+## Publicación de versiones Release
+
+Cada vez que un cambio se integra en `main`, GitHub Actions ejecuta las pruebas, genera el APK de depuración y compila el APK Release. Si todas las etapas terminan correctamente, publica automáticamente una nueva versión en [GitHub Releases](https://github.com/candidohernandez148-spec/M-sica/releases).
+
+Cada publicación incluye:
+
+- APK Release firmado y adjunto a la versión.
+- Número de versión y nombre de lanzamiento.
+- Notas de cambios generadas a partir de los pull requests y commits desde la versión anterior.
+- Compatibilidad mínima: Android 8.1 (API 27).
+- Formatos de biblioteca: FLAC y MP3.
+- Instrucciones para instalar o actualizar.
+
+El APK de depuración permanece como artefacto de CI y no se publica como versión para usuarios. La publicación Release se detiene si no están disponibles los secretos de firma o si no se puede verificar criptográficamente el APK.
+
+### Firma de la aplicación
+
+GitHub Actions utiliza estos secretos del repositorio para firmar el APK Release:
+
+- `KEYSTORE_BASE64`: almacén de claves JKS codificado en Base64.
+- `KEYSTORE_PASSWORD`: contraseña del almacén.
+- `KEY_ALIAS`: alias de la clave (opcional si se utiliza el valor predeterminado configurado en Gradle).
+- `KEY_PASSWORD`: contraseña de la clave (opcional si coincide con la contraseña del almacén).
+
+La clave privada no se guarda en el repositorio ni se incluye en los artefactos. Es indispensable conservar una copia segura del JKS y sus contraseñas. Todas las versiones deben utilizar el mismo certificado para permitir la actualización directa de la aplicación instalada.
+
+La versión se calcula automáticamente con el número de commits de la rama y usa el formato `1.1.N`; el `versionCode` correspondiente también aumenta con cada commit.
+
 ## Referencia y licencia
 
 Mornye se distribuye bajo LGPL-3.0. Esta reconstrucción usa el repositorio como referencia de diseño y comportamiento; los componentes Kotlin se implementan/adaptan para Android y no se incorpora código Dart directamente. Si se porta código fuente cubierto por LGPL, se conservarán avisos, licencia y las obligaciones de distribución de fuente correspondientes.
-
-
-## Versiones e instalación de actualizaciones
-
-GitHub Actions calcula automáticamente la versión a partir del número de commits de la rama. Cada commit nuevo integrado en `main` incrementa `versionCode` y genera un `versionName` con formato `1.1.N`.
-
-### Compilación y firma manual en Android
-
-GitHub Actions compila y publica dos artefactos:
-- `Musica-debug-apk`: APK de depuración para validar cambios; no debe usarse como actualización de distribución.
-- `Musica-release-unsigned-N`: APK Release sin firmar, listo para firmarse manualmente en un dispositivo Android con una aplicación compatible.
-
-Para cada actualización:
-1. Descarga el artefacto `Musica-release-unsigned-N` de la ejecución de GitHub Actions correspondiente a `main`.
-2. En el Samsung, abre la aplicación de firma de APK y selecciona el archivo `app-release-unsigned.apk`.
-3. Selecciona siempre el mismo almacén de claves `.jks` y el mismo alias usado para la versión anterior.
-4. Firma y guarda el APK resultante. Instala ese APK firmado.
-
-La firma manual debe usar siempre el mismo certificado. Android solo permitirá instalar la actualización encima de la versión existente si coinciden el identificador de aplicación (`com.musicaplayer`) y el certificado de firma. Conserva copias de seguridad del archivo `.jks`, el alias y sus contraseñas. Si se pierde la clave, no se podrá actualizar la instalación firmada con ella.
-
-No se requieren secretos de firma en GitHub. La clave privada permanece en el dispositivo del usuario y no se sube al repositorio ni a los artefactos.
-
 
 La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` y flujos reactivos. La selección de carpeta conserva el permiso SAF y MediaStore filtra por el volumen y la ruta seleccionados. Ambos caminos comparten una fuente lógica persistente y reemplazan el catálogo anterior únicamente después de completar un escaneo válido.
