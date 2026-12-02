@@ -2,27 +2,31 @@ package com.musicaplayer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
-import androidx.compose.ui.unit.sp
 
 object MusicaColors {
     val background = Color(0xFF101113)
@@ -33,6 +37,17 @@ object MusicaColors {
     val accent = Color(0xFFC5AD82)
     val divider = Color(0xFF303236)
     val glassHighlight = Color(0x1FFFFFFF)
+}
+
+object MusicaGlassDefaults {
+    val Tint = Color.White.copy(alpha = 0.07f)
+    val BorderGradient = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = 0.38f),
+            Color.White.copy(alpha = 0.08f),
+            Color.White.copy(alpha = 0.20f)
+        )
+    )
 }
 
 @Composable
@@ -76,6 +91,39 @@ fun MusicaTrackText(title: String, subtitle: String, modifier: Modifier = Modifi
 }
 
 @Composable
+fun MusicaLiquidGlassSurface(
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp),
+    tint: Color = MusicaGlassDefaults.Tint,
+    blurRadius: Dp = 28.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .hazeEffect(state = hazeState) {
+                this.blurRadius = blurRadius
+                noiseFactor = 0.04f
+            }
+            .background(tint)
+            .border(1.dp, MusicaGlassDefaults.BorderGradient, shape)
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.16f),
+                        0.35f to Color.Transparent
+                    )
+                )
+        )
+        content()
+    }
+}
+
+@Composable
 fun MusicaGlassSurface(
     color: Color = MusicaColors.surface,
     shape: Shape = RoundedCornerShape(20.dp),
@@ -84,36 +132,44 @@ fun MusicaGlassSurface(
     content: @Composable () -> Unit
 ) {
     val glassAlpha = if (hazeState == null) 0.94f else 0.38f
-    val glassBrush = Brush.linearGradient(
-        colors = listOf(
-            color.copy(alpha = glassAlpha),
-            color.copy(alpha = glassAlpha * 0.88f),
-            color.copy(alpha = glassAlpha * 0.94f)
+    if (hazeState != null) {
+        MusicaLiquidGlassSurface(
+            hazeState = hazeState,
+            modifier = modifier,
+            shape = shape,
+            tint = color.copy(alpha = glassAlpha),
+            blurRadius = 30.dp
+        ) {
+            content()
+        }
+    } else {
+        val glassBrush = Brush.linearGradient(
+            colors = listOf(
+                color.copy(alpha = glassAlpha),
+                color.copy(alpha = glassAlpha * 0.88f),
+                color.copy(alpha = glassAlpha * 0.94f)
+            )
         )
-    )
-    val edgeBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.13f),
-            Color.White.copy(alpha = 0.035f),
-            MusicaColors.accent.copy(alpha = 0.10f)
+        val edgeBrush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.13f),
+                Color.White.copy(alpha = 0.035f),
+                MusicaColors.accent.copy(alpha = 0.10f)
+            )
         )
-    )
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier
-            .clip(shape)
-            .then(if (hazeState != null) Modifier.hazeEffect(state = hazeState) {
-                blurRadius = 30.dp
-                noiseFactor = 0.05f
-            } else Modifier)
-            .background(glassBrush)
-            .border(1.dp, edgeBrush, shape)
-    ) {
-        androidx.compose.foundation.layout.Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Color.White.copy(alpha = 0.045f))
-        )
-        content()
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(glassBrush)
+                .border(1.dp, edgeBrush, shape)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.045f))
+            )
+            content()
+        }
     }
 }
