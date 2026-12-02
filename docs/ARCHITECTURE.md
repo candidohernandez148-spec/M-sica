@@ -28,6 +28,11 @@ Música usa una arquitectura Feature-First para Android con Jetpack Compose, Med
 - `eq_engine/EqEngine`: normalización de presets y bandas del ecualizador.
 - `di/MultiSourceServicesModule`: registro de dependencias con Hilt.
 
+## Biblioteca local (Dart)
+
+- `lib/library_models.dart`: `Song`, `Album`, `Artist`, `Genre`, `Composer`, `Audiobook`.
+- `lib/media_library_service.dart`: escaneo incremental (interno + SD), metadatos y portadas vía canal `musica/media_library`, agrupación, modo carpetas (`browse`), actualización manual (`updateLibrary`) y automática (canal `musica/media_library/changes`), y audiolibros con velocidad, tono y punto de reanudación.
+
 ## Abstracción multi-fuente
 
 `MediaProvider` define una interfaz común para todas las fuentes. Implementaciones incluidas:
