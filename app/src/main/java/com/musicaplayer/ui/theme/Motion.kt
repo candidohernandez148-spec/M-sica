@@ -1,5 +1,9 @@
 package com.musicaplayer.ui.theme
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -18,6 +22,20 @@ object Motion {
     val SpringBouncy = spring<Float>(dampingRatio = 0.6f, stiffness = 300f)
     val SpringSnappy = spring<Float>(dampingRatio = 1.0f, stiffness = 600f)
     val SpringBounds = spring<Rect>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+
+    fun enterFadeSlideUp() =
+        fadeIn(tween(DURATION_SLOW, easing = Emphasized)) +
+            slideInVertically(
+                animationSpec = tween(DURATION_SLOW, easing = Emphasized),
+                initialOffsetY = { it / 5 }
+            )
+
+    fun exitFadeSlideDown() =
+        fadeOut(tween(DURATION_MED, easing = Emphasized)) +
+            slideOutVertically(
+                animationSpec = tween(DURATION_MED, easing = Emphasized),
+                targetOffsetY = { it / 5 }
+            )
 
     fun <T> defaultTween() = tween<T>(DURATION_MED, easing = Emphasized)
 }
