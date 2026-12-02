@@ -137,6 +137,7 @@ import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.feature.library.MusicaTrackArtwork
 import com.musicaplayer.feature.library.MusicaTrackRow
 import com.musicaplayer.feature.home.DailyPlaylistMix
+import com.musicaplayer.feature.home.DailyPlaylistRecommendations
 import com.musicaplayer.feature.home.MusicaHomeScreen
 import com.musicaplayer.feature.search.MusicaSearchField
 import com.musicaplayer.feature.search.MusicaSearchResults
