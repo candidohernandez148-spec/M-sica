@@ -55,7 +55,7 @@ fun Modifier.bouncePress(pressedScale: Float = 0.96f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = Motion.SpringSnappy,
+        animationSpec = Motion.SpringBouncy,
         label = "bouncePressScale"
     )
     this
