@@ -1,101 +1,113 @@
 # Música
 
-Reproductor de música para Android con arquitectura Feature-First y base multi-fuente estilo Symfonium. La reconstrucción toma como referencia principal la experiencia, organización visual y flujos de biblioteca/reproducción de [Mornye](https://github.com/mornyeapp/Mornye), con implementación nativa en Kotlin y Jetpack Compose.
+**Música** es un reproductor de audio local para Android. La aplicación Android está desarrollada con Kotlin y Jetpack Compose, y utiliza Media3/ExoPlayer para reproducir la biblioteca del dispositivo. Su enfoque actual es administrar y reproducir archivos de música locales, con una interfaz nativa y una arquitectura modular por funcionalidades.
 
-## Alcance del producto
+La reproducción de la biblioteca local no necesita una cuenta ni conexión a Internet. La conexión se utiliza para consultar actualizaciones y abrir los enlaces externos de ayuda del proyecto.
 
-- Biblioteca local unificada con MediaStore/SAF para el dispositivo.
-- Arquitectura multi-fuente por contrato `MediaProvider` para:
-  - LocalProvider
-  - PlexProvider, JellyfinProvider, SubsonicProvider
-  - SmbProvider, WebDavProvider
-  - CloudProvider (Google Drive, OneDrive, Dropbox)
-- Reproducción con Media3/ExoPlayer + MediaSessionService para controles del sistema y sesión en segundo plano.
-- Persistencia local con Room para catálogo y preferencias de reproducción.
-- UI Compose organizada por features (`home`, `library`, `player`, `playlists`, `search`, `settings`, `cast`, `audiobooks`, `wear`).
+## Funciones presentes en el código de `main`
 
-## Estado de la reconstrucción
+### Biblioteca local
+- Selección de una carpeta de música mediante Storage Access Framework (SAF), incluida una carpeta de una tarjeta SD cuando Android y el proveedor de documentos permiten el acceso.
+- Conservación del permiso de lectura de la carpeta seleccionada.
+- Exploración recursiva de la carpeta y filtrado de los archivos dentro del ámbito seleccionado.
+- Consulta de MediaStore limitada a la carpeta seleccionada cuando se puede resolver su ruta y volumen.
+- Índice local con Room, detección de pistas repetidas, exclusión de carpetas y conservación del catálogo anterior si un escaneo devuelve cero pistas.
+- Actualización de la biblioteca y enriquecimiento de metadatos en segundo plano.
 
-La base actual incorpora:
+La política de escaneo de la rama actual acepta archivos **FLAC y MP3**. El lector de etiquetas también contiene rutinas para ambos formatos. Otros formatos no se deben considerar compatibles mientras no estén incluidos en la política de archivos y verificados mediante pruebas.
 
-- Tema oscuro nativo y primitivas visuales inspiradas en Mornye.
-- Escaneo local con MediaStore/SAF y persistencia con Room.
-- Servicio de reproducción Media3 con MediaSession.
-- Capa de servicios (`audio_handler`, `media_provider_manager`, `cache_manager`, `eq_engine`) con DI por Hilt.
-- Features base para biblioteca, reproducción, listas, búsqueda, cast, audiolibros y wear.
+### Información y organización musical
+- Lectura local de etiquetas: título, artista, álbum, artista del álbum, género, año, número de pista/disco, compositor y otros campos disponibles.
+- Lectura de portadas incrustadas y almacenamiento de metadatos de la biblioteca.
+- Visualización de letras incrustadas en los metadatos del audio. No se buscan archivos de letras externos.
+- Navegación por canciones, álbumes, artistas, géneros, compositores y carpetas.
+- Búsqueda, favoritos, listas de reproducción, listas inteligentes, valoraciones e historial de reproducción.
+- Herramientas para revisar duplicados y consultar o editar determinados metadatos.
 
-## Ecualización avanzada (pipeline DSP 64-bit)
+### Reproducción y audio
+- Motor Media3/ExoPlayer y servicio MediaSession para reproducción en segundo plano.
+- Notificación y controles multimedia del sistema, incluida la pantalla de bloqueo según la versión de Android.
+- Cola de reproducción con restauración de pista, posición, orden aleatorio y modo de repetición.
+- Controles de reproducción, velocidad y temporizador de apagado.
+- Ecualizador de 10 bandas con ajustes preestablecidos.
+- Modos de calidad de audio y diagnóstico de la salida de audio.
+- Solicitud de audio offload cuando el dispositivo y la ruta de reproducción cumplen las condiciones compatibles.
 
-El motor en `lib/eq_engine.dart` incorpora un flujo DSP en `Float64` con:
+La opción denominada bit-perfect es experimental: la aplicación no puede garantizar una salida bit-perfect en todos los teléfonos, códecs, controladores o dispositivos Bluetooth. Android y la ruta de audio del dispositivo pueden remuestrear o procesar la señal. La reproducción sin pausas también depende del archivo, sus metadatos y el soporte del dispositivo.
 
-- GEQ clásico (5/10/15/31 bandas) y modo experto (hasta 256 bandas).
-- PEQ con 10 bandas por defecto y hasta 64 en modo experto, con bandas por canal (`L/R`).
-- Preamp, compresor (ratio/threshold/knee), limitador, crossfeed (binaural/transaural), virtualizer, bass boost y mono.
-- Perfiles por dispositivo/salida (auriculares, altavoces, USB, Bluetooth) con cambio automático por output activo.
-- AutoEQ: sincronización y caché del catálogo (`index.json`) y paquete de perfiles (`archive.tar.gz`) con import de `GraphicEQ.txt` y archivos APO.
-- Control de speed/pitch para escenarios de audiolibros (speed directo y pitch por semitonos/factor).
+### Interfaz, ajustes y mantenimiento
+- Interfaz nativa con Jetpack Compose, componentes reutilizables, navegación inferior y superficies translúcidas.
+- Pantallas de inicio, biblioteca, búsqueda, carpetas, listas, reproductor y ajustes.
+- Ajustes de apariencia y audio.
+- Comprobación de actualizaciones desde GitHub Releases y flujo de instalación del APK descargado.
+- Registro de diagnósticos de cierres para ayudar a investigar errores.
 
-La integración completa de autenticación/sincronización remota por proveedor continúa en desarrollo.
+## Funciones que no deben darse por terminadas
 
-## Arquitectura objetivo
+El repositorio contiene módulos y contratos para Cast, audiolibros, Wear OS y proveedores remotos, pero su presencia en la estructura no significa que la integración esté completa. Los proveedores Plex, Jellyfin, Subsonic, SMB, WebDAV y servicios de nube que aparecen en el código son implementaciones de marcador de posición: todavía no realizan autenticación ni sincronización funcional.
 
-- Kotlin + Jetpack Compose para toda la interfaz.
-- Media3/ExoPlayer como motor nativo de reproducción Android.
-- MediaSessionService para reproducción en segundo plano y controles del sistema.
-- MediaStore con permiso de audio y Storage Access Framework para la fuente local.
-- Contrato `MediaProvider` para local, servidores self-hosted, NAS y nubes personales.
-- Hilt para inyección de dependencias en servicios y estado.
-- Persistencia local de biblioteca y preferencias con Room.
+La versión actual no ofrece descarga de música, importación/exportación de listas M3U/M3U8 ni búsqueda de letras en archivos externos. Las letras se obtienen de los metadatos incrustados en las pistas.
 
-## Transiciones de reproducción
+## Arquitectura y tecnologías
 
-La cola se reproduce como una sola playlist de Media3: el servicio no detiene ni vuelve a preparar el reproductor al cambiar de canción. Se solicita audio offload solo cuando el dispositivo y el formato admiten transiciones sin cortes y también el cambio de velocidad; si no cumplen esas condiciones, Media3 conserva la ruta normal de decodificación. Esto evita priorizar el ahorro de batería sobre la continuidad o la velocidad seleccionada.
+La aplicación Android se organiza en módulos Gradle:
 
-La continuidad real depende además del códec, los metadatos de encoder delay/padding, la versión de Android y la salida de audio. Por eso esta configuración es una habilitación compatible y condicionada, no una garantía de reproducción sin silencios en todos los archivos o dispositivos. Debe validarse auditivamente en hardware real.
+- `app`: actividad principal, composición de pantallas, servicio de reproducción, actualizaciones y diagnóstico.
+- `core:audio`: preferencias y políticas de audio, lectura de etiquetas y persistencia de la sesión de reproducción.
+- `core:library`: exploración de la biblioteca, base de datos Room, colecciones y proveedores de medios.
+- `feature:design`: sistema visual, navegación y preferencias de interfaz.
+- `feature:components`: componentes compartidos, portadas y filas de pistas.
+- `feature:home`, `feature:library`, `feature:player`, `feature:playlists`, `feature:search`, `feature:folders` y `feature:settings`: pantallas y flujos de cada funcionalidad.
+- `feature:cast`, `feature:audiobooks` y `feature:wear`: módulos adicionales cuya integración debe considerarse en desarrollo.
 
-## Audio y limitaciones de Android
+Tecnologías principales:
+- Kotlin 2.2.20 y Java 17.
+- Android Gradle Plugin 8.13.2.
+- Jetpack Compose y Material 3.
+- AndroidX Media3 / ExoPlayer 1.8.0 y MediaSession.
+- Room 2.7.2 y DataStore.
+- Hilt 2.57.1 y WorkManager.
+- Haze para efectos visuales translúcidos.
 
-La aplicación no debe prometer bit-perfect solo por leer la profundidad de bits del archivo. La ruta estándar de Android, el mezclador, el controlador y Bluetooth pueden remuestrear o comprimir el audio. La validación de salida 16/24-bit y frecuencia original requiere pruebas con el hardware y los audífonos concretos.
+## Requisitos y compilación
 
-## Compilar
+- Android 8.1 o superior (API 27+).
+- JDK 17.
+- Android SDK 36 para compilar el proyecto.
+- Gradle Wrapper incluido en el repositorio.
 
-Requiere JDK 17 y Gradle según la configuración del proyecto.
+En Linux o macOS:
 
 ```bash
-gradle :app:assembleDebug
-gradle :app:testDebugUnitTest
+./gradlew testDebugUnitTest
+./gradlew :app:assembleDebug
 ```
 
-## Publicación de versiones Release
+En Windows:
 
-Cada vez que un cambio se integra en `main`, GitHub Actions ejecuta las pruebas, genera el APK de depuración y compila el APK Release. Si todas las etapas terminan correctamente, publica automáticamente una nueva versión en [GitHub Releases](https://github.com/candidohernandez148-spec/M-sica/releases).
+```bat
+gradlew.bat testDebugUnitTest
+gradlew.bat :app:assembleDebug
+```
 
-Cada publicación incluye:
+El APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`.
 
-- APK Release firmado y adjunto a la versión.
-- Número de versión y nombre de lanzamiento.
-- Notas de cambios generadas a partir de los pull requests y commits desde la versión anterior.
-- Compatibilidad mínima: Android 8.1 (API 27).
-- Formatos de biblioteca: FLAC y MP3.
-- Instrucciones para instalar o actualizar.
+## Versiones y GitHub Actions
 
-El APK de depuración permanece como artefacto de CI y no se publica como versión para usuarios. La publicación Release se detiene si no están disponibles los secretos de firma o si no se puede verificar criptográficamente el APK.
+El flujo `.github/workflows/android.yml` ejecuta las pruebas unitarias y compila el APK de depuración en los eventos configurados para `main`, solicitudes de integración y ejecución manual. En ejecuciones de publicación sobre `main`, también compila el APK Release, verifica su firma y publica el archivo en [GitHub Releases](https://github.com/candidohernandez148-spec/M-sica/releases).
 
-### Firma de la aplicación
-
-GitHub Actions utiliza estos secretos del repositorio para firmar el APK Release:
-
+Para firmar y publicar una versión Release, el repositorio necesita los secretos:
 - `KEYSTORE_BASE64`: almacén de claves JKS codificado en Base64.
 - `KEYSTORE_PASSWORD`: contraseña del almacén.
-- `KEY_ALIAS`: alias de la clave (opcional si se utiliza el valor predeterminado configurado en Gradle).
-- `KEY_PASSWORD`: contraseña de la clave (opcional si coincide con la contraseña del almacén).
+- `KEY_ALIAS`: alias de la clave; el flujo usa el valor predeterminado configurado si no se define.
+- `KEY_PASSWORD`: contraseña de la clave; puede coincidir con la del almacén.
 
-La clave privada no se guarda en el repositorio ni se incluye en los artefactos. Es indispensable conservar una copia segura del JKS y sus contraseñas. Todas las versiones deben utilizar el mismo certificado para permitir la actualización directa de la aplicación instalada.
+El flujo calcula el nombre y código de versión a partir del número de commits. La firma debe mantenerse entre versiones para que Android permita actualizar una instalación existente sin desinstalarla.
 
-La versión se calcula automáticamente con el número de commits de la rama y usa el formato `1.1.N`; el `versionCode` correspondiente también aumenta con cada commit.
+## Repositorio y colaboración
 
-## Referencia y licencia
+- Código fuente: [GitHub](https://github.com/candidohernandez148-spec/M-sica)
+- Versiones: [GitHub Releases](https://github.com/candidohernandez148-spec/M-sica/releases)
+- Compilaciones y pruebas: [GitHub Actions](https://github.com/candidohernandez148-spec/M-sica/actions)
 
-Mornye se distribuye bajo LGPL-3.0. Esta reconstrucción usa el repositorio como referencia de diseño y comportamiento; los componentes Kotlin se implementan/adaptan para Android y no se incorpora código Dart directamente. Si se porta código fuente cubierto por LGPL, se conservarán avisos, licencia y las obligaciones de distribución de fuente correspondientes.
-
-La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` y flujos reactivos. La selección de carpeta conserva el permiso SAF y MediaStore filtra por el volumen y la ruta seleccionados. Ambos caminos comparten una fuente lógica persistente y reemplazan el catálogo anterior únicamente después de completar un escaneo válido.
+Para reportar un problema o proponer una mejora, utiliza la sección Issues del repositorio e incluye, cuando sea posible, el modelo del dispositivo, versión de Android, versión de Música y los pasos para reproducir el problema.
