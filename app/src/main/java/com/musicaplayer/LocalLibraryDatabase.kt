@@ -13,7 +13,13 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Entity(tableName = "local_tracks")
+@Entity(
+    tableName = "local_tracks",
+    indices = [
+        Index(value = ["sourceTreeUri", "lastSeenScanId"]),
+        Index(value = ["tagReadVersion"])
+    ]
+)
 data class LocalTrackEntity(
     @PrimaryKey val uri: String,
     val title: String,
@@ -279,7 +285,7 @@ interface LibraryCollectionsDao {
         PlaylistTrackEntity::class,
         LibrarySourceEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -310,6 +316,13 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN sourceTreeUri TEXT")
                 db.execSQL("ALTER TABLE local_tracks ADD COLUMN lastSeenScanId INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("CREATE TABLE IF NOT EXISTS library_sources (treeUri TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, scanId INTEGER NOT NULL, scanStatus TEXT NOT NULL, lastSuccessfulScanAt INTEGER NOT NULL)")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_local_tracks_sourceTreeUri_lastSeenScanId` ON `local_tracks` (`sourceTreeUri`, `lastSeenScanId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_local_tracks_tagReadVersion` ON `local_tracks` (`tagReadVersion`)")
             }
         }
 

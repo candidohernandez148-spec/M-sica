@@ -1,5 +1,6 @@
 package com.musicaplayer
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -7,6 +8,7 @@ import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
@@ -40,7 +42,11 @@ class MusicaPlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var persistenceJob: Job? = null
     private var restoringSession = true
+    private var consecutiveErrors = 0
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+
+    // Una sola instancia compartida en vez de crear LocalMusicLibrary en cada llamada.
+    private val library by lazy { LocalMusicLibrary(applicationContext) }
 
     private val mediaSessionCallback = object : MediaSession.Callback {
         override fun onConnect(
@@ -72,7 +78,6 @@ class MusicaPlaybackService : MediaSessionService() {
                     result.set(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
                 } else {
                     runCatching {
-                        val library = LocalMusicLibrary(this@MusicaPlaybackService)
                         val nextFavorite = !library.collections.isFavorite(uri)
                         library.collections.setFavorite(uri, nextFavorite)
                         updateFavoriteButton(uri, nextFavorite)
@@ -95,6 +100,9 @@ class MusicaPlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
             setHandleAudioBecomingNoisy(true)
+            // Evita que la CPU se duerma durante la reproducción con la pantalla apagada
+            // (requiere el permiso WAKE_LOCK en el manifiesto).
+            setWakeMode(C.WAKE_MODE_LOCAL)
             setPauseAtEndOfMediaItems(false)
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setAudioOffloadPreferences(
@@ -116,6 +124,29 @@ class MusicaPlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 loadNotificationArtwork(player, mediaItem)
                 mediaItem?.localConfiguration?.uri?.toString()?.let { updateFavoriteButton(it) }
+            }
+
+            // Si cambia la sesión de audio, el ecualizador anterior queda huérfano: se recrea.
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                runCatching { equalizer?.release() }
+                equalizer = null
+                applyEqualizer(latestEqualizerPreferences, player)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) consecutiveErrors = 0
+            }
+
+            // Si un archivo falla (borrado, corrupto, permiso perdido) salta a la siguiente
+            // pista en lugar de dejar la reproducción detenida.
+            override fun onPlayerError(error: PlaybackException) {
+                consecutiveErrors++
+                val limit = player.mediaItemCount.coerceAtMost(25)
+                if (consecutiveErrors <= limit && player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                    player.play()
+                }
             }
         })
 
@@ -148,7 +179,7 @@ class MusicaPlaybackService : MediaSessionService() {
                     } else {
                         delay(remaining)
                         player.pause()
-                        PlaybackSettings.setSleepTimerEndAt(this@MusicaPlaybackService, null)
+                        runCatching { PlaybackSettings.setSleepTimerEndAt(this@MusicaPlaybackService, null) }
                     }
                 }
             }
@@ -165,15 +196,22 @@ class MusicaPlaybackService : MediaSessionService() {
         val canRestoreQueue = player.mediaItemCount == 0
         val saved = runCatching { PlaybackSessionStore.read(this) }
             .getOrDefault(PlaybackSessionSnapshot())
-        val libraryTracks = runCatching { LocalMusicLibrary(this).cachedTracks() }
+        val libraryTracks = runCatching { library.cachedTracks() }
             .getOrDefault(emptyList())
-        val accessibleTracks = withContext(Dispatchers.IO) {
-            libraryTracks.filter { track ->
-                runCatching {
-                    contentResolver.openFileDescriptor(track.uri, "r")?.use { true } ?: false
-                }.getOrDefault(false)
-            }
+
+        // Antes se abría un descriptor de archivo por cada canción de la biblioteca (lento con
+        // miles de pistas). Ahora solo se comprueba la pista que se va a reanudar; si otra
+        // falla más tarde, onPlayerError salta a la siguiente.
+        val savedCurrentUri = saved.queueUris.getOrNull(saved.currentIndex)
+        val currentIsReadable = savedCurrentUri == null || withContext(Dispatchers.IO) {
+            runCatching {
+                contentResolver.openFileDescriptor(android.net.Uri.parse(savedCurrentUri), "r")
+                    ?.use { true } ?: false
+            }.getOrDefault(false)
         }
+        val accessibleTracks = if (currentIsReadable) libraryTracks
+        else libraryTracks.filter { it.uri.toString() != savedCurrentUri }
+
         val tracksByUri = accessibleTracks.associateBy { it.uri.toString() }
         val plan = PlaybackSessionRestorePlanner.create(
             savedQueue = saved.queueUris,
@@ -268,9 +306,9 @@ class MusicaPlaybackService : MediaSessionService() {
 
     private fun updateFavoriteButton(trackUri: String, knownFavorite: Boolean? = null) {
         serviceScope.launch {
-            val favorite = knownFavorite ?: withContext(Dispatchers.IO) {
-                LocalMusicLibrary(this@MusicaPlaybackService).collections.isFavorite(trackUri)
-            }
+            val favorite = knownFavorite ?: runCatching {
+                withContext(Dispatchers.IO) { library.collections.isFavorite(trackUri) }
+            }.getOrDefault(false)
             val currentUri = session?.player?.currentMediaItem?.localConfiguration?.uri?.toString()
             if (currentUri == trackUri) {
                 session?.setCustomLayout(listOf(favoriteCommandButton(favorite)))
@@ -284,9 +322,7 @@ class MusicaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             val artwork = withContext(Dispatchers.IO) {
                 runCatching {
-                    LocalMusicLibrary(this@MusicaPlaybackService)
-                        .artworkFor(uri.toString())
-                        ?.let(::prepareNotificationArtwork)
+                    library.artworkFor(uri.toString())?.let(::prepareNotificationArtwork)
                 }.getOrNull()
             } ?: return@launch
             val currentIndex = player.currentMediaItemIndex
@@ -356,6 +392,18 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    // Cuando el usuario cierra la app desde recientes: si no está sonando nada, guarda el
+    // estado final y detiene el servicio para no dejar un proceso vivo sin motivo.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = session?.player
+        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+            serviceScope.launch {
+                player?.let { runCatching { persistSession(it) } }
+                stopSelf()
+            }
+        }
+    }
 
     override fun onDestroy() {
         persistenceJob?.cancel()

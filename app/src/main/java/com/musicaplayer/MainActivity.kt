@@ -612,6 +612,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     val currentMediaUri = activeTrackUri ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
+    val trackUriSet = remember(tracks) { tracks.mapTo(HashSet()) { it.uri } }
     val currentTrack = remember(tracks, currentMediaUri) {
         tracks.firstOrNull { it.uri.toString() == currentMediaUri }
     }
@@ -839,7 +840,7 @@ private fun MusicaMusicApp(player: MediaController) {
                             color = MusicaColors.surface,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
-                                val playable = mix.tracks.filter { track -> tracks.any { it.uri == track.uri } }
+                                val playable = mix.tracks.filter { track -> track.uri in trackUriSet }
                                 if (playable.isNotEmpty()) {
                                     activeTrackUri = playable.first().uri.toString()
                                     currentTitle = playable.first().title
