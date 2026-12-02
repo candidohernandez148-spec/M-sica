@@ -100,12 +100,11 @@ fun MusicaGlassSurface(
     )
     androidx.compose.foundation.layout.Box(
         modifier = modifier
-            .then(if (hazeState != null) Modifier.hazeEffect(state = hazeState, shape = shape) {
+            .clip(shape)
+            .then(if (hazeState != null) Modifier.hazeEffect(state = hazeState) {
                 blurRadius = 30.dp
                 noiseFactor = 0.05f
-                fallbackTint = color.copy(alpha = 0.24f)
             } else Modifier)
-            .clip(shape)
             .background(glassBrush)
             .border(1.dp, edgeBrush, shape)
     ) {
