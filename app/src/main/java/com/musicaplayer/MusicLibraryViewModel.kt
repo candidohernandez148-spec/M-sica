@@ -43,24 +43,6 @@ class MusicLibraryViewModel(
         }
     }
 
-    fun scanDeviceStorage() {
-        viewModelScope.launch {
-            _scanning.value = true
-            _message.value = "Buscando canciones en el teléfono y la tarjeta SD…"
-            try {
-                val found = library.scanDeviceStorage()
-                if (found.isNotEmpty()) _tracks.value = found
-                _message.value = "${_tracks.value.size} pistas en tu biblioteca"
-            } catch (_: Exception) {
-                _message.value = "No se pudo completar la búsqueda; conservamos tu biblioteca anterior"
-                val cached = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
-                if (cached.isNotEmpty()) _tracks.value = cached
-            } finally {
-                _scanning.value = false
-            }
-        }
-    }
-
     fun scanFolder(uri: Uri) {
         viewModelScope.launch {
             _scanning.value = true
