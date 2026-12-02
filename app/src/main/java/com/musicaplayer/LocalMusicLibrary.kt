@@ -240,10 +240,11 @@ class LocalMusicLibrary(private val context: Context) {
     suspend fun enrichCachedMetadata(onBatch: suspend () -> Unit = {}): Int = withContext(Dispatchers.IO) {
         val dao = database.localTrackDao()
         val processedArtworkAlbums = HashSet<String>()
-
         var enriched = 0
+        var lastNotifyAt = android.os.SystemClock.elapsedRealtime()
+        var hasUnnotifiedChanges = false
         while (true) {
-            val pending = dao.getTracksNeedingTagScan(4)
+            val pending = dao.getTracksNeedingTagScan(8)
             if (pending.isEmpty()) break
             val updated = pending.map { row ->
                 runCatching {
@@ -264,15 +265,9 @@ class LocalMusicLibrary(private val context: Context) {
                     }
                     val artworkKey = albumArtworkKey(artist, album, row.uri)
                     val parsedArtwork = tags.artwork?.let(::preserveEmbeddedArtwork)
-                    val artwork = row.artworkBytes ?: parsedArtwork?.takeIf {
-                        processedArtworkAlbums.add(artworkKey)
-                    }
+                    val artwork = row.artworkBytes ?: parsedArtwork?.takeIf { processedArtworkAlbums.add(artworkKey) }
                     row.copy(
-                        title = title,
-                        artist = artist,
-                        album = album,
-                        genre = genre,
-                        lyrics = lyrics,
+                        title = title, artist = artist, album = album, genre = genre, lyrics = lyrics,
                         artworkBytes = artwork,
                         albumArtist = tags.albumArtist ?: row.albumArtist,
                         year = tags.year ?: row.year,
@@ -290,16 +285,22 @@ class LocalMusicLibrary(private val context: Context) {
                         sampleRateHz = technical?.sampleRateHz ?: row.sampleRateHz,
                         channels = technical?.channels ?: row.channels,
                         bitDepth = technical?.bitDepth ?: row.bitDepth,
-                        isLossless = technical?.isLossless ?: row.isLossless
-                            ?: (extension == "flac"),
+                        isLossless = technical?.isLossless ?: row.isLossless ?: (extension == "flac"),
                         tagReadVersion = 2
                     )
-                }.getOrElse { row.copy(tagReadVersion = 1) }
+                }.getOrElse { row.copy(tagReadVersion = 2) }
             }
             dao.insertAll(updated)
             enriched += updated.size
-            withContext(Dispatchers.Main) { onBatch() }
+            hasUnnotifiedChanges = true
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastNotifyAt >= 3_000L) {
+                withContext(Dispatchers.Main) { onBatch() }
+                lastNotifyAt = now
+                hasUnnotifiedChanges = false
+            }
         }
+        if (hasUnnotifiedChanges) withContext(Dispatchers.Main) { onBatch() }
         enriched
     }
 
@@ -398,7 +399,8 @@ class LocalMusicLibrary(private val context: Context) {
                         LocalLibraryDatabase.MIGRATION_7_8,
                         LocalLibraryDatabase.MIGRATION_8_9,
                         LocalLibraryDatabase.MIGRATION_9_10,
-                        LocalLibraryDatabase.MIGRATION_10_11
+                        LocalLibraryDatabase.MIGRATION_10_11,
+                        LocalLibraryDatabase.MIGRATION_11_12
                     )
                     .build()
                     .also { databaseInstance = it }
