@@ -47,6 +47,8 @@ dependencies {
     implementation(project(":feature:player"))
     implementation(project(":feature:library"))
     implementation(project(":feature:home"))
+    implementation(project(":feature:search"))
+    implementation(project(":feature:folders"))
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
