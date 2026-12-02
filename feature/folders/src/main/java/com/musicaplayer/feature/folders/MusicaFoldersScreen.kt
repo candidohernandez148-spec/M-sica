@@ -1,0 +1,76 @@
+package com.musicaplayer.feature.folders
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Modifier
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.musicaplayer.LocalMusicTrack
+import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.feature.library.MusicaTrackRow
+
+@Composable
+fun MusicaFoldersScreen(
+    folders: List<Pair<String, List<LocalMusicTrack>>>,
+    selectedFolder: String?,
+    folderTracks: List<LocalMusicTrack>,
+    favoriteUris: Set<String>,
+    onOpenFolder: (String) -> Unit,
+    onBack: () -> Unit,
+    onFavorite: (LocalMusicTrack) -> Unit,
+    onPlay: (LocalMusicTrack) -> Unit,
+    onDelete: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (selectedFolder != null) {
+        Row(modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+            Text("Todas las carpetas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+        }
+        LazyColumn(Modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(folderTracks, key = { it.uri.toString() }) { track ->
+                MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }, onClick = { onPlay(track) })
+            }
+        }
+    } else {
+        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(folders, key = { it.first }) { folder ->
+                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { onOpenFolder(folder.first) }) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(folder.first.ifBlank { "Carpeta raíz" }, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${folder.second.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { onDelete(folder.first) }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Eliminar carpeta de la aplicación", tint = MusicaColors.secondary, modifier = Modifier.size(20.dp))
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Abrir carpeta", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+}
