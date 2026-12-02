@@ -21,20 +21,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.ArrayDeque
 
-internal fun <T> preserveCachedTracksOnEmptyScan(
+fun <T> preserveCachedTracksOnEmptyScan(
     scanned: List<T>,
     cached: List<T>
 ): List<T> = if (scanned.isEmpty() && cached.isNotEmpty()) cached else scanned
 
-internal fun shouldPreserveIndexedLibraryAfterEmptyScan(
+fun shouldPreserveIndexedLibraryAfterEmptyScan(
     scannedTrackCount: Int,
     indexedTrackCount: Int
 ): Boolean = scannedTrackCount == 0 && indexedTrackCount > 0
 
-internal fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
+fun shouldIndexLibraryTrack(uri: String, indexedUris: Set<String>, excludedUris: Set<String>): Boolean =
     uri !in indexedUris && uri !in excludedUris
 
-internal fun isTrackSourceChanged(
+fun isTrackSourceChanged(
     previousModifiedAt: Long,
     previousSizeBytes: Long,
     currentModifiedAt: Long,
@@ -43,10 +43,10 @@ internal fun isTrackSourceChanged(
     (currentModifiedAt > 0L && currentModifiedAt != previousModifiedAt) ||
         (currentSizeBytes > 0L && currentSizeBytes != previousSizeBytes)
 
-internal fun normalizeLibraryFolderPath(path: String): String =
+fun normalizeLibraryFolderPath(path: String): String =
     path.trim().trim('/').replace(Regex("/+"), "/")
 
-internal fun isLibraryFolderExcluded(path: String, excludedPaths: Set<String>): Boolean {
+fun isLibraryFolderExcluded(path: String, excludedPaths: Set<String>): Boolean {
     val normalized = normalizeLibraryFolderPath(path)
     return excludedPaths.any { excluded ->
         val parent = normalizeLibraryFolderPath(excluded)
@@ -257,10 +257,10 @@ class LocalMusicLibrary(private val context: Context) {
                     val artist = tags.artist ?: row.artist
                     val album = tags.album ?: row.album
                     val genre = tags.genre ?: row.genre
-                    val lyrics = if (row.lyricsSource == "sidecar") tags.lyrics else row.lyrics ?: tags.lyrics
+                    val lyrics = tags.lyrics ?: row.lyrics?.takeIf { row.lyricsSource != "sidecar" }
                     val lyricsSource = when {
-                        row.lyrics != null && row.lyricsSource != "sidecar" -> row.lyricsSource ?: "embedded"
                         tags.lyrics != null -> "embedded"
+                        row.lyrics != null && row.lyricsSource != "sidecar" -> row.lyricsSource ?: "embedded"
                         else -> null
                     }
                     val artworkKey = albumArtworkKey(artist, album, row.uri)
