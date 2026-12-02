@@ -283,6 +283,7 @@ private fun MusicaMusicApp(player: MediaController) {
     var folderDeleteError by remember { mutableStateOf<String?>(null) }
     var favoriteUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dailyPlaylists by remember { mutableStateOf<List<DailyPlaylistMix>>(emptyList()) }
+    var recentTracks by remember { mutableStateOf<List<LocalMusicTrack>>(emptyList()) }
     var playbackPreferences by remember { mutableStateOf(PlaybackPreferences()) }
     var editingTrack by remember { mutableStateOf<LocalMusicTrack?>(null) }
     var editTitle by remember { mutableStateOf("") }
@@ -541,6 +542,13 @@ private fun MusicaMusicApp(player: MediaController) {
         }
     }
 
+    LaunchedEffect(tracks) {
+        val tracksByUri = tracks.associateBy { it.uri.toString() }
+        recentTracks = ListeningHistory.read(context).entries
+            .sortedByDescending { it.value.lastPlayedAt }
+            .mapNotNull { (uri, _) -> tracksByUri[uri] }
+    }
+
     LaunchedEffect(tracks, favoriteUris) {
         if (tracks.isEmpty()) {
             dailyPlaylists = emptyList()
@@ -610,7 +618,10 @@ private fun MusicaMusicApp(player: MediaController) {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 activeTrackUri = mediaItem?.localConfiguration?.uri?.toString()
                 val transitionedUri = activeTrackUri
-                tracks.firstOrNull { it.uri.toString() == transitionedUri }?.let { ListeningHistory.record(context, it) }
+                tracks.firstOrNull { it.uri.toString() == transitionedUri }?.let { track ->
+                    ListeningHistory.record(context, track)
+                    recentTracks = listOf(track) + recentTracks.filterNot { it.uri == track.uri }
+                }
                 syncCurrentMetadata(mediaItem)
                 position = 0f
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
@@ -864,6 +875,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 scanning = scanning,
                 scanMessage = scanMessage,
                 dailyPlaylists = dailyPlaylists,
+                recentTracks = recentTracks,
                 favoriteUris = favoriteUris,
                 onChooseFolder = { folderPicker.launch(null) },
                 onFavorite = { track ->
