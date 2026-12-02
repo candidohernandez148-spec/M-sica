@@ -12,6 +12,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +53,7 @@ import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.ui.theme.Motion
 import dev.chrisbanes.haze.HazeState
+import kotlin.math.abs
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -66,10 +69,14 @@ fun MusicaMiniPlayer(
     isPlaying: Boolean,
     isPreparing: Boolean,
     shuffleEnabled: Boolean,
+    showShuffleButton: Boolean = true,
+    showPreviousButton: Boolean = false,
+    showNextButton: Boolean = true,
     onOpen: () -> Unit,
     onShuffle: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit,
     onArtistClick: () -> Unit
 ) {
     MusicaGlassSurface(
@@ -79,6 +86,23 @@ fun MusicaMiniPlayer(
             modifier = Modifier.fillMaxWidth()
                 .animateContentSize()
                 .padding(top = 8.dp, bottom = 8.dp)
+                .pointerInput(onNext, onPrevious) {
+                    var horizontalDrag = 0f
+                    var changedTrack = false
+                    detectHorizontalDragGestures(
+                        onDragStart = { horizontalDrag = 0f; changedTrack = false },
+                        onHorizontalDrag = { change, dragAmount ->
+                            horizontalDrag += dragAmount
+                            if (!changedTrack && abs(horizontalDrag) > 44.dp.toPx()) {
+                                if (horizontalDrag < 0f) onNext() else onPrevious()
+                                changedTrack = true
+                                change.consume()
+                            }
+                        },
+                        onDragEnd = { horizontalDrag = 0f; changedTrack = false },
+                        onDragCancel = { horizontalDrag = 0f; changedTrack = false }
+                    )
+                }
                 .pointerInput(onOpen) {
                     var upwardDrag = 0f
                     detectVerticalDragGestures(
@@ -156,13 +180,15 @@ fun MusicaMiniPlayer(
                             modifier = Modifier.clickable(onClick = onArtistClick)
                         )
                     }
-                    IconButton(onClick = onShuffle, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
-                        Icon(
-                            Icons.Default.Shuffle,
-                            contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
-                            tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    if (showShuffleButton) {
+                        IconButton(onClick = onShuffle, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
+                            Icon(
+                                Icons.Default.Shuffle,
+                                contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
+                                tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onPlayPause,
@@ -185,13 +211,20 @@ fun MusicaMiniPlayer(
                             )
                         }
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
-                        Icon(
-                            Icons.Default.SkipNext,
-                            contentDescription = "Siguiente",
-                            tint = MusicaColors.text,
-                            modifier = Modifier.size(23.dp)
-                        )
+                    if (showPreviousButton) {
+                        IconButton(onClick = onPrevious, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(23.dp))
+                        }
+                    }
+                    if (showNextButton) {
+                        IconButton(onClick = onNext, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = "Siguiente",
+                                tint = MusicaColors.text,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
                     }
                 }
                 val progress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f

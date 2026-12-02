@@ -16,6 +16,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import android.graphics.BitmapFactory
+import androidx.palette.graphics.Palette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,15 +44,135 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 object MusicaColors {
-    val background = Color(0xFF101217)
-    val surface = Color(0xFF1B1E25)
-    val elevated = Color(0xFF292C34)
-    val text = Color(0xFFF7F2EB)
-    val secondary = Color(0xFFB5B2B0)
-    val accent = Color(0xFFE2C28D)
-    val divider = Color(0xFF383A41)
-    val accentSurface = Color(0xFF38312B)
-    val glassHighlight = Color(0x1FFFFFFF)
+    var background by mutableStateOf(Color(0xFF101217))
+        private set
+    var surface by mutableStateOf(Color(0xFF1B1E25))
+        private set
+    var elevated by mutableStateOf(Color(0xFF292C34))
+        private set
+    var text by mutableStateOf(Color(0xFFF7F2EB))
+        private set
+    var secondary by mutableStateOf(Color(0xFFB5B2B0))
+        private set
+    var accent by mutableStateOf(Color(0xFFE2C28D))
+        private set
+    var divider by mutableStateOf(Color(0xFF383A41))
+        private set
+    var accentSurface by mutableStateOf(Color(0xFF38312B))
+        private set
+    var glassHighlight by mutableStateOf(Color(0x1FFFFFFF))
+        private set
+    private var darkPalette = true
+
+    fun applyTheme(isDark: Boolean, accentColor: Color) {
+        darkPalette = isDark
+        accent = accentColor
+        if (isDark) {
+            background = Color(0xFF101217)
+            surface = Color(0xFF1B1E25)
+            elevated = Color(0xFF292C34)
+            text = Color(0xFFF7F2EB)
+            secondary = Color(0xFFB5B2B0)
+            divider = Color(0xFF383A41)
+            accentSurface = androidx.compose.ui.graphics.lerp(accentColor, background, 0.78f)
+            glassHighlight = Color(0x1FFFFFFF)
+        } else {
+            background = Color(0xFFF5F4F0)
+            surface = Color(0xFFFFFFFF)
+            elevated = Color(0xFFEAE8E2)
+            text = Color(0xFF22252A)
+            secondary = Color(0xFF656A70)
+            divider = Color(0xFFD9D7D0)
+            accentSurface = androidx.compose.ui.graphics.lerp(accentColor, Color.White, 0.82f)
+            glassHighlight = Color(0x22000000)
+        }
+    }
+
+    fun updateAccent(accentColor: Color) {
+        accent = accentColor
+        accentSurface = if (darkPalette) {
+            androidx.compose.ui.graphics.lerp(accentColor, background, 0.78f)
+        } else {
+            androidx.compose.ui.graphics.lerp(accentColor, Color.White, 0.82f)
+        }
+    }
+
+    suspend fun accentFromArtwork(bytes: ByteArray?): Color? = withContext(Dispatchers.Default) {
+        if (bytes == null || bytes.isEmpty()) return@withContext null
+        val bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 256) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull() ?: return@withContext null
+        try {
+            val palette = Palette.from(bitmap).generate()
+            val rgb = palette.mutedSwatch?.rgb
+                ?: palette.vibrantSwatch?.rgb
+                ?: palette.darkMutedSwatch?.rgb
+                ?: palette.dominantSwatch?.rgb
+                ?: return@withContext null
+            Color(rgb)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+}
+
+@Composable
+fun MusicaDynamicTheme(
+    preferences: MusicaUiPreferences,
+    content: @Composable () -> Unit
+) {
+    val dark = when (preferences.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val baseAccent = MusicaUiSettings.styleAccent(preferences.styleName)
+    LaunchedEffect(dark, baseAccent) { MusicaColors.applyTheme(dark, baseAccent) }
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = MusicaColors.accent,
+            onPrimary = MusicaColors.background,
+            primaryContainer = MusicaColors.accentSurface,
+            onPrimaryContainer = MusicaColors.text,
+            secondary = MusicaColors.accent,
+            onSecondary = MusicaColors.background,
+            secondaryContainer = MusicaColors.elevated,
+            onSecondaryContainer = MusicaColors.text,
+            background = MusicaColors.background,
+            onBackground = MusicaColors.text,
+            surface = MusicaColors.surface,
+            surfaceVariant = MusicaColors.elevated,
+            onSurface = MusicaColors.text,
+            onSurfaceVariant = MusicaColors.secondary,
+            outline = MusicaColors.divider,
+            surfaceTint = MusicaColors.accent
+        )
+    } else {
+        lightColorScheme(
+            primary = MusicaColors.accent,
+            onPrimary = Color(0xFF202124),
+            primaryContainer = MusicaColors.accentSurface,
+            onPrimaryContainer = MusicaColors.text,
+            secondary = MusicaColors.accent,
+            onSecondary = Color(0xFF202124),
+            secondaryContainer = MusicaColors.elevated,
+            onSecondaryContainer = MusicaColors.text,
+            background = MusicaColors.background,
+            onBackground = MusicaColors.text,
+            surface = MusicaColors.surface,
+            surfaceVariant = MusicaColors.elevated,
+            onSurface = MusicaColors.text,
+            onSurfaceVariant = MusicaColors.secondary,
+            outline = MusicaColors.divider,
+            surfaceTint = MusicaColors.accent
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 object MusicaGlassDefaults {

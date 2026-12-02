@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.MusicaUiPreferences
 
 @Composable
 fun MusicaSettingsScreen(
@@ -38,6 +40,11 @@ fun MusicaSettingsScreen(
     onChooseFolder: () -> Unit,
     onCheckUpdates: () -> Unit,
     onOpenAbout: () -> Unit,
+    uiPreferences: MusicaUiPreferences,
+    styleMessage: String?,
+    onUiPreferencesChange: (MusicaUiPreferences) -> Unit,
+    onImportStyle: () -> Unit,
+    onExportStyle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -63,6 +70,62 @@ fun MusicaSettingsScreen(
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        SettingsSection("Apariencia") {
+            SettingsChoiceRow(
+                title = "Tema",
+                selected = uiPreferences.themeMode,
+                options = listOf("system" to "Sistema", "dark" to "Oscuro", "light" to "Claro"),
+                onSelected = { onUiPreferencesChange(uiPreferences.copy(themeMode = it)) }
+            )
+            SettingsChoiceRow(
+                title = "Estilo de color",
+                selected = uiPreferences.styleName,
+                options = listOf("warm" to "Cálido", "ocean" to "Océano", "forest" to "Bosque", "violet" to "Violeta"),
+                onSelected = { onUiPreferencesChange(uiPreferences.copy(styleName = it)) }
+            )
+            SettingsToggleRow(
+                title = "Colores dinámicos de la portada",
+                enabled = uiPreferences.dynamicColors,
+                onToggle = { onUiPreferencesChange(uiPreferences.copy(dynamicColors = it)) }
+            )
+            SettingsChoiceRow(
+                title = "Diseño de compositores y audiolibros",
+                selected = uiPreferences.detailLayout,
+                options = listOf("list" to "Lista", "grid" to "Cuadrícula"),
+                onSelected = { onUiPreferencesChange(uiPreferences.copy(detailLayout = it)) }
+            )
+            SettingsAction("Exportar estilo", "Guardar el tema como archivo local para compartirlo", onClick = onExportStyle)
+            SettingsAction("Importar estilo", "Aplicar un archivo de estilo de Música", onClick = onImportStyle)
+            Text(
+                styleMessage ?: "La tipografía usa las fuentes del sistema; no se descargan fuentes ni recursos externos.",
+                color = MusicaColors.secondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        SettingsSection("Controles del reproductor") {
+            SettingsToggleRow("Mini-player: aleatorio", uiPreferences.miniShowShuffle) { onUiPreferencesChange(uiPreferences.copy(miniShowShuffle = it)) }
+            SettingsToggleRow("Mini-player: anterior", uiPreferences.miniShowPrevious) { onUiPreferencesChange(uiPreferences.copy(miniShowPrevious = it)) }
+            SettingsToggleRow("Mini-player: siguiente", uiPreferences.miniShowNext) { onUiPreferencesChange(uiPreferences.copy(miniShowNext = it)) }
+            SettingsToggleRow("Now Playing: aleatorio", uiPreferences.nowPlayingShowShuffle) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowShuffle = it)) }
+            SettingsToggleRow("Now Playing: anterior", uiPreferences.nowPlayingShowPrevious) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowPrevious = it)) }
+            SettingsToggleRow("Now Playing: siguiente", uiPreferences.nowPlayingShowNext) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowNext = it)) }
+            SettingsToggleRow("Now Playing: repetir", uiPreferences.nowPlayingShowRepeat) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowRepeat = it)) }
+            SettingsToggleRow("Now Playing: letras", uiPreferences.nowPlayingShowLyrics) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowLyrics = it)) }
+            SettingsToggleRow("Now Playing: audio", uiPreferences.nowPlayingShowAudio) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowAudio = it)) }
+            SettingsToggleRow("Now Playing: cola", uiPreferences.nowPlayingShowQueue) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowQueue = it)) }
+            SettingsChoiceRow("Toque en portada", uiPreferences.artworkTapAction, listOf("none" to "Nada", "pause" to "Play/Pausa", "favorite" to "Favorito")) {
+                onUiPreferencesChange(uiPreferences.copy(artworkTapAction = it))
+            }
+            SettingsChoiceRow("Doble toque en portada", uiPreferences.artworkDoubleTapAction, listOf("none" to "Nada", "pause" to "Play/Pausa", "favorite" to "Favorito")) {
+                onUiPreferencesChange(uiPreferences.copy(artworkDoubleTapAction = it))
+            }
+            SettingsChoiceRow("Deslizar portada", uiPreferences.artworkSwipeAction, listOf("skip" to "Cambiar pista", "none" to "Desactivado")) {
+                onUiPreferencesChange(uiPreferences.copy(artworkSwipeAction = it))
+            }
         }
 
         SettingsSection("Audio y reproducción") {
@@ -183,6 +246,47 @@ private fun SettingsAction(
                 fontSize = 24.sp,
                 modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics { }
             )
+        }
+    }
+}
+
+
+@Composable
+private fun SettingsChoiceRow(
+    title: String,
+    selected: String,
+    options: List<Pair<String, String>>,
+    onSelected: (String) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(title, color = MusicaColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            options.forEach { (value, label) ->
+                TextButton(onClick = { onSelected(value) }) {
+                    Text(label, color = if (selected == value) MusicaColors.accent else MusicaColors.secondary, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { onToggle(!enabled) }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = MusicaColors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onToggle(!enabled) }) {
+            Text(if (enabled) "Activado" else "Desactivado", color = if (enabled) MusicaColors.accent else MusicaColors.secondary, fontSize = 12.sp)
         }
     }
 }

@@ -29,4 +29,5 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("dev.chrisbanes.haze:haze:1.5.0")
     implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
 }

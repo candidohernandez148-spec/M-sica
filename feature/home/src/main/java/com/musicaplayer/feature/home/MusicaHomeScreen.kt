@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ fun MusicaHomeScreen(
     scanning: Boolean,
     scanMessage: String,
     dailyPlaylists: List<DailyPlaylistMix>,
+    recentTracks: List<LocalMusicTrack>,
     favoriteUris: Set<String>,
     onChooseFolder: () -> Unit,
     onFavorite: (LocalMusicTrack) -> Unit,
@@ -88,14 +91,24 @@ fun MusicaHomeScreen(
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
-                    Text("TU ESPACIO SONORO", color = MusicaColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Text("HOLA, BIENVENIDO", color = MusicaColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                     Text("Tu música,\na tu manera.", color = MusicaColors.text, fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     Text("${tracks.size} canciones en tu biblioteca", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             }
+            if (recentTracks.isNotEmpty()) {
+                item {
+                    Text("Recientes", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                }
+                items(recentTracks.take(5), key = { "recent-${it.uri}" }) { track ->
+                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) {
+                        onPlayTrack(track, recentTracks)
+                    }
+                }
+            }
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Selecciones del día", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recomendadas", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("PARA TI", color = MusicaColors.accent, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -141,12 +154,15 @@ fun MusicaHomeScreen(
                     }
                 }
             }
-            items(dailyPlaylists.drop(1), key = { it.key }) { mix ->
+            if (dailyPlaylists.size > 1) item { Text("Personal Mixes", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(dailyPlaylists.drop(1), key = { it.key }) { mix ->
                 val first = mix.tracks.firstOrNull()
                 MusicaGlassSurface(
                     color = MusicaColors.surface,
                     shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable(role = Role.Button, onClickLabel = "Reproducir ${mix.title}") { onPlayPlaylist(mix.tracks) }
+                    modifier = Modifier.width(260.dp).bouncePress(0.985f).clickable(role = Role.Button, onClickLabel = "Reproducir ${mix.title}") { onPlayPlaylist(mix.tracks) }
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (first != null) {
@@ -163,11 +179,13 @@ fun MusicaHomeScreen(
                         }
                         Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
                     }
+                    }
                 }
+            }
             }
             item {
                 Text(
-                    "Escucha rápida",
+                    "Tu biblioteca",
                     color = MusicaColors.text,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
