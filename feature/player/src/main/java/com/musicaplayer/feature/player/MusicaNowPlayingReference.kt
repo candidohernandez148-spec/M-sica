@@ -58,6 +58,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.MusicaSectionHeader
+import com.musicaplayer.rememberMusicaPlayerBackdrop
+import com.musicaplayer.edgeSwipeToBack
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
