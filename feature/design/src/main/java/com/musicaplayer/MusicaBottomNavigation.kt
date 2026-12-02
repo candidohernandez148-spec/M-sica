@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
@@ -26,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,33 +58,35 @@ fun MusicaBottomNavigation(
             verticalAlignment = Alignment.CenterVertically
         ) {
             destinations.forEach { (label, icon, destination) ->
-                val selected = selectedDestination == destination
+                val isSelected = selectedDestination == destination
                 val tint by animateColorAsState(
-                    targetValue = if (selected) MusicaColors.accent else MusicaColors.secondary,
+                    targetValue = if (isSelected) MusicaColors.accent else MusicaColors.secondary,
                     animationSpec = tween(180),
                     label = "navigation tint"
                 )
                 val surface by animateColorAsState(
-                    targetValue = if (selected) MusicaColors.elevated.copy(alpha = 0.62f) else Color.Transparent,
+                    targetValue = if (isSelected) MusicaColors.elevated.copy(alpha = 0.62f) else Color.Transparent,
                     animationSpec = tween(180),
                     label = "navigation surface"
                 )
                 val iconScale by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (selected) 1.06f else 1f,
+                    targetValue = if (isSelected) 1.06f else 1f,
                     animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
                     label = "navigation icon scale"
                 )
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                    Modifier.weight(1f).sizeIn(minWidth = 48.dp, minHeight = 52.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .background(surface)
                         .bouncePress(0.98f)
-                        .clickable { onDestinationSelected(destination) }
+                        .semantics(mergeDescendants = true) { selected = isSelected }
+                        .clickable(role = Role.Tab) { onDestinationSelected(destination) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
                         icon,
-                        contentDescription = label,
+                        contentDescription = null,
                         tint = tint,
                         modifier = Modifier.size(22.dp).graphicsLayer {
                             scaleX = iconScale
@@ -91,7 +97,7 @@ fun MusicaBottomNavigation(
                         label,
                         color = tint,
                         fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1
                     )
                 }

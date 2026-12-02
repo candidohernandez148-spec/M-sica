@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
@@ -130,6 +131,7 @@ import com.musicaplayer.ui.theme.Motion
 import com.musicaplayer.feature.settings.MusicaAboutScreen
 import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
 import com.musicaplayer.feature.settings.MusicaAudioSettingsDialog
+import com.musicaplayer.feature.settings.MusicaSettingsScreen
 import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import com.musicaplayer.feature.player.MusicaMiniPlayer
@@ -309,6 +311,8 @@ private fun MusicaMusicApp(player: MediaController) {
     var showUpdateCheckDialog by remember { mutableStateOf(false) }
     var updateCheckMessage by remember { mutableStateOf("Buscando actualizaciones…") }
     var checkingUpdates by remember { mutableStateOf(false) }
+    var showSettingsScreen by remember { mutableStateOf(false) }
+    var showAudioSettingsDialog by remember { mutableStateOf(false) }
     var showRepositoryPage by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         repeat(120) {
@@ -363,6 +367,24 @@ private fun MusicaMusicApp(player: MediaController) {
         else libraryViewModel.scanFolder(uri)
     }
 
+    fun checkForUpdates() {
+        if (checkingUpdates) return
+        checkingUpdates = true
+        updateCheckMessage = "Buscando actualizaciones…"
+        showUpdateCheckDialog = true
+        scope.launch {
+            val result = AppUpdateScheduler.checkNow(context)
+            pendingUpdateFile = AppUpdateInstaller.pendingFile(context)
+            checkingUpdates = false
+            if (pendingUpdateFile != null) {
+                showUpdateCheckDialog = false
+                showAppUpdateDialog = true
+            } else {
+                updateCheckMessage = result
+            }
+        }
+    }
+
     fun pushNavigationState() {
         navigationHistory.add(
             MusicNavigationSnapshot(
@@ -393,6 +415,10 @@ private fun MusicaMusicApp(player: MediaController) {
         keyboardController?.hide()
         if (showRepositoryPage) {
             showRepositoryPage = false
+            return true
+        }
+        if (showSettingsScreen) {
+            showSettingsScreen = false
             return true
         }
         if (showPlayer) {
@@ -438,7 +464,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     BackHandler(
-        enabled = showRepositoryPage || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
+        enabled = showRepositoryPage || showSettingsScreen || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
             section != when (activeTab) {
                 "Biblioteca" -> "Biblioteca"
                 "Repositorio" -> "Carpetas"
@@ -757,86 +783,69 @@ private fun MusicaMusicApp(player: MediaController) {
         exit = fadeOut(tween(160))
     ) {
     Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
-        if (activeTab == "Inicio") {
-        Row(
-            Modifier.fillMaxWidth().padding(
-                top = if (activeTab == "Buscar") 1.dp else 6.dp,
-                bottom = if (activeTab == "Buscar") 1.dp else 8.dp
-            ),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MusicaGlassSurface(
-                color = MusicaColors.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable(enabled = !checkingUpdates) {
-                    checkingUpdates = true
-                    updateCheckMessage = "Buscando actualizaciones…"
-                    showUpdateCheckDialog = true
-                    scope.launch {
-                        val result = AppUpdateScheduler.checkNow(context)
-                        pendingUpdateFile = AppUpdateInstaller.pendingFile(context)
-                        checkingUpdates = false
-                        if (pendingUpdateFile != null) {
-                            showUpdateCheckDialog = false
-                            showAppUpdateDialog = true
-                        } else {
-                            updateCheckMessage = result
-                        }
-                    }
-                }
+        if (!showSettingsScreen) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (checkingUpdates) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "Buscar actualizaciones", tint = MusicaColors.accent, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
-            MusicaGlassSurface(
-                color = MusicaColors.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { folderPicker.launch(null) }
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Música",
+                    color = MusicaColors.text,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = { showSettingsScreen = true },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = "Elegir carpeta de música",
-                        tint = MusicaColors.accent,
-                        modifier = Modifier.size(20.dp)
+                        Icons.Default.Settings,
+                        contentDescription = "Abrir ajustes",
+                        tint = MusicaColors.text,
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
-            Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
-            MusicaGlassSurface(
-                color = MusicaColors.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { showRepositoryPage = true }
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = "Información de Música y repositorio",
-                        tint = MusicaColors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
         }
-        }
-        if (tracks.isNotEmpty() && activeTab == "Buscar") {
+        if (!showSettingsScreen && tracks.isNotEmpty() && activeTab == "Buscar") {
             MusicaSearchField(query = query, onQueryChange = { query = it }, focusRequester = searchFocusRequester)
         }
-        if (activeTab == "Inicio" && selectedAlbum == null && selectedFolder == null) {
+        if (showSettingsScreen) {
+            MusicaSettingsScreen(
+                currentVersion = BuildConfig.VERSION_NAME,
+                checkingUpdates = checkingUpdates,
+                onBack = { showSettingsScreen = false },
+                onOpenAudioSettings = {
+                    showSettingsScreen = false
+                    showAudioSettingsDialog = true
+                },
+                onRescanLibrary = {
+                    val saved = library.savedTreeUri()
+                    if (saved != null) scan(saved) else folderPicker.launch(null)
+                },
+                onChooseFolder = { folderPicker.launch(null) },
+                onCheckUpdates = { checkForUpdates() },
+                onOpenAbout = { showRepositoryPage = true },
+                modifier = Modifier.weight(1f)
+            )
+        } else if (activeTab == "Inicio" && selectedAlbum == null && selectedFolder == null) {
             MusicaHomeScreen(
                 tracks = tracks,
                 scanning = scanning,
                 scanMessage = scanMessage,
                 dailyPlaylists = dailyPlaylists,
+                favoriteUris = favoriteUris,
                 onChooseFolder = { folderPicker.launch(null) },
+                onFavorite = { track ->
+                    scope.launch {
+                        val uri = track.uri.toString()
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
+                    }
+                },
+                onPlayTrack = { track, queue -> playTrack(track, queue) },
                 onPlayPlaylist = { playlistTracks ->
                     val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
                     if (playable.isNotEmpty()) {
@@ -1107,7 +1116,7 @@ private fun MusicaMusicApp(player: MediaController) {
         }
         }
         AnimatedVisibility(
-            visible = activeTrackUri != null || player.currentMediaItem != null,
+            visible = !showSettingsScreen && (activeTrackUri != null || player.currentMediaItem != null),
             enter = fadeIn(tween(Motion.DURATION_FAST, easing = Motion.Emphasized)) +
                 slideInVertically(
                     animationSpec = tween(Motion.DURATION_FAST, easing = Motion.Emphasized),
@@ -1144,27 +1153,29 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             )
         }
-        MusicaBottomNavigation(
-            selectedDestination = activeTab,
-            onDestinationSelected = { destination ->
-                navigationHistory.clear()
-                activeTab = destination
-                selectedAlbum = null
-                selectedArtist = null
-                selectedGenre = null
-                selectedFolder = null
-                when (destination) {
-                    "Inicio" -> section = "Pistas"
-                    "Biblioteca" -> section = "Biblioteca"
-                    "Repositorio" -> section = "Carpetas"
-                    "Buscar" -> {
-                        section = "Pistas"
-                        searchFocusRequester.requestFocus()
-                        keyboardController?.show()
+        if (!showSettingsScreen) {
+            MusicaBottomNavigation(
+                selectedDestination = activeTab,
+                onDestinationSelected = { destination ->
+                    navigationHistory.clear()
+                    activeTab = destination
+                    selectedAlbum = null
+                    selectedArtist = null
+                    selectedGenre = null
+                    selectedFolder = null
+                    when (destination) {
+                        "Inicio" -> section = "Pistas"
+                        "Biblioteca" -> section = "Biblioteca"
+                        "Repositorio" -> section = "Carpetas"
+                        "Buscar" -> {
+                            section = "Pistas"
+                            searchFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
     }
     }
     }
@@ -1365,6 +1376,10 @@ private fun MusicaMusicApp(player: MediaController) {
             onReportIssue = { openExternalUrl(context, "https://github.com/candidohernandez148-spec/M-sica/issues/new") },
             onSuggestImprovement = { openExternalUrl(context, "https://github.com/candidohernandez148-spec/M-sica/issues/new") }
         )
+    }
+
+    if (showAudioSettingsDialog) {
+        MusicaAudioSettingsDialog(onDismiss = { showAudioSettingsDialog = false })
     }
 
     if (showUpdateCheckDialog && !showCrashReport && !showAppUpdateDialog) {

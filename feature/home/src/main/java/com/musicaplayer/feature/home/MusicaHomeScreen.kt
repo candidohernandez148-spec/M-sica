@@ -40,7 +40,10 @@ fun MusicaHomeScreen(
     scanning: Boolean,
     scanMessage: String,
     dailyPlaylists: List<DailyPlaylistMix>,
+    favoriteUris: Set<String>,
     onChooseFolder: () -> Unit,
+    onFavorite: (LocalMusicTrack) -> Unit,
+    onPlayTrack: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
     onPlayPlaylist: (List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -76,6 +79,7 @@ fun MusicaHomeScreen(
             }
         }
     } else {
+        val highlights = tracks.take(15)
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
@@ -114,6 +118,24 @@ fun MusicaHomeScreen(
                             Text("${mix.tracks.size} canciones", color = MusicaColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp))
                         }
                         Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir playlist", tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
+                    }
+                }
+                item {
+                    Text(
+                        "Escucha rápida",
+                        color = MusicaColors.text,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(highlights, key = { it.uri.toString() }) { track ->
+                    MusicaTrackRow(
+                        track,
+                        isFavorite = track.uri.toString() in favoriteUris,
+                        onFavorite = { onFavorite(track) }
+                    ) {
+                        onPlayTrack(track, highlights)
                     }
                 }
             }
