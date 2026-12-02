@@ -18,6 +18,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.sharedElement
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
@@ -119,6 +124,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.flow.collect
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.musicaplayer.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -179,11 +187,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MusicaMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val library = remember(context) { LocalMusicLibrary(context) }
     val scope = rememberCoroutineScope()
+    val hazeState = remember { HazeState() }
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -615,13 +625,17 @@ private fun MusicaMusicApp(player: MediaController) {
             ?: player.mediaMetadata.artworkData
     }
 
+    SharedTransitionLayout {
     AnimatedVisibility(
         visible = showPlayer,
-        enter = fadeIn(tween(240)) + slideInVertically(initialOffsetY = { it / 10 }),
-        exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { it / 10 })
+        enter = fadeIn(Motion.defaultTween()) + slideInVertically(initialOffsetY = { it / 10 }, animationSpec = Motion.defaultTween()),
+        exit = fadeOut(Motion.defaultTween()) + slideOutVertically(targetOffsetY = { it / 10 }, animationSpec = Motion.defaultTween())
     ) {
         MusicaNowPlayingReference(
             player = player,
+            hazeState = hazeState,
+            sharedTransitionScope = this@SharedTransitionLayout,
+            animatedVisibilityScope = this,
             lyrics = currentLyrics,
             lyricsOffsetMs = playbackPreferences.lyricsOffsetMs,
             title = currentTitle,
@@ -712,7 +726,7 @@ private fun MusicaMusicApp(player: MediaController) {
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
         if (activeTab == "Inicio") {
         Row(
             Modifier.fillMaxWidth().padding(
@@ -1243,9 +1257,11 @@ private fun MusicaMusicApp(player: MediaController) {
             enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 })
         ) {
+            val miniVisibilityScope = this
             MusicaGlassSurface(
                 color = MusicaColors.surface,
                 shape = RoundedCornerShape(18.dp),
+                hazeState = hazeState,
                 modifier = Modifier.fillMaxWidth()
                     .animateContentSize()
                     .padding(top = 8.dp, bottom = 8.dp)
@@ -1265,6 +1281,13 @@ private fun MusicaMusicApp(player: MediaController) {
                         )
                     }
                     .clickable { showPlayer = true }
+                    .then(with(this@SharedTransitionLayout) {
+                        Modifier.sharedElement(
+                            state = rememberSharedContentState(key = "playerContainer"),
+                            animatedVisibilityScope = miniVisibilityScope,
+                            boundsTransform = { _, _ -> Motion.SpringBounds }
+                        )
+                    })
             ) {
                 Column {
                     Row(
@@ -1278,7 +1301,13 @@ private fun MusicaMusicApp(player: MediaController) {
                         ) { artwork ->
                             MusicaArtwork(
                                 artwork,
-                                Modifier.size(50.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).then(with(this@SharedTransitionLayout) {
+                                    Modifier.sharedElement(
+                                        state = rememberSharedContentState(key = "cover"),
+                                        animatedVisibilityScope = miniVisibilityScope,
+                                        boundsTransform = { _, _ -> Motion.SpringBounds }
+                                    )
+                                })
                             )
                         }
                         Column(
@@ -1424,6 +1453,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
         }
+    }
     }
     }
     folderToDelete?.let { folderPath ->
