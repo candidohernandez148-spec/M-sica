@@ -127,6 +127,8 @@ import kotlinx.coroutines.flow.collect
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.musicaplayer.ui.theme.Motion
+import com.musicaplayer.feature.settings.MusicaAboutScreen
+import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -184,6 +186,12 @@ class MainActivity : ComponentActivity() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         connectedController = null
         super.onDestroy()
+    }
+}
+
+private fun openExternalUrl(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 }
 
@@ -1637,148 +1645,20 @@ private fun MusicaMusicApp(player: MediaController) {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull() ?: "No disponible"
         }
-        fun openExternal(url: String) {
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            }
-        }
-        Dialog(
-            onDismissRequest = { showRepositoryPage = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Column(
-                Modifier.fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E))
-                        )
-                    )
-                    .padding(horizontal = 22.dp, vertical = 18.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { showRepositoryPage = false }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MusicaColors.text)
-                    }
-                    Text(
-                        "Acerca de Música",
-                        color = MusicaColors.text,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
-                }
-                Column(
-                    Modifier.fillMaxWidth().weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    MusicaGlassSurface(
-                        color = MusicaColors.surface,
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                Modifier.size(76.dp).clip(RoundedCornerShape(24.dp))
-                                    .background(MusicaColors.elevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(R.drawable.ic_launcher_foreground),
-                                    contentDescription = "Logo de Música",
-                                    modifier = Modifier.fillMaxSize().padding(5.dp)
-                                )
-                            }
-                            Text("Música", color = MusicaColors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
-                            Text("Reproductor de música local", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                            Text("Versión $versionName", color = MusicaColors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-                        }
-                    }
-                    Text(
-                        "PROYECTO",
-                        color = MusicaColors.accent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp,
-                        modifier = Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 10.dp)
-                    )
-                    MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Row(
-                                Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica") }.padding(horizontal = 16.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Code, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text("Repositorio", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Consultar el código fuente en GitHub", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary)
-                            }
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MusicaColors.divider))
-                            Row(
-                                Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica/issues/new") }.padding(horizontal = 16.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.BugReport, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text("Reportar un problema", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Ayudar a corregir errores de la aplicación", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary)
-                            }
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MusicaColors.divider))
-                            Row(
-                                Modifier.fillMaxWidth().clickable { openExternal("https://github.com/candidohernandez148-spec/M-sica/issues/new") }.padding(horizontal = 16.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text("Sugerir una mejora", color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Compartir ideas para futuras versiones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary)
-                            }
-                        }
-                    }
-                    Text(
-                        "Música funciona con tu biblioteca local. El repositorio y los enlaces de ayuda se abren en Internet; escuchar tus canciones no requiere conexión.",
-                        color = MusicaColors.secondary,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp)
-                    )
-                }
-            }
-        }
+        MusicaAboutScreen(
+            versionName = versionName,
+            onClose = { showRepositoryPage = false },
+            onOpenRepository = { openExternalUrl(context, "https://github.com/candidohernandez148-spec/M-sica") },
+            onReportIssue = { openExternalUrl(context, "https://github.com/candidohernandez148-spec/M-sica/issues/new") },
+            onSuggestImprovement = { openExternalUrl(context, "https://github.com/candidohernandez148-spec/M-sica/issues/new") }
+        )
     }
 
     if (showUpdateCheckDialog && !showCrashReport && !showAppUpdateDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!checkingUpdates) showUpdateCheckDialog = false },
-            containerColor = MusicaColors.surface.copy(alpha = 0.96f),
-            tonalElevation = 0.dp,
-            title = { Text("Actualizaciones") },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (checkingUpdates) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
-                        Text(updateCheckMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
-                    } else {
-                        Text(updateCheckMessage, color = MusicaColors.secondary, fontSize = 13.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                if (!checkingUpdates) {
-                    TextButton(onClick = { showUpdateCheckDialog = false }) { Text("Cerrar") }
-                }
-            }
+        MusicaUpdateCheckDialog(
+            checking = checkingUpdates,
+            message = updateCheckMessage,
+            onClose = { showUpdateCheckDialog = false }
         )
     }
 
