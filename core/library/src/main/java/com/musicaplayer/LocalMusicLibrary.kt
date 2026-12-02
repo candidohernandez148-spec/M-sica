@@ -404,7 +404,8 @@ class LocalMusicLibrary(private val context: Context) {
                         LocalLibraryDatabase.MIGRATION_8_9,
                         LocalLibraryDatabase.MIGRATION_9_10,
                         LocalLibraryDatabase.MIGRATION_10_11,
-                        LocalLibraryDatabase.MIGRATION_11_12
+                        LocalLibraryDatabase.MIGRATION_11_12,
+                        LocalLibraryDatabase.MIGRATION_12_13
                     )
                     .build()
                     .also { databaseInstance = it }
@@ -439,6 +440,7 @@ class LocalMusicLibrary(private val context: Context) {
             trackDao.deleteFolderTracks(normalizedPath, descendantPrefix)
             database.metadataOverrideDao().deleteOrphanOverrides()
             database.collectionsDao().deleteOrphanFavorites()
+            database.collectionsDao().deleteOrphanRatings()
             database.collectionsDao().deleteOrphanPlaylistTracks()
         }
 
@@ -555,6 +557,7 @@ class LocalMusicLibrary(private val context: Context) {
                     dao.deleteTracksNotSeenInCompletedScan(sourceKey, scanId)
                     database.metadataOverrideDao().deleteOrphanOverrides()
                     database.collectionsDao().deleteOrphanFavorites()
+                    database.collectionsDao().deleteOrphanRatings()
                     database.collectionsDao().deleteOrphanPlaylistTracks()
                     sourceDao.complete(sourceKey, System.currentTimeMillis())
                 }
@@ -666,6 +669,7 @@ class LocalMusicLibrary(private val context: Context) {
                 database.localTrackDao().deleteTracksNotSeenInCompletedScan(treeKey, scanId)
                 database.metadataOverrideDao().deleteOrphanOverrides()
                 database.collectionsDao().deleteOrphanFavorites()
+                database.collectionsDao().deleteOrphanRatings()
                 database.collectionsDao().deleteOrphanPlaylistTracks()
                 sourceDao.complete(treeKey, System.currentTimeMillis())
             }

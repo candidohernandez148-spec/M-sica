@@ -83,8 +83,32 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "") val description: String = "",
+    val coverUri: String? = null,
+    // Non-null marks a smart playlist; JSON produced by SmartFilter.toJson (lib/smart_filter_engine.dart).
+    val smartRulesJson: String? = null
 )
+
+@Entity(tableName = "track_ratings")
+data class TrackRatingEntity(
+    @PrimaryKey val trackUri: String,
+    val rating: Int,
+    val ratedAt: Long
+)
+
+@Entity(
+    tableName = "play_events",
+    indices = [Index(value = ["trackUri"]), Index(value = ["playedAt"])]
+)
+data class PlayEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackUri: String,
+    val playedAt: Long,
+    val listenedMs: Long
+)
+
+data class PlayCountRow(val trackUri: String, val plays: Int, val listenedMs: Long, val lastPlayedAt: Long)
 
 @Entity(
     tableName = "playlist_tracks",
@@ -270,6 +294,48 @@ interface LibraryCollectionsDao {
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun clearPlaylistTracks(playlistId: Long)
 
+    @Query("UPDATE playlists SET name = :name, description = :description, coverUri = :coverUri, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun updatePlaylistDetails(playlistId: Long, name: String, description: String, coverUri: String?, updatedAt: Long)
+
+    @Query("UPDATE playlists SET smartRulesJson = :rulesJson, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun setSmartRules(playlistId: Long, rulesJson: String?, updatedAt: Long)
+
+    @Query("UPDATE playlists SET updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun touchPlaylist(playlistId: Long, updatedAt: Long)
+
+    @Query("UPDATE playlist_tracks SET position = :position WHERE playlistId = :playlistId AND trackUri = :trackUri")
+    suspend fun setPlaylistTrackPosition(playlistId: Long, trackUri: String, position: Int)
+
+    @Query("SELECT * FROM track_ratings")
+    suspend fun getRatings(): List<TrackRatingEntity>
+
+    @Query("SELECT rating FROM track_ratings WHERE trackUri = :trackUri")
+    suspend fun getRating(trackUri: String): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRating(rating: TrackRatingEntity)
+
+    @Query("DELETE FROM track_ratings WHERE trackUri = :trackUri")
+    suspend fun clearRating(trackUri: String)
+
+    @Insert
+    suspend fun insertPlayEvent(event: PlayEventEntity)
+
+    @Query("SELECT trackUri, COUNT(*) AS plays, SUM(listenedMs) AS listenedMs, MAX(playedAt) AS lastPlayedAt FROM play_events GROUP BY trackUri")
+    suspend fun getPlayCounts(): List<PlayCountRow>
+
+    @Query("SELECT * FROM play_events WHERE playedAt >= :since ORDER BY playedAt DESC")
+    suspend fun getPlayEventsSince(since: Long): List<PlayEventEntity>
+
+    @Query("SELECT COALESCE(SUM(listenedMs), 0) FROM play_events")
+    suspend fun totalListenedMs(): Long
+
+    @Query("DELETE FROM play_events")
+    suspend fun clearPlayEvents()
+
+    @Query("DELETE FROM track_ratings WHERE trackUri NOT IN (SELECT uri FROM local_tracks)")
+    suspend fun deleteOrphanRatings()
+
     @Query("DELETE FROM favorite_tracks WHERE trackUri NOT IN (SELECT uri FROM local_tracks)")
     suspend fun deleteOrphanFavorites()
 
@@ -284,9 +350,11 @@ interface LibraryCollectionsDao {
         FavoriteTrackEntity::class,
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
-        LibrarySourceEntity::class
+        LibrarySourceEntity::class,
+        TrackRatingEntity::class,
+        PlayEventEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class LocalLibraryDatabase : RoomDatabase() {
@@ -324,6 +392,18 @@ abstract class LocalLibraryDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_local_tracks_sourceTreeUri_lastSeenScanId` ON `local_tracks` (`sourceTreeUri`, `lastSeenScanId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_local_tracks_tagReadVersion` ON `local_tracks` (`tagReadVersion`)")
+            }
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE playlists ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE playlists ADD COLUMN coverUri TEXT")
+                db.execSQL("ALTER TABLE playlists ADD COLUMN smartRulesJson TEXT")
+                db.execSQL("CREATE TABLE IF NOT EXISTS track_ratings (trackUri TEXT NOT NULL PRIMARY KEY, rating INTEGER NOT NULL, ratedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS play_events (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, trackUri TEXT NOT NULL, playedAt INTEGER NOT NULL, listenedMs INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_play_events_trackUri ON play_events(trackUri)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_play_events_playedAt ON play_events(playedAt)")
             }
         }
 
