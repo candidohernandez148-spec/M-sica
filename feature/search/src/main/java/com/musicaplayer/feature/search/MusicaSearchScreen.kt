@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
-import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.feature.components.MusicaTrackRow
 
 @Composable
 fun MusicaSearchField(query: String, onQueryChange: (String) -> Unit, focusRequester: FocusRequester, modifier: Modifier = Modifier) {

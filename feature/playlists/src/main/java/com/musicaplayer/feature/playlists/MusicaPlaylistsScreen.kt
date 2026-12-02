@@ -41,7 +41,7 @@ import com.musicaplayer.LibraryCollectionsRepository
 import com.musicaplayer.PlaylistEntity
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
-import com.musicaplayer.feature.library.MusicaTrackArtwork
+import com.musicaplayer.feature.components.MusicaTrackArtwork
 
 @Composable
 fun MusicaPlaylistsScreen(

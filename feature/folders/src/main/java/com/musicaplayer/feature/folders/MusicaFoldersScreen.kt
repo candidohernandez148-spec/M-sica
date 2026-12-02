@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
-import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.ui.theme.bouncePress
 
 @Composable

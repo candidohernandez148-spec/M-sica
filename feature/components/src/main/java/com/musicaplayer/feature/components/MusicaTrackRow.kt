@@ -1,4 +1,4 @@
-package com.musicaplayer.feature.library
+package com.musicaplayer.feature.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -24,8 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
-import com.musicaplayer.ui.theme.bouncePress
 import com.musicaplayer.MusicaColors
+import com.musicaplayer.ui.theme.bouncePress
 
 @Composable
 fun MusicaTrackRow(

@@ -137,9 +137,9 @@ import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import com.musicaplayer.feature.player.MusicaMiniPlayer
 import com.musicaplayer.MusicaBottomNavigation
-import com.musicaplayer.feature.library.MusicaArtwork
-import com.musicaplayer.feature.library.MusicaTrackArtwork
-import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.feature.components.MusicaArtwork
+import com.musicaplayer.feature.components.MusicaTrackArtwork
+import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.feature.library.MusicaLibraryCategoriesScreen
 import com.musicaplayer.feature.library.MusicaAlbumGrid
 import com.musicaplayer.feature.library.MusicaArtistList

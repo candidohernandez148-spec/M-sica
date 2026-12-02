@@ -57,6 +57,7 @@ dependencies {
     implementation(project(":core:audio"))
     implementation(project(":core:library"))
     implementation(project(":feature:design"))
+    implementation(project(":feature:components"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:playlists"))
     implementation(project(":feature:player"))

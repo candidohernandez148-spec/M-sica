@@ -1,4 +1,4 @@
-package com.musicaplayer.feature.library
+package com.musicaplayer.feature.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

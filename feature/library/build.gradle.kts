@@ -18,6 +18,7 @@ android {
 
 dependencies {
     api(project(":core:library"))
+    implementation(project(":feature:components"))
     implementation(project(":feature:design"))
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)

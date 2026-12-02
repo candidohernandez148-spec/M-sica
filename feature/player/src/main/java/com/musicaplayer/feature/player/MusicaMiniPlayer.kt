@@ -46,7 +46,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.sizeIn
 import com.musicaplayer.ui.theme.bouncePress
-import com.musicaplayer.feature.library.MusicaArtwork
+import com.musicaplayer.feature.components.MusicaArtwork
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.ui.theme.Motion
