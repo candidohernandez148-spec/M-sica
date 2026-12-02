@@ -46,7 +46,7 @@ class MusicLibraryViewModel(
     fun scanDeviceStorage() {
         viewModelScope.launch {
             _scanning.value = true
-            _message.value = "Buscando música del teléfono y la tarjeta SD…"
+            _message.value = "Buscando música dentro de la carpeta seleccionada…"
             try {
                 val cachedBeforeScan = _tracks.value.ifEmpty { runCatching { library.cachedTracks() }.getOrDefault(emptyList()) }
                 val found = library.scanMediaStore()
