@@ -1,0 +1,392 @@
+package com.musicaplayer
+
+import androidx.activity.compose.BackHandler
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import com.musicaplayer.ui.theme.Motion
+import androidx.media3.session.MediaController
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun MusicaNowPlayingReference(
+    player: MediaController,
+    hazeState: HazeState,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    title: String,
+    artist: String,
+    artworkBytes: ByteArray?,
+    lyrics: String?,
+    lyricsOffsetMs: Int,
+    position: Float,
+    duration: Float,
+    audioFormat: String,
+    isFavorite: Boolean,
+    isPlaying: Boolean,
+    onFavorite: () -> Unit,
+    onArtistClick: () -> Unit,
+    showQueue: Boolean,
+    queueVersion: Int,
+    onQueue: () -> Unit,
+    onBack: () -> Unit
+) {
+    var showLyrics by remember { mutableStateOf(false) }
+    var showAudioSettings by remember { mutableStateOf(false) }
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekPosition by remember { mutableFloatStateOf(position) }
+    var volume by remember { mutableFloatStateOf(player.volume.coerceIn(0f, 1f)) }
+    val playerContainerSharedModifier = with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            sharedContentState = rememberSharedContentState(key = "playerContainer"),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = { _, _ -> Motion.SpringBounds }
+        )
+    }
+    val coverSharedModifier = with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            sharedContentState = rememberSharedContentState(key = "cover"),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = { _, _ -> Motion.SpringBounds }
+        )
+    }
+    val contentAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    val contentOffset = remember { androidx.compose.animation.core.Animatable(28f) }
+    LaunchedEffect(Unit) {
+        contentAlpha.animateTo(1f, androidx.compose.animation.core.tween(Motion.DURATION_SLOW, easing = Motion.Emphasized))
+        contentOffset.animateTo(0f, Motion.SpringBouncy)
+    }
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val artworkSize = minOf(screenHeight * 0.36f, screenWidth * 0.82f).coerceIn(190.dp, 320.dp)
+    val displayedPosition = if (isSeeking) seekPosition else position
+    val handleBack: () -> Unit = {
+        when {
+            showQueue -> onQueue()
+            showLyrics -> showLyrics = false
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = showQueue || showLyrics) {
+        handleBack()
+    }
+
+
+    LaunchedEffect(position) {
+        if (!isSeeking) seekPosition = position
+    }
+    LaunchedEffect(player) {
+        volume = player.volume.coerceIn(0f, 1f)
+    }
+
+    Column(
+        Modifier.fillMaxSize()
+            .then(playerContainerSharedModifier)
+            .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
+            .clip(RoundedCornerShape(32.dp))
+            .hazeEffect(state = hazeState) {
+                backgroundColor = MusicaColors.background
+                blurRadius = 30.dp
+                noiseFactor = 0.05f
+            }
+            .background(rememberMusicaPlayerBackdrop(artworkBytes))
+            .verticalScroll(rememberScrollState())
+            .graphicsLayer { alpha = contentAlpha.value; translationY = contentOffset.value }
+            .padding(horizontal = 26.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = handleBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MusicaColors.text)
+            }
+            Text(
+                "EN REPRODUCCIÓN",
+                color = MusicaColors.secondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.8.sp
+            )
+            Spacer(Modifier.size(48.dp))
+        }
+
+        if (showQueue) {
+            MusicaSectionHeader("A continuación")
+            if (player.mediaItemCount == 0) {
+                Text("La cola está vacía", color = MusicaColors.secondary, modifier = Modifier.padding(vertical = 28.dp))
+            } else {
+                val queueItems = remember(queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it) } }
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height((screenHeight * 0.58f).coerceAtLeast(240.dp)),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(queueItems.size) { index ->
+                        val item = queueItems[index]
+                        val current = index == player.currentMediaItemIndex
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (current) MusicaColors.elevated else Color.Transparent)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (current) MusicaColors.accent else MusicaColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.mediaMetadata.artist?.toString().orEmpty(), color = MusicaColors.secondary, fontSize = 12.sp)
+                            }
+                            IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MusicaColors.text)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (showLyrics) {
+            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
+        } else {
+            Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
+            AnimatedContent(
+                targetState = artworkBytes,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(150)) },
+                label = "now playing artwork"
+            ) { artwork ->
+                MusicaArtwork(
+                    artwork,
+                    Modifier.size(artworkSize)
+                        .shadow(26.dp, RoundedCornerShape(30.dp))
+                        .then(coverSharedModifier),
+                    RoundedCornerShape(30.dp),
+                    maxDecodeDimension = 1600
+                )
+            }
+            Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    AnimatedContent(
+                        targetState = title,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(130)) },
+                        label = "now playing title"
+                    ) { displayedTitle ->
+                        Text(
+                            displayedTitle,
+                            color = MusicaColors.text,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.25).sp,
+                            softWrap = true,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                    Text(
+                        artist,
+                        color = MusicaColors.secondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp).clickable(enabled = artist.isNotBlank()) { onArtistClick() }
+                    )
+                }
+                IconButton(onClick = onFavorite, modifier = Modifier.offset(y = (-7).dp)) {
+                    Icon(
+                        if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
+                        tint = if (isFavorite) MusicaColors.accent else MusicaColors.text,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Default.GraphicEq,
+                    contentDescription = null,
+                    tint = MusicaColors.secondary,
+                    modifier = Modifier.size(13.dp)
+                )
+                MusicaGlassSurface(
+                    color = MusicaColors.surface.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.padding(start = 5.dp).width(64.dp)
+                ) {
+                    Text(
+                        audioFormat,
+                        color = MusicaColors.secondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Slider(
+                value = if (duration > 0f) displayedPosition.coerceIn(0f, duration) else 0f,
+                onValueChange = { isSeeking = true; seekPosition = it },
+                onValueChangeFinished = { player.seekTo(seekPosition.toLong()); isSeeking = false },
+                valueRange = 0f..duration.coerceAtLeast(1f),
+                colors = androidx.compose.material3.SliderDefaults.colors(
+                    thumbColor = MusicaColors.accent,
+                    activeTrackColor = MusicaColors.accent,
+                    inactiveTrackColor = MusicaColors.secondary.copy(alpha = 0.28f)
+                )
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatNowPlayingTime(displayedPosition), color = MusicaColors.secondary, fontSize = 12.sp)
+                Text("-${formatNowPlayingTime((duration - displayedPosition).coerceAtLeast(0f))}", color = MusicaColors.secondary, fontSize = 12.sp)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
+                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
+                }
+                IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
+                }
+                MusicaGlassSurface(
+                    color = MusicaColors.accent,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.size(70.dp).shadow(12.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().background(MusicaColors.accent)
+                            .clip(RoundedCornerShape(50))
+                            .then(Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IconButton(onClick = { if (isPlaying) player.pause() else player.play() }, modifier = Modifier.fillMaxSize()) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pausar" else "Reproducir", tint = MusicaColors.background, modifier = Modifier.size(38.dp))
+                        }
+                    }
+                }
+                IconButton(onClick = { player.seekToNextMediaItem() }, modifier = Modifier.size(54.dp)) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
+                }
+                IconButton(onClick = {
+                    player.repeatMode = when (player.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                }) {
+                    val icon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                    Icon(icon, contentDescription = "Repetición", tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MusicaColors.text else MusicaColors.accent, modifier = Modifier.size(24.dp))
+                }
+            }
+
+            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.VolumeDown, contentDescription = "Volumen bajo", tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
+                Slider(
+                    value = volume,
+                    onValueChange = { volume = it; player.volume = it },
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = MusicaColors.accent,
+                        activeTrackColor = MusicaColors.accent.copy(alpha = 0.78f),
+                        inactiveTrackColor = MusicaColors.secondary.copy(alpha = 0.22f)
+                    )
+                )
+                Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { showLyrics = true }) {
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MusicaColors.secondary else MusicaColors.text, modifier = Modifier.size(27.dp))
+                }
+                IconButton(onClick = { showAudioSettings = true }) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = "Audio y salida", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                }
+                IconButton(onClick = onQueue) {
+                    Icon(Icons.Default.QueueMusic, contentDescription = "Cola de reproducción", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                }
+            }
+        }
+    }
+    if (showAudioSettings) MusicaAudioSettingsDialog(onDismiss = { showAudioSettings = false })
+}
+
+private fun formatNowPlayingTime(milliseconds: Float): String {
+    val total = (milliseconds / 1000).toInt().coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
+}
