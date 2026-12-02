@@ -24,6 +24,17 @@ La base actual incorpora:
 - Capa de servicios (`audio_handler`, `media_provider_manager`, `cache_manager`, `eq_engine`) con DI por Hilt.
 - Features base para biblioteca, reproducción, listas, búsqueda, cast, audiolibros y wear.
 
+## Ecualización avanzada (pipeline DSP 64-bit)
+
+El motor en `lib/eq_engine.dart` incorpora un flujo DSP en `Float64` con:
+
+- GEQ clásico (5/10/15/31 bandas) y modo experto (hasta 256 bandas).
+- PEQ con 10 bandas por defecto y hasta 64 en modo experto, con bandas por canal (`L/R`).
+- Preamp, compresor (ratio/threshold/knee), limitador, crossfeed (binaural/transaural), virtualizer, bass boost y mono.
+- Perfiles por dispositivo/salida (auriculares, altavoces, USB, Bluetooth) con cambio automático por output activo.
+- AutoEQ: sincronización y caché del catálogo (`index.json`) y paquete de perfiles (`archive.tar.gz`) con import de `GraphicEQ.txt` y archivos APO.
+- Control de speed/pitch para escenarios de audiolibros (speed directo y pitch por semitonos/factor).
+
 La integración completa de autenticación/sincronización remota por proveedor continúa en desarrollo.
 
 ## Arquitectura objetivo

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'dart:typed_data';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'eq_engine.dart';
 
 enum DapProfile { hiby, fiio, ibasso, shanling }
 
@@ -88,6 +90,9 @@ class PlaybackEnvironment {
     required this.manufacturer,
     required this.model,
     required this.isUsbOutput,
+    required this.isBluetoothOutput,
+    required this.outputDeviceId,
+    required this.outputDeviceName,
   });
 
   final bool isAndroid;
@@ -95,6 +100,9 @@ class PlaybackEnvironment {
   final String manufacturer;
   final String model;
   final bool isUsbOutput;
+  final bool isBluetoothOutput;
+  final String outputDeviceId;
+  final String outputDeviceName;
 
   static const unknown = PlaybackEnvironment(
     isAndroid: false,
@@ -102,6 +110,9 @@ class PlaybackEnvironment {
     manufacturer: '',
     model: '',
     isUsbOutput: false,
+    isBluetoothOutput: false,
+    outputDeviceId: 'default',
+    outputDeviceName: '',
   );
 
   static PlaybackEnvironment fromMap(Map<Object?, Object?> raw) {
@@ -111,6 +122,9 @@ class PlaybackEnvironment {
       manufacturer: (raw['manufacturer'] as String?) ?? '',
       model: (raw['model'] as String?) ?? '',
       isUsbOutput: raw['isUsbOutput'] == true,
+      isBluetoothOutput: raw['isBluetoothOutput'] == true,
+      outputDeviceId: (raw['outputDeviceId'] as String?) ?? 'default',
+      outputDeviceName: (raw['outputDeviceName'] as String?) ?? '',
     );
   }
 }
@@ -281,11 +295,17 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
     HiResAudioConfig config = const HiResAudioConfig(),
     MethodChannel? nativeChannel,
     ReplayGainTagReader? replayGainTagReader,
+    EqEngine64? eqEngine,
+    AutoEqRepository? autoEqRepository,
+    File? eqProfilesCacheFile,
   }) : _player = player ?? AudioPlayer(),
        _config = config,
        _nativeChannel = nativeChannel ?? const MethodChannel('com.musicaplayer/audio_engine'),
        _replayGainTagReader = replayGainTagReader ??
            ReplayGainTagReader(const MethodChannel('com.musicaplayer/audio_tags')),
+       _eqEngine = eqEngine ?? EqEngine64(),
+       _autoEqRepository = autoEqRepository ?? AutoEqRepository(),
+       _eqProfilesCacheFile = eqProfilesCacheFile ?? _defaultEqProfilesCacheFile(),
        _dspPipeline = DspPipeline64(const [
          ReplayGainStage(),
          VolumeBoostStage(),
@@ -295,6 +315,9 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
   final AudioPlayer _player;
   final MethodChannel _nativeChannel;
   final ReplayGainTagReader _replayGainTagReader;
+  final EqEngine64 _eqEngine;
+  final AutoEqRepository _autoEqRepository;
+  final File _eqProfilesCacheFile;
   final DspPipeline64 _dspPipeline;
   final List<MediaItem> _queueItems = <MediaItem>[];
   final Map<String, ReplayGainInfo> _gainCache = <String, ReplayGainInfo>{};
@@ -307,11 +330,14 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
   HiResAudioConfig _config;
   bool _dspBypassedForBitPerfect = false;
   PlaybackEnvironment _environment = PlaybackEnvironment.unknown;
+  EqOutputDevice _activeOutputDevice = EqOutputDevice.unknown;
 
   Future<void> init() async {
+    await _restoreEqProfilesCache();
     await _player.setSkipSilenceEnabled(_config.skipSilenceEnabled);
     await _player.setCrossfadeDuration(_config.crossfadeDuration);
     await _configureNativeOutputPath();
+    await _applyEqPlaybackTransform();
     _bindPlayerStreams();
     _broadcastState();
   }
@@ -326,7 +352,12 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
     }
   }
 
-  Float64List processPcm64(Float64List pcm, ReplayGainInfo replayGainInfo) {
+  Float64List processPcm64(
+    Float64List pcm,
+    ReplayGainInfo replayGainInfo, {
+    int sampleRate = 48000,
+    int channelCount = 2,
+  }) {
     if (!_config.enable64BitDspPath || _dspBypassedForBitPerfect) return pcm;
     final context = DspContext(
       replayGainDb: _config.replayGainEnabled
@@ -334,7 +365,12 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
           : 0,
       volumeBoostDb: _config.volumeBoostDb,
     );
-    return _dspPipeline.process(pcm, context);
+    final pipelineOutput = _dspPipeline.process(pcm, context);
+    return _eqEngine.process(
+      pipelineOutput,
+      sampleRate: sampleRate,
+      channelCount: channelCount,
+    );
   }
 
   @override
@@ -396,7 +432,12 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
   Future<void> skipToQueueItem(int index) => _player.seek(Duration.zero, index: index);
 
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) async {
+    final clamped = speed.clamp(0.5, 3.0).toDouble();
+    await _player.setSpeed(clamped);
+    _eqEngine.setActiveProfile(_eqEngine.activeProfile.copyWith(speed: clamped));
+    await _persistEqProfilesCache();
+  }
 
   @override
   Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
@@ -415,10 +456,169 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
       await updateConfig(_config.copyWith(volumeBoostDb: boost.clamp(0, 12).toDouble()));
       return true;
     }
+    if (name == 'setEqProfile') {
+      final profileMap = (extras?['profile'] as Map?)?.cast<String, dynamic>();
+      if (profileMap == null) return false;
+      final profile = EqProfile.fromJson(profileMap);
+      _eqEngine.setActiveProfile(profile);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqOutputDevice') {
+      final deviceMap = (extras?['device'] as Map?)?.cast<String, dynamic>();
+      if (deviceMap == null) return false;
+      final device = EqOutputDevice.fromJson(deviceMap);
+      _activeOutputDevice = device;
+      _eqEngine.setActiveOutputDevice(device);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'bindEqProfileToDevice') {
+      final profileMap = (extras?['profile'] as Map?)?.cast<String, dynamic>();
+      final deviceMap = (extras?['device'] as Map?)?.cast<String, dynamic>();
+      if (profileMap == null || deviceMap == null) return false;
+      final profile = EqProfile.fromJson(profileMap);
+      final device = EqOutputDevice.fromJson(deviceMap);
+      _eqEngine.bindProfileToDevice(
+        device,
+        profile,
+        bindByType: extras?['bindByType'] != false,
+      );
+      if (_activeOutputDevice.id == device.id && _activeOutputDevice.type == device.type) {
+        _eqEngine.setActiveOutputDevice(device);
+      }
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'importGraphicEq') {
+      final text = extras?['text'] as String?;
+      if (text == null || text.trim().isEmpty) return false;
+      final preset = EqPresetParsers.parseGraphicEqText(
+        text,
+        presetName: (extras?['name'] as String?) ?? 'Imported GraphicEQ',
+      );
+      _eqEngine.applyPreset(preset);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'importApoEq') {
+      final text = extras?['text'] as String?;
+      if (text == null || text.trim().isEmpty) return false;
+      final preset = EqPresetParsers.parseApoText(
+        text,
+        presetName: (extras?['name'] as String?) ?? 'Imported APO',
+      );
+      _eqEngine.applyPreset(preset);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'syncAutoEqDatabase') {
+      final force = extras?['force'] == true;
+      final snapshot = await _autoEqRepository.syncDatabase(force: force);
+      return snapshot.toJson();
+    }
+    if (name == 'searchAutoEqProfiles') {
+      final query = (extras?['query'] as String?) ?? '';
+      final limit = (extras?['limit'] as num?)?.toInt() ?? 50;
+      final entries = await _autoEqRepository.search(query, limit: limit);
+      return entries.map((entry) => entry.toJson()).toList();
+    }
+    if (name == 'applyAutoEqProfile') {
+      final id = (extras?['id'] as num?)?.toInt();
+      if (id == null) return false;
+      final preset = await _autoEqRepository.loadGraphicEqPreset(id);
+      _eqEngine.applyPreset(preset);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqPreampDb') {
+      final preamp = (extras?['db'] as num?)?.toDouble() ?? 0;
+      final updated = _eqEngine.activeProfile.copyWith(preampDb: preamp);
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqCompressor') {
+      final compressorMap = (extras?['compressor'] as Map?)?.cast<String, dynamic>();
+      if (compressorMap == null) return false;
+      final updated = _eqEngine.activeProfile.copyWith(
+        compressor: EqCompressorSettings.fromJson(compressorMap),
+      );
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqLimiter') {
+      final limiterMap = (extras?['limiter'] as Map?)?.cast<String, dynamic>();
+      if (limiterMap == null) return false;
+      final updated = _eqEngine.activeProfile.copyWith(
+        limiter: EqLimiterSettings.fromJson(limiterMap),
+      );
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqCrossfeed') {
+      final crossfeedMap = (extras?['crossfeed'] as Map?)?.cast<String, dynamic>();
+      if (crossfeedMap == null) return false;
+      final updated = _eqEngine.activeProfile.copyWith(
+        crossfeed: EqCrossfeedSettings.fromJson(crossfeedMap),
+      );
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqVirtualizer') {
+      final virtualizerMap = (extras?['virtualizer'] as Map?)?.cast<String, dynamic>();
+      if (virtualizerMap == null) return false;
+      final updated = _eqEngine.activeProfile.copyWith(
+        virtualizer: EqVirtualizerSettings.fromJson(virtualizerMap),
+      );
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqBassBoost') {
+      final bassBoostMap = (extras?['bassBoost'] as Map?)?.cast<String, dynamic>();
+      if (bassBoostMap == null) return false;
+      final updated = _eqEngine.activeProfile.copyWith(
+        bassBoost: EqBassBoostSettings.fromJson(bassBoostMap),
+      );
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqMono') {
+      final mono = extras?['mono'] == true;
+      final updated = _eqEngine.activeProfile.copyWith(mono: mono);
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'setEqSpeedPitch') {
+      final speed = (extras?['speed'] as num?)?.toDouble() ?? _eqEngine.activeProfile.speed;
+      final pitch = (extras?['pitchSemitones'] as num?)?.toDouble() ?? _eqEngine.activeProfile.pitchSemitones;
+      final updated = _eqEngine.activeProfile.copyWith(speed: speed, pitchSemitones: pitch);
+      _eqEngine.setActiveProfile(updated);
+      await _onEqConfigurationChanged();
+      return true;
+    }
+    if (name == 'exportEqState') {
+      return _eqEngine.exportProfileState();
+    }
+    if (name == 'importEqState') {
+      final stateMap = (extras?['state'] as Map?)?.cast<String, dynamic>();
+      if (stateMap == null) return false;
+      _eqEngine.importProfileState(stateMap);
+      _activeOutputDevice = _eqEngine.profileRegistry.activeOutput;
+      await _onEqConfigurationChanged();
+      return true;
+    }
     return super.customAction(name, extras);
   }
 
   Future<void> dispose() async {
+    await _persistEqProfilesCache();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -494,16 +694,19 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
     final effectiveDb = _safePlayerGainDb(replayGain);
     final linear = _dbToLinear(effectiveDb);
     await _player.setVolume(linear.clamp(0.0, 1.0).toDouble());
+    await _applyEqPlaybackTransform();
 
     await _invokeNative('configureDspPipeline', <String, dynamic>{
       'enabled': _config.enable64BitDspPath && !_dspBypassedForBitPerfect,
       'precisionBits': 64,
-      'stageIds': _dspPipeline.stageIds,
+      'stageIds': <String>[..._dspPipeline.stageIds, ..._eqEngine.stageIds],
       'replayGainDb': _config.replayGainEnabled
           ? replayGain.gainDb(albumMode: _config.replayGainAlbumMode)
           : 0,
       'volumeBoostDb': _config.volumeBoostDb,
       'limiterEnabled': true,
+      'eqProfile': _eqEngine.activeProfile.toJson(),
+      'playbackTransform': _eqEngine.playbackTransform.toJson(),
     });
   }
 
@@ -519,7 +722,7 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
       final fromExtras = ReplayGainInfo(
         trackGainDb: extraTrack ?? 0,
         albumGainDb: extraAlbum ?? extraTrack ?? 0,
-        peak: (extraPeak ?? 1.0).clamp(0.01, 10.0),
+        peak: (extraPeak ?? 1.0).clamp(0.01, 10.0).toDouble(),
       );
       _gainCache[cacheKey] = fromExtras;
       return fromExtras;
@@ -547,6 +750,9 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
     final currentUri = current == null ? null : _mediaUri(current);
     final dsdNative = currentUri != null && SupportedAudioFormats.isDsd(currentUri);
     final dapProfile = _resolveDapProfile(_environment);
+    _activeOutputDevice = _resolveEqOutputDevice(_environment);
+    _eqEngine.setActiveOutputDevice(_activeOutputDevice);
+    await _applyEqPlaybackTransform();
 
     await _invokeNative('configureOutputPath', <String, dynamic>{
       'bitPerfectUsb': bitPerfect,
@@ -556,6 +762,8 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
       'nativeDsd': dsdNative,
       'activeDapProfile': dapProfile?.name,
       'supportedDapProfiles': _config.dapProfiles.map((profile) => profile.name).toList(),
+      'activeEqOutput': _activeOutputDevice.toJson(),
+      'activeEqProfile': _eqEngine.activeProfile.toJson(),
     });
   }
 
@@ -590,6 +798,70 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
     return null;
   }
 
+  EqOutputDevice _resolveEqOutputDevice(PlaybackEnvironment environment) {
+    final type = environment.isUsbOutput
+        ? EqOutputDeviceType.usb
+        : environment.isBluetoothOutput
+        ? EqOutputDeviceType.bluetooth
+        : EqOutputDeviceType.speakers;
+    final fallbackId = type == EqOutputDeviceType.usb
+        ? 'usb'
+        : type == EqOutputDeviceType.bluetooth
+        ? 'bluetooth'
+        : 'speaker';
+    return EqOutputDevice(
+      id: environment.outputDeviceId.isEmpty ? fallbackId : environment.outputDeviceId,
+      type: type,
+      name: environment.outputDeviceName,
+    );
+  }
+
+  Future<void> _onEqConfigurationChanged() async {
+    await _persistEqProfilesCache();
+    if (mediaItem.valueOrNull != null) {
+      await _applyTrackGain(mediaItem.valueOrNull!);
+    } else {
+      await _applyEqPlaybackTransform();
+    }
+  }
+
+  Future<void> _applyEqPlaybackTransform() async {
+    final transform = _eqEngine.playbackTransform;
+    await _player.setSpeed(transform.speed);
+    await _invokeNative('configurePitch', <String, dynamic>{
+      'pitchSemitones': transform.pitchSemitones,
+      'pitchFactor': transform.pitchFactor,
+    });
+  }
+
+  Future<void> _persistEqProfilesCache() async {
+    try {
+      await _eqProfilesCacheFile.parent.create(recursive: true);
+      final payload = jsonEncode(_eqEngine.exportProfileState());
+      await _eqProfilesCacheFile.writeAsString(payload, flush: true);
+    } on FileSystemException {
+      // Best-effort cache for EQ profiles.
+    } on JsonUnsupportedObjectError {
+      // Best-effort cache for EQ profiles.
+    }
+  }
+
+  Future<void> _restoreEqProfilesCache() async {
+    try {
+      if (!await _eqProfilesCacheFile.exists()) return;
+      final raw = await _eqProfilesCacheFile.readAsString();
+      if (raw.trim().isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      _eqEngine.importProfileState(decoded.cast<String, dynamic>());
+      _activeOutputDevice = _eqEngine.profileRegistry.activeOutput;
+    } on FileSystemException {
+      // Optional persisted cache.
+    } on FormatException {
+      // Optional persisted cache.
+    }
+  }
+
   Future<void> _invokeNative(String method, Map<String, dynamic> arguments) async {
     try {
       await _nativeChannel.invokeMethod<void>(method, arguments);
@@ -614,3 +886,7 @@ class HiResAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
 }
 
 double _dbToLinear(double db) => math.pow(10.0, db / 20.0).toDouble();
+
+File _defaultEqProfilesCacheFile() => File(
+  '${Directory.systemTemp.path}${Platform.pathSeparator}musica_eq_profiles.json',
+);
