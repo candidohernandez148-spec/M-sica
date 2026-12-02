@@ -52,7 +52,7 @@ fun MusicaSearchResults(tracks: List<LocalMusicTrack>, favoriteUris: Set<String>
     } else {
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(tracks, key = { it.uri.toString() }) { track ->
-                MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }, onClick = { onPlay(track) })
+                MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) { onPlay(track) }
             }
         }
     }
