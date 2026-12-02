@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.musicaplayer.ui.theme.bouncePress
 
 @Composable
 fun MusicaBottomNavigation(
@@ -72,6 +73,7 @@ fun MusicaBottomNavigation(
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
                         .background(surface)
+                        .bouncePress(0.98f)
                         .clickable { onDestinationSelected(destination) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
