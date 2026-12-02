@@ -103,6 +103,7 @@ fun MusicaLiquidGlassSurface(
         modifier = modifier
             .clip(shape)
             .hazeEffect(state = hazeState) {
+                backgroundColor = MusicaColors.background
                 this.blurRadius = blurRadius
                 noiseFactor = 0.04f
             }
