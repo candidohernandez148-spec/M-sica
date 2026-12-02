@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,7 +46,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.sizeIn
 import com.musicaplayer.ui.theme.bouncePress
-import androidx.media3.session.MediaController
 import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
@@ -57,7 +55,6 @@ import dev.chrisbanes.haze.HazeState
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MusicaMiniPlayer(
-    player: MediaController,
     hazeState: HazeState,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
