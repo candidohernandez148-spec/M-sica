@@ -32,6 +32,7 @@ import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.library.MusicaTrackArtwork
+import com.musicaplayer.ui.theme.bouncePress
 
 @Composable
 fun MusicaHomeScreen(
@@ -97,7 +98,7 @@ fun MusicaHomeScreen(
                 MusicaGlassSurface(
                     color = MusicaColors.surface,
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onPlayPlaylist(mix.tracks) }
+                    modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onPlayPlaylist(mix.tracks) }
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (first != null) {
