@@ -1,36 +1,40 @@
 # Música
 
-Reproductor de música local para Android. La reconstrucción toma como referencia principal la experiencia, organización visual y flujos de biblioteca/reproducción de [Mornye](https://github.com/mornyeapp/Mornye), con implementación nativa en Kotlin y Jetpack Compose.
+Reproductor de música para Android con arquitectura Feature-First y base multi-fuente estilo Symfonium. La reconstrucción toma como referencia principal la experiencia, organización visual y flujos de biblioteca/reproducción de [Mornye](https://github.com/mornyeapp/Mornye), con implementación nativa en Kotlin y Jetpack Compose.
 
 ## Alcance del producto
 
-- Biblioteca local unificada: el usuario selecciona una única carpeta. Con permiso de audio, MediaStore indexa exclusivamente esa carpeta; si se deniega, SAF lee la misma carpeta seleccionada.
-- La aplicación restaura la biblioteca guardada al abrirse; el escaneo incremental en segundo plano añade archivos nuevos sin volver a pedir la carpeta.
-- Las letras se leen únicamente desde los metadatos incrustados en el audio; no se buscan archivos `.lrc`, `.mlrc` ni `.txt` externos.
-- Formatos compatibles: FLAC y MP3.
-- Sin descargas de música, streaming, catálogo remoto, cuentas ni anuncios. La conexión se reserva para comprobar y obtener actualizaciones de la aplicación.
-- Interfaz y flujos basados en la biblioteca, pantalla Now Playing, mini-player y cola de Mornye, adaptados a Android.
-- No requiere DAC externo; las salidas objetivo son audífonos cableados y Bluetooth.
+- Biblioteca local unificada con MediaStore/SAF para el dispositivo.
+- Arquitectura multi-fuente por contrato `MediaProvider` para:
+  - LocalProvider
+  - PlexProvider, JellyfinProvider, SubsonicProvider
+  - SmbProvider, WebDavProvider
+  - CloudProvider (Google Drive, OneDrive, Dropbox)
+- Reproducción con Media3/ExoPlayer + MediaSessionService para controles del sistema y sesión en segundo plano.
+- Persistencia local con Room para catálogo y preferencias de reproducción.
+- UI Compose organizada por features (`home`, `library`, `player`, `playlists`, `search`, `settings`, `cast`, `audiobooks`, `wear`).
 
 ## Estado de la reconstrucción
 
-La reconstrucción modular actual incorpora:
+La base actual incorpora:
 
 - Tema oscuro nativo y primitivas visuales inspiradas en Mornye.
-- Escaneo automático de audio mediante MediaStore y escaneo SAF de una carpeta como alternativa.
-- Filtro explícito de formatos permitidos: FLAC y MP3.
-- Servicio de reproducción Media3 con MediaSession independiente de la interfaz.
-- Biblioteca local inicial, mini-player, pantalla de reproducción y vista de cola.
+- Escaneo local con MediaStore/SAF y persistencia con Room.
+- Servicio de reproducción Media3 con MediaSession.
+- Capa de servicios (`audio_handler`, `media_provider_manager`, `cache_manager`, `eq_engine`) con DI por Hilt.
+- Features base para biblioteca, reproducción, listas, búsqueda, cast, audiolibros y wear.
 
-La migración todavía está en desarrollo. No se considera terminada hasta completar las pantallas y flujos equivalentes, ejecutar CI y probar reproducción en un dispositivo Android real.
+La integración completa de autenticación/sincronización remota por proveedor continúa en desarrollo.
 
 ## Arquitectura objetivo
 
 - Kotlin + Jetpack Compose para toda la interfaz.
 - Media3/ExoPlayer como motor nativo de reproducción Android.
 - MediaSessionService para reproducción en segundo plano y controles del sistema.
-- MediaStore con permiso de audio, limitado a la carpeta seleccionada, y Storage Access Framework como alternativa.
-- Persistencia local de biblioteca y preferencias, sin backend remoto.
+- MediaStore con permiso de audio y Storage Access Framework para la fuente local.
+- Contrato `MediaProvider` para local, servidores self-hosted, NAS y nubes personales.
+- Hilt para inyección de dependencias en servicios y estado.
+- Persistencia local de biblioteca y preferencias con Room.
 
 ## Transiciones de reproducción
 
