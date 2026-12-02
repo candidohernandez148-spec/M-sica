@@ -65,7 +65,7 @@ fun MusicaTrackRow(
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val artistName = track.albumArtist.takeIf { it.isNotBlank() }
+                val artistName = track.albumArtist?.takeIf { it.isNotBlank() }
                     ?: track.artist.takeIf { it.isNotBlank() }
                 if (artistName != null) {
                     Text(
