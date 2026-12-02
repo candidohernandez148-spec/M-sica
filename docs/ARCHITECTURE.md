@@ -4,13 +4,13 @@ Música usa una aplicación coordinadora, módulos de dominio y módulos de inte
 
 ## Módulos
 
-- `:app`: entrada Android, permisos, ciclo de vida, navegación global, conexión Media3 y coordinación de estados.
-- `:core:audio`: motor Media3, servicio en segundo plano, cola, controles y preferencias de audio.
-- `:core:library`: acceso local, SAF, MediaStore limitado a la carpeta elegida, persistencia, metadatos, letras incrustadas e historial local de escucha.
+- `:app`: entrada Android, permisos, ciclo de vida, navegación global, servicio Media3 y coordinación entre módulos.
+- `:core:audio`: preferencias y diagnósticos de audio, estado persistido de reproducción, restauración y orden de la cola.
+- `:core:library`: acceso local, SAF, MediaStore limitado a la carpeta elegida, persistencia, metadatos, letras incrustadas, detección de duplicados y escaneo periódico.
 - `:feature:design`: sistema visual compartido, superficies Liquid Glass, colores, animaciones, navegación inferior y gestos.
 - `:feature:components`: componentes Compose reutilizables de biblioteca, como filas de pistas y carátulas; depende de core y diseño, no de otras features.
 - `:feature:home`: pantalla Inicio, recomendaciones y mezclas locales.
-- `:feature:library`: exploración de categorías, álbumes, artistas, géneros y favoritos, además de carátulas y filas reutilizables.
+- `:feature:library`: estado y exploración de categorías, álbumes, artistas, géneros y favoritos, además de carátulas y filas reutilizables.
 - `:feature:search`: campo de búsqueda y resultados de canciones.
 - `:feature:folders`: exploración de carpetas y canciones de cada carpeta.
 - `:feature:player`: minirreproductor, reproductor ampliado, transiciones compartidas de portada y panel de letras.
