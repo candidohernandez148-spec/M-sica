@@ -480,18 +480,17 @@ class LocalMusicLibrary(private val context: Context) {
                 val seen = ArrayList<String>(100)
                 val batch = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
                 var totalSeen = 0
-                val projection = arrayOf(
-                    MediaStore.Audio.Media._ID,
-                    MediaStore.Audio.Media.DISPLAY_NAME,
-                    MediaStore.Audio.Media.DATE_MODIFIED,
-                    MediaStore.Audio.Media.SIZE,
-                    MediaStore.Audio.Media.RELATIVE_PATH
-                )
-                val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                val projection = buildList {
+                    add(MediaStore.Audio.Media._ID)
+                    add(MediaStore.Audio.Media.DISPLAY_NAME)
+                    add(MediaStore.Audio.Media.DATE_MODIFIED)
+                    add(MediaStore.Audio.Media.SIZE)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) add(MediaStore.Audio.Media.RELATIVE_PATH)
+                }.toTypedArray()
                 context.contentResolver.query(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                     projection,
-                    selection,
+                    null,
                     null,
                     "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
                 )?.use { cursor ->
@@ -499,7 +498,7 @@ class LocalMusicLibrary(private val context: Context) {
                     val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                     val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
                     val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
-                    val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+                    val pathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
                     while (cursor.moveToNext()) {
                         val name = cursor.getString(nameColumn)?.takeIf { it.isNotBlank() } ?: continue
                         if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
@@ -512,7 +511,7 @@ class LocalMusicLibrary(private val context: Context) {
                         totalSeen++
                         val previous = sourceStates[key]
                         if (previous == null || isTrackSourceChanged(previous.sourceModifiedAt, previous.sourceSizeBytes, modified, size)) {
-                            readTrack(uri, name, cursor.getString(pathColumn).orEmpty().trim('/'), modified, size)?.let { track ->
+                            readTrack(uri, name, if (pathColumn >= 0) cursor.getString(pathColumn).orEmpty().trim('/') else "", modified, size)?.let { track ->
                                 batch.add(track)
                                 if (batch.size >= SCAN_BATCH_SIZE) {
                                     persistScannedTracks(batch, sourceKey, scanId)
