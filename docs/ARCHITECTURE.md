@@ -33,6 +33,9 @@ Música usa una arquitectura Feature-First para Android con Jetpack Compose, Med
 - `lib/library_models.dart`: `Song`, `Album`, `Artist`, `Genre`, `Composer`, `Audiobook`.
 - `lib/media_library_service.dart`: escaneo incremental (interno + SD), metadatos y portadas vía canal `musica/media_library`, agrupación, modo carpetas (`browse`), actualización manual (`updateLibrary`) y automática (canal `musica/media_library/changes`), y audiolibros con velocidad, tono y punto de reanudación.
 
+- `lib/smart_filter_engine.dart`: reglas combinables (AND/OR anidadas) por artista, álbum, género, estilo, compositor, año, rating, "me gusta", reproducciones y fecha de escucha; smart playlists (JSON en `playlists.smartRulesJson`), mezclas personales, Instant Mix, Smart Queue, Smart Flow y estadísticas de escucha. Pruebas: `dart run test/smart_filter_engine_test.dart`.
+- Room (v13, `LibraryCollectionsRepository`): playlists con descripción/portada/orden, `track_ratings` (1-5) y `play_events` (historial).
+
 ## Abstracción multi-fuente
 
 `MediaProvider` define una interfaz común para todas las fuentes. Implementaciones incluidas:
