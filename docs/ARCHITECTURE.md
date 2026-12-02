@@ -9,7 +9,7 @@ Música usa una aplicación coordinadora, módulos de dominio y módulos de inte
 - `:core:library`: acceso local, SAF, MediaStore limitado a la carpeta elegida, persistencia, metadatos, letras incrustadas e historial local de escucha.
 - `:feature:design`: sistema visual compartido, superficies Liquid Glass, colores, animaciones, navegación inferior y gestos.
 - `:feature:home`: pantalla Inicio, recomendaciones y mezclas locales.
-- `:feature:library`: carátulas y filas de canciones reutilizables.
+- `:feature:library`: exploración de categorías, álbumes, artistas, géneros y favoritos, además de carátulas y filas reutilizables.
 - `:feature:search`: campo de búsqueda y resultados de canciones.
 - `:feature:folders`: exploración de carpetas y canciones de cada carpeta.
 - `:feature:player`: minirreproductor, reproductor ampliado, transiciones compartidas de portada y panel de letras.
