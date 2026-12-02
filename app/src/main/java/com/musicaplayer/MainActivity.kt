@@ -244,6 +244,17 @@ private fun MusicaMusicApp(player: MediaController) {
     var crashReport by remember { mutableStateOf(CrashReporter.read(context)) }
     var showCrashReport by remember { mutableStateOf(crashReport != null) }
 
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            MusicLibraryScanScheduler.ensureScheduled(context)
+            libraryViewModel.scanDeviceStorage()
+        } else {
+            val saved = library.savedTreeUri()
+            if (saved != null) scan(saved) else libraryViewModel.setMessage("Puedes dar acceso a una carpeta para añadir tu música.")
+        }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
@@ -434,17 +445,16 @@ private fun MusicaMusicApp(player: MediaController) {
         }
 
         val savedTreeUri = library.savedTreeUri()
-        val hasSavedTreeGrant = savedTreeUri != null &&
-            context.contentResolver.persistedUriPermissions.any {
-                it.uri == savedTreeUri && it.isReadPermission
-            }
-        if (savedTreeUri != null && hasSavedTreeGrant) {
+        val hasSavedTreeGrant = savedTreeUri != null && context.contentResolver.persistedUriPermissions.any { it.uri == savedTreeUri && it.isReadPermission }
+        val hasAudioPermission = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        if (hasAudioPermission) {
             MusicLibraryScanScheduler.ensureScheduled(context)
+            libraryViewModel.scanDeviceStorage()
+        } else if (savedTreeUri != null && hasSavedTreeGrant) {
             scan(savedTreeUri)
-        } else if (savedTreeUri != null) {
-            libraryViewModel.setMessage("La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso.")
-        } else if (cached.isEmpty()) {
-            libraryViewModel.setMessage("Selecciona tu carpeta de música para crear la biblioteca local")
+        } else {
+            libraryViewModel.setMessage("Permite el acceso a audio para buscar automáticamente en el teléfono y la SD.")
+            audioPermissionLauncher.launch(audioPermission)
         }
     }
 
@@ -767,6 +777,7 @@ private fun MusicaMusicApp(player: MediaController) {
                         else Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(48.dp))
                         Text(if (scanning) "Preparando tu biblioteca" else "Tu música empieza aquí", color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                         Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (!scanning && tracks.isEmpty()) Button(onClick = { folderPicker.launch(null) }, modifier = Modifier.padding(top = 14.dp)) { Text("Elegir carpeta") }
                     }
                 }
             } else {
