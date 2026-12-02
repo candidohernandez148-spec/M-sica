@@ -3,12 +3,7 @@ package com.musicaplayer
 import java.util.Random
 import java.util.Locale
 
-data class DailyPlaylistMix(
-    val key: String,
-    val title: String,
-    val subtitle: String,
-    val tracks: List<LocalMusicTrack>
-)
+import com.musicaplayer.feature.home.DailyPlaylistMix
 
 object DailyPlaylistRecommendations {
     fun create(
