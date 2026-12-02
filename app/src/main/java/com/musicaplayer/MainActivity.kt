@@ -95,6 +95,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -206,7 +207,6 @@ private fun MusicaMusicApp(player: MediaController) {
     val scanMessage by libraryViewModel.message.collectAsState()
     val scope = rememberCoroutineScope()
     val hazeState = remember { HazeState() }
-    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var showPlayer by remember { mutableStateOf(false) }
@@ -430,13 +430,6 @@ private fun MusicaMusicApp(player: MediaController) {
             libraryViewModel.setTracks(cached)
             libraryViewModel.setMessage("${cached.size} pistas en tu biblioteca")
             libraryViewModel.enrichCachedMetadata()
-        }
-
-        val hasAudioPermission = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
-        if (hasAudioPermission) {
-            runCatching {
-                libraryViewModel.scanDeviceStorage()
-            }
         }
 
         val savedTreeUri = library.savedTreeUri()
