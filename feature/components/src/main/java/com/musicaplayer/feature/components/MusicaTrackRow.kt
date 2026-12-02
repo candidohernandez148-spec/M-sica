@@ -33,6 +33,7 @@ fun MusicaTrackRow(
     track: LocalMusicTrack,
     isFavorite: Boolean = false,
     onFavorite: (() -> Unit)? = null,
+    onArtistClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -63,14 +64,29 @@ fun MusicaTrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Artista desconocido" },
-                color = MusicaColors.secondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val artistName = track.albumArtist?.takeIf { it.isNotBlank() }
+                    ?: track.artist.takeIf { it.isNotBlank() }
+                if (artistName != null) {
+                    Text(
+                        artistName,
+                        modifier = if (onArtistClick != null) {
+                            Modifier.clip(RoundedCornerShape(4.dp))
+                                .clickable(role = Role.Button, onClickLabel = "Abrir artista ${artistName}", onClick = onArtistClick)
+                        } else Modifier,
+                        color = MusicaColors.secondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text("Artista desconocido", color = MusicaColors.secondary, fontSize = 12.sp)
+                }
+                if (track.album.isNotBlank()) {
+                    Text(" · ${track.album}", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         if (onFavorite != null) {
             IconButton(onClick = onFavorite, modifier = Modifier.size(48.dp)) {
