@@ -478,7 +478,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     BackHandler(
-        enabled = showRepositoryPage || showSettingsScreen || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
+        enabled = showRepositoryPage || showSettingsScreen || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedComposer != null || selectedFolder != null ||
             section != (if (activeTab == "Biblioteca") "Biblioteca" else "Pistas") || activeTab != "Inicio"
     ) {
         navigateBack()
@@ -1227,6 +1227,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
                 onNext = { player.seekToNextMediaItem() },
+                onPrevious = { player.seekToPreviousMediaItem() },
                 onArtistClick = {
                     openArtist(
                         currentTrack?.albumArtist?.takeIf { it.isNotBlank() }
