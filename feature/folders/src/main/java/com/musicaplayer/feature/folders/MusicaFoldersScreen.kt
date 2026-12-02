@@ -2,6 +2,7 @@ package com.musicaplayer.feature.folders
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Modifier
 import androidx.compose.foundation.layout.Row
@@ -45,13 +46,15 @@ fun MusicaFoldersScreen(
     modifier: Modifier = Modifier
 ) {
     if (selectedFolder != null) {
-        Row(modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-            Text("Todas las carpetas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-        }
-        LazyColumn(Modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(folderTracks, key = { it.uri.toString() }) { track ->
-                MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }, onClick = { onPlay(track) })
+        Column(modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+                Text("Todas las carpetas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+            }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(folderTracks, key = { it.uri.toString() }) { track ->
+                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) { onPlay(track) }
+                }
             }
         }
     } else {
