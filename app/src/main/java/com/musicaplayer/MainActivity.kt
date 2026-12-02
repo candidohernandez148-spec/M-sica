@@ -129,6 +129,7 @@ import dev.chrisbanes.haze.hazeSource
 import com.musicaplayer.ui.theme.Motion
 import com.musicaplayer.feature.settings.MusicaAboutScreen
 import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
+import com.musicaplayer.feature.settings.MusicaAudioSettingsDialog
 import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import kotlinx.coroutines.delay

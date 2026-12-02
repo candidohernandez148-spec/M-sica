@@ -1,4 +1,4 @@
-package com.musicaplayer
+package com.musicaplayer.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +28,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.musicaplayer.PlaybackPreferences
+import com.musicaplayer.PlaybackSettings
+import com.musicaplayer.EqualizerPreferences
+import com.musicaplayer.EqualizerSettings
+import com.musicaplayer.EqualizerPresets
+import com.musicaplayer.MusicaColors
 
 @Composable
 fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
