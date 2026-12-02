@@ -58,7 +58,7 @@ object LocalAudioTagReader {
         }
     }
 
-    internal fun read(input: InputStream, extension: String): AudioTagData {
+    fun read(input: InputStream, extension: String): AudioTagData {
         val tags = linkedMapOf<String, MutableList<String>>()
         val artwork = when (extension.lowercase(Locale.ROOT)) {
             "flac" -> readFlac(input, tags)
