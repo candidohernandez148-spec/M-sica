@@ -1,4 +1,4 @@
-package com.musicaplayer
+package com.musicaplayer.feature.library
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import com.musicaplayer.LocalMusicLibrary
+import com.musicaplayer.MusicaColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

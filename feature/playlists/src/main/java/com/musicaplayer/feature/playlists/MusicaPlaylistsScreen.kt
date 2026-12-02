@@ -41,13 +41,13 @@ import com.musicaplayer.LibraryCollectionsRepository
 import com.musicaplayer.PlaylistEntity
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.feature.library.MusicaTrackArtwork
 
 @Composable
 fun MusicaPlaylistsScreen(
     tracks: List<LocalMusicTrack>,
     collections: LibraryCollectionsRepository,
     onPlay: (LocalMusicTrack) -> Unit,
-    artwork: @Composable (LocalMusicTrack, Modifier) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -130,7 +130,7 @@ fun MusicaPlaylistsScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(playlistTracks, key = { it.uri.toString() }) { track ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            artwork(track, Modifier.size(48.dp))
+                            MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
                             Column(Modifier.weight(1f).clickable { onPlay(track) }) {
                                 Text(track.title, color = MusicaColors.text, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
