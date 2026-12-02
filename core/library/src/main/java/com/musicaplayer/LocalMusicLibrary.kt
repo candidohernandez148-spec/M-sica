@@ -557,6 +557,7 @@ class LocalMusicLibrary(private val context: Context) {
             }
         }
     }
+    }
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = scanMutex.withLock {
         scanInternal(treeUri)
