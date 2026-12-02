@@ -582,7 +582,7 @@ private fun MusicaMusicApp(player: MediaController) {
             }
             val nextDuration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
             if (duration != nextDuration) duration = nextDuration
-            delay(100)
+            delay(if (player.isPlaying) 200L else 800L)
         }
     }
 
