@@ -1,6 +1,7 @@
 package com.musicaplayer.feature.playlists
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,7 +132,7 @@ fun MusicaPlaylistsScreen(
                     items(playlists, key = { it.id }) { playlist ->
                         MusicaGlassSurface(
                             color = MusicaColors.surface,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(22.dp),
                             modifier = Modifier.fillMaxWidth().clickable {
                                 selectedPlaylist = playlist
                                 playlistUris = emptyList()
@@ -139,9 +141,15 @@ fun MusicaPlaylistsScreen(
                             }
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
+                                Box(
+                                    Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MusicaColors.accentSurface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent)
+                                }
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                     Text(playlist.name, color = MusicaColors.text, fontWeight = FontWeight.SemiBold)
-                                    Text("Lista local", color = MusicaColors.secondary, fontSize = 12.sp)
+                                    Text("Lista local", color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                                 }
                                 IconButton(onClick = { playlistToDelete = playlist }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Eliminar lista ${playlist.name}", tint = MusicaColors.secondary)

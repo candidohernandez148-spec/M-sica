@@ -192,11 +192,20 @@ class MainActivity : ComponentActivity() {
                 colorScheme = androidx.compose.material3.darkColorScheme(
                     primary = MusicaColors.accent,
                     onPrimary = MusicaColors.background,
+                    primaryContainer = MusicaColors.accentSurface,
+                    onPrimaryContainer = MusicaColors.text,
+                    secondary = MusicaColors.accent,
+                    onSecondary = MusicaColors.background,
+                    secondaryContainer = MusicaColors.elevated,
+                    onSecondaryContainer = MusicaColors.text,
                     background = MusicaColors.background,
+                    onBackground = MusicaColors.text,
                     surface = MusicaColors.surface,
                     surfaceVariant = MusicaColors.elevated,
                     onSurface = MusicaColors.text,
-                    onSurfaceVariant = MusicaColors.secondary
+                    onSurfaceVariant = MusicaColors.secondary,
+                    outline = MusicaColors.divider,
+                    surfaceTint = MusicaColors.accent
                 )
             ) {
                 val player = connectedController
@@ -787,25 +796,33 @@ private fun MusicaMusicApp(player: MediaController) {
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.background(Brush.verticalGradient(listOf(Color(0xFF1B1C1D), MusicaColors.background, Color(0xFF0B0C0E)))).hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF28242A), MusicaColors.background, MusicaColors.background))).statusBarsPadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
         if (!showSettingsScreen) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Música",
-                    color = MusicaColors.text,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MusicaColors.accentSurface)
                 )
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(
+                        "Música",
+                        color = MusicaColors.text,
+                        fontSize = 22.sp,
+                        letterSpacing = (-0.5).sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("TU BIBLIOTECA LOCAL", color = MusicaColors.secondary, fontSize = 9.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold)
+                }
                 IconButton(
                     onClick = {
                         keyboardController?.hide()
                         showSettingsScreen = true
                     },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MusicaColors.elevated)
                 ) {
                     Icon(
                         Icons.Default.Settings,

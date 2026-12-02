@@ -131,7 +131,7 @@ fun MusicaNowPlayingReference(
     }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val artworkSize = minOf(screenHeight * 0.36f, screenWidth * 0.82f).coerceIn(190.dp, 320.dp)
+    val artworkSize = minOf(screenHeight * 0.36f, screenWidth * 0.82f, (screenWidth - 52.dp).coerceAtLeast(0.dp)).coerceAtMost(320.dp)
     val displayedPosition = if (isSeeking) seekPosition else position
     val handleBack: () -> Unit = {
         when {
@@ -177,9 +177,9 @@ fun MusicaNowPlayingReference(
             }
             Text(
                 "EN REPRODUCCIÓN",
-                color = MusicaColors.secondary,
+                color = MusicaColors.accent,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 1.8.sp
             )
             Spacer(Modifier.size(48.dp))
@@ -228,9 +228,9 @@ fun MusicaNowPlayingReference(
                 MusicaArtwork(
                     artwork,
                     Modifier.size(artworkSize)
-                        .shadow(26.dp, RoundedCornerShape(30.dp))
+                        .shadow(24.dp, RoundedCornerShape(26.dp))
                         .then(coverSharedModifier),
-                    RoundedCornerShape(30.dp),
+                    RoundedCornerShape(26.dp),
                     maxDecodeDimension = 1600
                 )
             }
@@ -246,10 +246,10 @@ fun MusicaNowPlayingReference(
                         Text(
                             displayedTitle,
                             color = MusicaColors.text,
-                            fontSize = 20.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.25).sp,
+                            fontSize = 24.sp,
+                            lineHeight = 29.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
                             softWrap = true,
                             overflow = TextOverflow.Clip
                         )
@@ -257,7 +257,7 @@ fun MusicaNowPlayingReference(
                     Text(
                         artist,
                         color = MusicaColors.secondary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -286,14 +286,14 @@ fun MusicaNowPlayingReference(
                     modifier = Modifier.size(13.dp)
                 )
                 MusicaGlassSurface(
-                    color = MusicaColors.surface.copy(alpha = 0.72f),
+                    color = MusicaColors.accentSurface,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.padding(start = 5.dp).width(64.dp)
                 ) {
                     Text(
                         audioFormat,
-                        color = MusicaColors.secondary,
-                        fontSize = 9.sp,
+                        color = MusicaColors.accent,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),

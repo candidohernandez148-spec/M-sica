@@ -32,13 +32,14 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 object MusicaColors {
-    val background = Color(0xFF101113)
-    val surface = Color(0xFF191B1E)
-    val elevated = Color(0xFF24262A)
-    val text = Color(0xFFF1F0ED)
-    val secondary = Color(0xFFA5A6A4)
-    val accent = Color(0xFFC5AD82)
-    val divider = Color(0xFF303236)
+    val background = Color(0xFF101217)
+    val surface = Color(0xFF1B1E25)
+    val elevated = Color(0xFF292C34)
+    val text = Color(0xFFF7F2EB)
+    val secondary = Color(0xFFB5B2B0)
+    val accent = Color(0xFFE2C28D)
+    val divider = Color(0xFF383A41)
+    val accentSurface = Color(0xFF38312B)
     val glassHighlight = Color(0x1FFFFFFF)
 }
 
@@ -46,9 +47,9 @@ object MusicaGlassDefaults {
     val Tint = Color.White.copy(alpha = 0.07f)
     val BorderGradient = Brush.linearGradient(
         listOf(
-            Color.White.copy(alpha = 0.38f),
-            Color.White.copy(alpha = 0.08f),
-            Color.White.copy(alpha = 0.20f)
+            Color.White.copy(alpha = 0.18f),
+            Color.White.copy(alpha = 0.04f),
+            MusicaColors.accent.copy(alpha = 0.12f)
         )
     )
 }
@@ -68,8 +69,8 @@ fun MusicaSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        if (action != null) Text(action, color = MusicaColors.accent, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
+        Text(title, color = MusicaColors.text, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (action != null) Text(action, color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -87,12 +88,12 @@ fun MusicaEmptyState(
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(MusicaColors.elevated),
+            Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(MusicaColors.accentSurface),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(30.dp))
         }
-        Text(title, color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+        Text(title, color = MusicaColors.text, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
         Text(description, color = MusicaColors.secondary, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         if (action != null) {
             Box(Modifier.padding(top = 16.dp)) { action() }
@@ -145,7 +146,7 @@ fun MusicaLiquidGlassSurface(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = 0.16f),
+                        0.0f to Color.White.copy(alpha = 0.08f),
                         0.35f to Color.Transparent
                     )
                 )
@@ -162,7 +163,7 @@ fun MusicaGlassSurface(
     hazeState: HazeState? = null,
     content: @Composable () -> Unit
 ) {
-    val glassAlpha = if (hazeState == null) 0.94f else 0.38f
+    val glassAlpha = if (hazeState == null) 0.98f else 0.78f
     if (hazeState != null) {
         MusicaLiquidGlassSurface(
             hazeState = hazeState,
@@ -177,15 +178,15 @@ fun MusicaGlassSurface(
         val glassBrush = Brush.linearGradient(
             colors = listOf(
                 color.copy(alpha = glassAlpha),
-                color.copy(alpha = glassAlpha * 0.88f),
-                color.copy(alpha = glassAlpha * 0.94f)
+                color.copy(alpha = glassAlpha * 0.95f),
+                color.copy(alpha = glassAlpha)
             )
         )
         val edgeBrush = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.13f),
-                Color.White.copy(alpha = 0.035f),
-                MusicaColors.accent.copy(alpha = 0.10f)
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.025f),
+                MusicaColors.accent.copy(alpha = 0.08f)
             )
         )
         Box(

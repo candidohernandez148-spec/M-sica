@@ -38,7 +38,7 @@ fun rememberMusicaPlayerBackdrop(artworkBytes: ByteArray?): Brush {
                 }.getOrNull()
             }
             if (bitmap == null) {
-                Color(0xFF353B3A)
+                MusicaColors.accentSurface
             } else {
                 try {
                     val palette = Palette.from(bitmap).generate()
@@ -60,9 +60,9 @@ fun rememberMusicaPlayerBackdrop(artworkBytes: ByteArray?): Brush {
     )
     return Brush.verticalGradient(
         colors = listOf(
-            lerp(animatedColor, Color(0xFF101113), 0.62f).copy(alpha = 0.82f),
-            lerp(animatedColor, Color(0xFF101113), 0.84f).copy(alpha = 0.90f),
-            MusicaColors.background.copy(alpha = 0.94f)
+            lerp(animatedColor, MusicaColors.background, 0.70f),
+            lerp(animatedColor, MusicaColors.background, 0.88f),
+            MusicaColors.background
         )
     )
 }
