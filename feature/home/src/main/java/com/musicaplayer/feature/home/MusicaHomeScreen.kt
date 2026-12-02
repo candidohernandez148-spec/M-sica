@@ -182,6 +182,7 @@ fun MusicaHomeScreen(
                     }
                 }
             }
+            }
             item {
                 Text(
                     "Tu biblioteca",
