@@ -192,8 +192,9 @@ class MainActivity : ComponentActivity() {
 private fun MusicaMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val library = remember(context) { LocalMusicLibrary(context) }
-    val libraryViewModel = remember(context) {
-        val owner = context as androidx.lifecycle.ViewModelStoreOwner
+    val viewModelStoreOwner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
+        ?: error("No hay un propietario de ViewModel disponible")
+    val libraryViewModel = remember(viewModelStoreOwner, library) {
         val factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
