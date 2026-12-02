@@ -45,6 +45,7 @@ fun MusicaHomeScreen(
     scanning: Boolean,
     scanMessage: String,
     dailyPlaylists: List<DailyPlaylistMix>,
+    recentTracks: List<LocalMusicTrack>,
     favoriteUris: Set<String>,
     onChooseFolder: () -> Unit,
     onFavorite: (LocalMusicTrack) -> Unit,
@@ -93,9 +94,19 @@ fun MusicaHomeScreen(
                     Text("${tracks.size} canciones en tu biblioteca", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             }
+            if (recentTracks.isNotEmpty()) {
+                item {
+                    Text("Recientes", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                }
+                items(recentTracks.take(5), key = { "recent-${it.uri}" }) { track ->
+                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) {
+                        onPlayTrack(track, recentTracks)
+                    }
+                }
+            }
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Selecciones del día", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recomendadas", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("PARA TI", color = MusicaColors.accent, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -141,6 +152,7 @@ fun MusicaHomeScreen(
                     }
                 }
             }
+            if (dailyPlaylists.size > 1) item { Text("Personal Mixes", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) }
             items(dailyPlaylists.drop(1), key = { it.key }) { mix ->
                 val first = mix.tracks.firstOrNull()
                 MusicaGlassSurface(
@@ -167,7 +179,7 @@ fun MusicaHomeScreen(
             }
             item {
                 Text(
-                    "Escucha rápida",
+                    "Tu biblioteca",
                     color = MusicaColors.text,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
