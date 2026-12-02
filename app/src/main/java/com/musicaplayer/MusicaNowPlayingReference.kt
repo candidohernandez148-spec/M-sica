@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.sharedElement
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -103,14 +102,14 @@ fun MusicaNowPlayingReference(
     var volume by remember { mutableFloatStateOf(player.volume.coerceIn(0f, 1f)) }
     val playerContainerSharedModifier = with(sharedTransitionScope) {
         Modifier.sharedElement(
-            state = rememberSharedContentState(key = "playerContainer"),
+            sharedContentState = rememberSharedContentState(key = "playerContainer"),
             animatedVisibilityScope = animatedVisibilityScope,
             boundsTransform = { _, _ -> Motion.SpringBounds }
         )
     }
     val coverSharedModifier = with(sharedTransitionScope) {
         Modifier.sharedElement(
-            state = rememberSharedContentState(key = "cover"),
+            sharedContentState = rememberSharedContentState(key = "cover"),
             animatedVisibilityScope = animatedVisibilityScope,
             boundsTransform = { _, _ -> Motion.SpringBounds }
         )
@@ -148,10 +147,10 @@ fun MusicaNowPlayingReference(
         Modifier.fillMaxSize()
             .then(playerContainerSharedModifier)
             .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
-            .hazeEffect(state = hazeState, shape = RoundedCornerShape(32.dp)) {
+            .clip(RoundedCornerShape(32.dp))
+            .hazeEffect(state = hazeState) {
                 blurRadius = 30.dp
                 noiseFactor = 0.05f
-                fallbackTint = MusicaColors.background.copy(alpha = 0.42f)
             }
             .background(rememberMusicaPlayerBackdrop(artworkBytes))
             .verticalScroll(rememberScrollState())
