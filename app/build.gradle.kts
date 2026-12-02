@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":core:library"))
     implementation(project(":feature:design"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:playlists"))
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
