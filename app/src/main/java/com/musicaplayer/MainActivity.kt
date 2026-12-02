@@ -958,6 +958,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     }
                 },
                 onPlayTrack = { track, queue -> playTrack(track, queue) },
+                onOpenArtist = { track -> openArtist(track.albumArtist.takeIf { it.isNotBlank() } ?: track.artist) },
                 onPlayPlaylist = { playlistTracks ->
                     val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
                     if (playable.isNotEmpty()) {
