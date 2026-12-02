@@ -251,7 +251,7 @@ private fun MusicaMusicApp(player: MediaController) {
             libraryViewModel.scanDeviceStorage()
         } else {
             val saved = library.savedTreeUri()
-            if (saved != null) scan(saved) else libraryViewModel.setMessage("Puedes dar acceso a una carpeta para añadir tu música.")
+            if (saved != null) libraryViewModel.scanFolder(saved) else libraryViewModel.setMessage("Puedes dar acceso a una carpeta para añadir tu música.")
         }
     }
 
