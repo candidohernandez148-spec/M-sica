@@ -12,6 +12,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.ui.theme.Motion
 import dev.chrisbanes.haze.HazeState
+import kotlin.math.abs
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -70,6 +72,7 @@ fun MusicaMiniPlayer(
     onShuffle: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit,
     onArtistClick: () -> Unit
 ) {
     MusicaGlassSurface(
@@ -79,6 +82,23 @@ fun MusicaMiniPlayer(
             modifier = Modifier.fillMaxWidth()
                 .animateContentSize()
                 .padding(top = 8.dp, bottom = 8.dp)
+                .pointerInput(onNext, onPrevious) {
+                    var horizontalDrag = 0f
+                    var changedTrack = false
+                    detectHorizontalDragGestures(
+                        onDragStart = { horizontalDrag = 0f; changedTrack = false },
+                        onHorizontalDrag = { change, dragAmount ->
+                            horizontalDrag += dragAmount
+                            if (!changedTrack && abs(horizontalDrag) > 44.dp.toPx()) {
+                                if (horizontalDrag < 0f) onNext() else onPrevious()
+                                changedTrack = true
+                                change.consume()
+                            }
+                        },
+                        onDragEnd = { horizontalDrag = 0f; changedTrack = false },
+                        onDragCancel = { horizontalDrag = 0f; changedTrack = false }
+                    )
+                }
                 .pointerInput(onOpen) {
                     var upwardDrag = 0f
                     detectVerticalDragGestures(
