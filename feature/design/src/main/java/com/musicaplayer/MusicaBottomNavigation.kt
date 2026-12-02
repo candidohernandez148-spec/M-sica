@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
@@ -41,9 +40,8 @@ fun MusicaBottomNavigation(
 ) {
     val destinations = listOf(
         Triple("Inicio", Icons.Default.Home, "Inicio"),
-        Triple("Biblioteca", Icons.Default.LibraryMusic, "Biblioteca"),
-        Triple("Carpetas", Icons.Default.FolderOpen, "Repositorio"),
-        Triple("Buscar", Icons.Default.Search, "Buscar")
+        Triple("Buscar", Icons.Default.Search, "Buscar"),
+        Triple("Biblioteca", Icons.Default.LibraryMusic, "Biblioteca")
     )
     MusicaGlassSurface(
         color = MusicaColors.surface,
