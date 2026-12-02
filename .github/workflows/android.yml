@@ -39,7 +39,7 @@ jobs:
           echo "Versión: ${VERSION_NAME} (versionCode ${VERSION_CODE})"
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest
+        run: gradle testDebugUnitTest
 
       - name: Build debug APK
         run: gradle :app:assembleDebug

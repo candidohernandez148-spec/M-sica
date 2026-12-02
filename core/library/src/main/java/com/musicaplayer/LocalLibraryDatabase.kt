@@ -128,7 +128,8 @@ data class LocalTrackMetadataRow(
     val sampleRateHz: Int?,
     val channels: Int?,
     val bitDepth: Int?,
-    val isLossless: Boolean?
+    val isLossless: Boolean?,
+    val sourceSizeBytes: Long
 )
 
 data class LocalTrackArtworkRow(
@@ -150,7 +151,7 @@ interface LocalTrackDao {
     @Query("SELECT COUNT(*) FROM local_tracks WHERE sourceTreeUri = :sourceUri")
     suspend fun countTracksForSource(sourceUri: String): Int
 
-    @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless FROM local_tracks ORDER BY title COLLATE NOCASE")
+    @Query("SELECT uri, title, artist, album, durationMs, lyrics, genre, folderPath, albumArtist, year, trackNumber, discNumber, composer, lyricist, comment, publisher, copyright, lyricsSource, codec, bitrateKbps, sampleRateHz, channels, bitDepth, isLossless, sourceSizeBytes FROM local_tracks ORDER BY title COLLATE NOCASE")
     suspend fun getAllMetadata(): List<LocalTrackMetadataRow>
 
     @Query("SELECT * FROM local_tracks WHERE tagReadVersion < 2 ORDER BY title COLLATE NOCASE LIMIT :limit")
