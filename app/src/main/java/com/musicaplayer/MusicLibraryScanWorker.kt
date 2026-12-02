@@ -16,24 +16,14 @@ class MusicLibraryScanWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val library = LocalMusicLibrary(applicationContext)
-        val hasAudioPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                applicationContext, android.Manifest.permission.READ_MEDIA_AUDIO
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else {
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                applicationContext, android.Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
         val treeUri = library.savedTreeUri()
         val hasPersistedReadGrant = treeUri != null && applicationContext.contentResolver.persistedUriPermissions.any {
             it.uri == treeUri && it.isReadPermission
         }
-        if (!hasAudioPermission && !hasPersistedReadGrant) return Result.success()
+        if (!hasPersistedReadGrant) return Result.success()
 
         return try {
-            if (hasAudioPermission) library.scanDeviceStorage()
-            if (treeUri != null && hasPersistedReadGrant) library.scan(treeUri)
+            library.scan(treeUri!!)
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
