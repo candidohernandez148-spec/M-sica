@@ -135,6 +135,8 @@ import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.feature.library.MusicaTrackArtwork
 import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.feature.home.DailyPlaylistMix
+import com.musicaplayer.feature.home.MusicaHomeScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -812,73 +814,28 @@ private fun MusicaMusicApp(player: MediaController) {
             )
         }
         if (activeTab == "Inicio" && selectedAlbum == null && selectedFolder == null) {
-            if (tracks.isEmpty()) {
-                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        if (scanning) CircularProgressIndicator(color = MusicaColors.accent)
-                        else Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(48.dp))
-                        Text(if (scanning) "Preparando tu biblioteca" else "Tu música empieza aquí", color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                        Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        if (!scanning && tracks.isEmpty()) Button(onClick = { folderPicker.launch(null) }, modifier = Modifier.padding(top = 14.dp)) { Text("Elegir carpeta") }
+            MusicaHomeScreen(
+                tracks = tracks,
+                scanning = scanning,
+                scanMessage = scanMessage,
+                dailyPlaylists = dailyPlaylists,
+                onChooseFolder = { folderPicker.launch(null) },
+                onPlayPlaylist = { playlistTracks ->
+                    val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
+                    if (playable.isNotEmpty()) {
+                        activeTrackUri = playable.first().uri.toString()
+                        currentTitle = playable.first().title
+                        currentArtist = playable.first().artist
+                        position = 0f
+                        duration = playable.first().durationMs.toFloat().coerceAtLeast(0f)
+                        isPreparing = true
+                        player.setMediaItems(playable.map { it.mediaItem }, 0, 0L)
+                        player.prepare()
+                        player.play()
                     }
-                }
-            } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item {
-                        Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
-                            Text("Recomendadas para ti", color = MusicaColors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("Playlists creadas por Música · se renuevan cada día", color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-                        }
-                    }
-                    if (dailyPlaylists.isEmpty()) {
-                        item {
-                            MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
-                                    Text("Preparando tus selecciones diarias…", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
-                                }
-                            }
-                        }
-                    }
-                    items(dailyPlaylists, key = { it.key }) { mix ->
-                        val first = mix.tracks.firstOrNull()
-                        MusicaGlassSurface(
-                            color = MusicaColors.surface,
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                val playable = mix.tracks.filter { track -> track.uri in trackUriSet }
-                                if (playable.isNotEmpty()) {
-                                    activeTrackUri = playable.first().uri.toString()
-                                    currentTitle = playable.first().title
-                                    currentArtist = playable.first().artist
-                                    position = 0f
-                                    duration = playable.first().durationMs.toFloat().coerceAtLeast(0f)
-                                    isPreparing = true
-                                    player.setMediaItems(playable.map { it.mediaItem }, 0, 0L)
-                                    player.prepare()
-                                    player.play()
-                                }
-                            }
-                        ) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (first != null) {
-                                    MusicaTrackArtwork(first.uri.toString(), Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)))
-                                } else {
-                                    Box(Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)).background(MusicaColors.elevated), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent)
-                                    }
-                                }
-                                Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
-                                    Text(mix.title, color = MusicaColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(mix.subtitle, color = MusicaColors.secondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                                    Text("${mix.tracks.size} canciones", color = MusicaColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp))
-                                }
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir playlist", tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
-                            }
-                        }
-                    }
-                }
-            }
+                },
+                modifier = Modifier.weight(1f)
+            )
         } else {
         MusicaSectionHeader(
             title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: if (section == "Biblioteca") "Explorar biblioteca" else section,
