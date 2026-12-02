@@ -36,7 +36,7 @@ fun MusicaSearchField(query: String, onQueryChange: (String) -> Unit, focusReque
         modifier = modifier.fillMaxWidth().focusRequester(focusRequester),
         singleLine = true,
         label = { Text("Buscar en tu música") },
-        placeholder = { Text("Canciones, artistas o álbumes") },
+        placeholder = { Text("Canciones, artistas, álbumes, géneros o compositores") },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
