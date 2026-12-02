@@ -83,3 +83,5 @@ La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` 
 El acceso a canciones se limita a las carpetas que el usuario selecciona mediante SAF; el escaneo periódico en segundo plano reutiliza únicamente esos permisos persistentes y no requiere permiso global de audio.
 
 La capa de biblioteca conserva su estado de interfaz en un `ViewModel` asociado al ciclo de vida de la actividad.
+
+El escáner global basado en MediaStore fue retirado; no se indexa audio fuera de las carpetas SAF autorizadas por el usuario.
