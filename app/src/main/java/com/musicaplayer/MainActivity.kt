@@ -133,6 +133,7 @@ import com.musicaplayer.feature.settings.MusicaAudioSettingsDialog
 import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
 import com.musicaplayer.feature.player.MusicaMiniPlayer
+import com.musicaplayer.MusicaBottomNavigation
 import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.feature.library.MusicaTrackArtwork
 import com.musicaplayer.feature.library.MusicaTrackRow
@@ -1246,62 +1247,27 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             )
         }
-        MusicaGlassSurface(
-            color = MusicaColors.surface,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val destinations = listOf(
-                    Triple("Inicio", Icons.Default.Home, "Inicio"),
-                    Triple("Biblioteca", Icons.Default.LibraryMusic, "Biblioteca"),
-                    Triple("Repositorio", Icons.Default.FolderOpen, "Repositorio"),
-                    Triple("Buscar", Icons.Default.Search, "Buscar")
-                )
-                destinations.forEach { (label, icon, destination) ->
-                    val selected = activeTab == destination
-                    val navTint by animateColorAsState(
-                        targetValue = if (selected) MusicaColors.accent else MusicaColors.secondary,
-                        label = "navigation tint"
-                    )
-                    val navSurface by animateColorAsState(
-                        targetValue = if (selected) MusicaColors.elevated.copy(alpha = 0.62f) else Color.Transparent,
-                        label = "navigation surface"
-                    )
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
-                            .background(navSurface)
-                            .clickable {
-                                navigationHistory.clear()
-                                activeTab = destination
-                                selectedAlbum = null
-                                selectedArtist = null
-                                selectedGenre = null
-                                selectedFolder = null
-                                when (destination) {
-                                    "Inicio" -> section = "Pistas"
-                                    "Biblioteca" -> section = "Biblioteca"
-                                    "Repositorio" -> section = "Carpetas"
-                                    "Buscar" -> {
-                                        section = "Pistas"
-                                        searchFocusRequester.requestFocus()
-                                        keyboardController?.show()
-                                    }
-                                }
-                            }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(icon, contentDescription = label, tint = navTint, modifier = Modifier.size(22.dp))
-                        Text(label, color = navTint, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        MusicaBottomNavigation(
+            selectedDestination = activeTab,
+            onDestinationSelected = { destination ->
+                navigationHistory.clear()
+                activeTab = destination
+                selectedAlbum = null
+                selectedArtist = null
+                selectedGenre = null
+                selectedFolder = null
+                when (destination) {
+                    "Inicio" -> section = "Pistas"
+                    "Biblioteca" -> section = "Biblioteca"
+                    "Repositorio" -> section = "Carpetas"
+                    "Buscar" -> {
+                        section = "Pistas"
+                        searchFocusRequester.requestFocus()
+                        keyboardController?.show()
                     }
                 }
             }
-        }
+        )
     }
     }
     }
