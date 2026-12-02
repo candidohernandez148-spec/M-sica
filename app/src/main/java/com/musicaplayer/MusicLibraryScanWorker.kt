@@ -16,6 +16,9 @@ class MusicLibraryScanWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val library = LocalMusicLibrary(applicationContext)
+        val audioPermission = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        val hasAudioPermission = androidx.core.content.ContextCompat.checkSelfPermission(applicationContext, audioPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (hasAudioPermission) return try { library.scanMediaStore(); Result.success() } catch (_: Exception) { Result.retry() }
         val treeUri = library.savedTreeUri()
         val hasPersistedReadGrant = treeUri != null && applicationContext.contentResolver.persistedUriPermissions.any {
             it.uri == treeUri && it.isReadPermission
@@ -34,7 +37,7 @@ class MusicLibraryScanWorker(
 }
 
 object MusicLibraryScanScheduler {
-    private const val UNIQUE_WORK_NAME = "mornye_periodic_selected_folder_scan"
+    private const val UNIQUE_WORK_NAME = "musica_periodic_unified_library_scan"
 
     fun ensureScheduled(context: Context) {
         val request = PeriodicWorkRequestBuilder<MusicLibraryScanWorker>(
