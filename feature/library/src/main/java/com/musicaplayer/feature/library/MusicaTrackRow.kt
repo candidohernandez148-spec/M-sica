@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
+import com.musicaplayer.ui.theme.bouncePress
 import com.musicaplayer.MusicaColors
 
 @Composable
@@ -36,6 +37,7 @@ fun MusicaTrackRow(
     Row(
         Modifier.fillMaxWidth()
             .animateContentSize()
+            .bouncePress(0.985f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 5.dp, vertical = 6.dp),

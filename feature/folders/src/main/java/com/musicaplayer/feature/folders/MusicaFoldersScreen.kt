@@ -30,6 +30,7 @@ import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.ui.theme.bouncePress
 
 @Composable
 fun MusicaFoldersScreen(
@@ -59,7 +60,7 @@ fun MusicaFoldersScreen(
     } else {
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(folders, key = { it.first }) { folder ->
-                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { onOpenFolder(folder.first) }) {
+                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenFolder(folder.first) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {

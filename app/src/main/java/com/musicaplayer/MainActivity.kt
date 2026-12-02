@@ -132,10 +132,22 @@ import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
 import com.musicaplayer.feature.settings.MusicaAudioSettingsDialog
 import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import com.musicaplayer.feature.player.MusicaNowPlayingReference
+import com.musicaplayer.feature.player.MusicaMiniPlayer
+import com.musicaplayer.MusicaBottomNavigation
 import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.feature.library.MusicaTrackArtwork
 import com.musicaplayer.feature.library.MusicaTrackRow
+import com.musicaplayer.feature.library.MusicaLibraryCategoriesScreen
+import com.musicaplayer.feature.library.MusicaAlbumGrid
+import com.musicaplayer.feature.library.MusicaArtistList
+import com.musicaplayer.feature.library.MusicaGenreList
+import com.musicaplayer.feature.library.MusicaFavoritesScreen
+import com.musicaplayer.feature.library.MusicaAlbumDetailScreen
+import com.musicaplayer.feature.library.MusicaArtistDetailScreen
+import com.musicaplayer.feature.library.MusicaGenreDetailScreen
+import com.musicaplayer.feature.library.MusicaMetadataListScreen
 import com.musicaplayer.feature.home.DailyPlaylistMix
+import com.musicaplayer.feature.home.DailyPlaylistRecommendations
 import com.musicaplayer.feature.home.MusicaHomeScreen
 import com.musicaplayer.feature.search.MusicaSearchField
 import com.musicaplayer.feature.search.MusicaSearchResults
@@ -841,73 +853,35 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
         } else if (selectedAlbum != null) {
-            Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a álbumes", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-                Text("Todos los álbumes", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-            }
-            val albumTracks = tracks.filter {
-                it.album == selectedAlbum!!.first &&
-                    (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) == selectedAlbum!!.second
-            }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(albumTracks, key = { it.uri.toString() }) { track ->
-                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
-                        scope.launch {
-                            val next = track.uri.toString() !in favoriteUris
-                            library.collections.setFavorite(track.uri.toString(), next)
-                            favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
-                        }
-                    }) {
-                        playTrack(track)
+            MusicaAlbumDetailScreen(
+                title = selectedAlbum!!.first,
+                artist = selectedAlbum!!.second,
+                tracks = tracks.filter {
+                    it.album == selectedAlbum!!.first &&
+                        (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) == selectedAlbum!!.second
+                },
+                favoriteUris = favoriteUris,
+                onBack = { navigateBack() },
+                onFavorite = { track ->
+                    scope.launch {
+                        val uri = track.uri.toString()
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                     }
-                }
-            }
+                },
+                onPlay = { playTrack(it) },
+                modifier = Modifier.weight(1f)
+            )
         } else if (selectedArtist != null) {
-            Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a artistas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-                Text("Todos los artistas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-            }
-            val artistRepresentative = artistAlbums.firstOrNull()?.value?.firstOrNull()
-            MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (artistRepresentative != null) {
-                        MusicaTrackArtwork(artistRepresentative.uri.toString(), Modifier.size(104.dp), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
-                    } else {
-                        Box(Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).background(MusicaColors.elevated), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Person, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(42.dp))
-                        }
-                    }
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text("ARTISTA", color = MusicaColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Text(selectedArtist!!, color = MusicaColors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                        Text("${artistAlbums.size} álbumes · ${artistAlbums.sumOf { it.value.size }} canciones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-                    }
-                }
-            }
-            if (artistAlbums.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { shuffleTracks(artistAlbums.flatMap { it.value }) }) {
-                        Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-                        Text("Aleatorio", color = MusicaColors.accent, modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
-            if (artistAlbums.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("Este artista todavía no tiene álbumes en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
-                }
-            } else {
-                LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    gridItems(artistAlbums, key = { it.key.toString() }) { album ->
-                        val first = album.value.first()
-                        Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
-                            MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
-                            Text(album.key.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                            Text("${album.value.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                }
-            }
+            MusicaArtistDetailScreen(
+                artistName = selectedArtist!!,
+                albums = artistAlbums.map { it.key to it.value },
+                onBack = { navigateBack() },
+                onShuffle = { shuffleTracks(artistAlbums.flatMap { it.value }) },
+                onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
+                modifier = Modifier.weight(1f)
+            )
         } else if (selectedFolder != null) {
             MusicaFoldersScreen(
                 folders = emptyList(),
@@ -929,76 +903,36 @@ private fun MusicaMusicApp(player: MediaController) {
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedGenre != null) {
-            Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a géneros", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-                Text("Todos los géneros", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-            }
-            val genreTracks = visibleTracks.filter { (it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género") == selectedGenre }
-            Text(selectedGenre!!, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(genreTracks, key = { it.uri.toString() }) { track ->
-                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
-                        scope.launch {
-                            val next = track.uri.toString() !in favoriteUris
-                            library.collections.setFavorite(track.uri.toString(), next)
-                            favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
-                        }
-                    }) { playTrack(track) }
-                }
-            }
-        } else when (section) {
-            "Biblioteca" -> {
-                val categories = listOf(
-                    "Canciones" to ("Pistas" to "Todas las canciones de tu dispositivo"),
-                    "Álbumes" to ("Álbumes" to "Explora por portada y álbum"),
-                    "Artistas" to ("Artistas" to "Toda tu música por intérprete"),
-                    "Géneros" to ("Géneros" to "Organiza por estilo musical"),
-                    "Favoritos" to ("Favoritos" to "Tus canciones favoritas"),
-                    "Listas" to ("Listas" to "Tus listas de reproducción"),
-                    "Duplicados" to ("Duplicados" to "Revisa posibles canciones repetidas"),
-                    "Metadatos" to ("Metadatos" to "Edita título, artista y álbum")
-                )
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories, key = { it.first }) { item ->
-                        MusicaGlassSurface(
-                            color = MusicaColors.surface,
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                pushNavigationState()
-                                section = item.second.first
-                                selectedAlbum = null
-                                selectedArtist = null
-                                selectedGenre = null
-                                selectedFolder = null
-                            }
-                        ) {
-                            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val categoryIcon = when (item.first) {
-                                    "Canciones" -> Icons.Default.MusicNote
-                                    "Álbumes" -> Icons.Default.Album
-                                    "Artistas" -> Icons.Default.Person
-                                    "Géneros" -> Icons.Default.Category
-                                    "Favoritos" -> Icons.Default.Favorite
-                                    "Listas" -> Icons.Default.MusicNote
-                                    "Duplicados" -> Icons.Default.ContentCopy
-                                    else -> Icons.Default.Edit
-                                }
-                                Box(
-                                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MusicaColors.elevated),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(categoryIcon, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
-                                }
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text(item.first, color = MusicaColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(item.second.second, color = MusicaColors.secondary, fontSize = 12.sp)
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = "Abrir categoría", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
-                            }
-                        }
+            MusicaGenreDetailScreen(
+                genreName = selectedGenre!!,
+                tracks = visibleTracks.filter {
+                    (it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género") == selectedGenre
+                },
+                favoriteUris = favoriteUris,
+                onBack = { navigateBack() },
+                onFavorite = { track ->
+                    scope.launch {
+                        val uri = track.uri.toString()
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                     }
-                }
-            }
+                },
+                onPlay = { playTrack(it) },
+                modifier = Modifier.weight(1f)
+            )
+        } else when (section) {
+            "Biblioteca" -> MusicaLibraryCategoriesScreen(
+                onOpenCategory = { target ->
+                    pushNavigationState()
+                    section = target
+                    selectedAlbum = null
+                    selectedArtist = null
+                    selectedGenre = null
+                    selectedFolder = null
+                },
+                modifier = Modifier.weight(1f)
+            )
             "Carpetas" -> {
                 MusicaFoldersScreen(
                     folders = folders.map { it.key to it.value },
@@ -1020,46 +954,29 @@ private fun MusicaMusicApp(player: MediaController) {
                     modifier = Modifier.weight(1f)
                 )
             }
-            "Favoritos" -> {
-                val favorites = visibleTracks.filter { it.uri.toString() in favoriteUris }
-                if (favorites.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("Todavía no tienes canciones favoritas. Usa el corazón de una canción para guardarla aquí.", color = MusicaColors.secondary, fontSize = 13.sp)
+            "Favoritos" -> MusicaFavoritesScreen(
+                tracks = visibleTracks.filter { it.uri.toString() in favoriteUris },
+                onFavorite = { track ->
+                    scope.launch {
+                        library.collections.setFavorite(track.uri.toString(), false)
+                        favoriteUris = favoriteUris - track.uri.toString()
                     }
-                } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(favorites, key = { it.uri.toString() }) { track ->
-                        MusicaTrackRow(track, isFavorite = true, onFavorite = {
-                            scope.launch {
-                                library.collections.setFavorite(track.uri.toString(), false)
-                                favoriteUris = favoriteUris - track.uri.toString()
-                            }
-                        }) {
-                            playTrack(track)
-                        }
-                    }
-                }
-            }
-            "Metadatos" -> {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(visibleTracks, key = { it.uri.toString() }) { track ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(track.title, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${track.artist} · ${track.album}", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            IconButton(onClick = {
-                                editingTrack = track
-                                editTitle = track.title
-                                editArtist = track.artist
-                                editAlbum = track.album
-                                editGenre = track.genre.orEmpty()
-                                metadataSaveError = null
-                            }) { Icon(Icons.Default.Edit, contentDescription = "Editar metadatos", tint = MusicaColors.accent) }
-                        }
-                    }
-                }
-            }
+                },
+                onPlay = { playTrack(it) },
+                modifier = Modifier.weight(1f)
+            )
+            "Metadatos" -> MusicaMetadataListScreen(
+                tracks = visibleTracks,
+                onEdit = { track ->
+                    editingTrack = track
+                    editTitle = track.title
+                    editArtist = track.artist
+                    editAlbum = track.album
+                    editGenre = track.genre.orEmpty()
+                    metadataSaveError = null
+                },
+                modifier = Modifier.weight(1f)
+            )
             "Duplicados" -> {
                 if (duplicateGroups.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1101,26 +1018,11 @@ private fun MusicaMusicApp(player: MediaController) {
                     }
                 }
             }
-            "Géneros" -> {
-                if (genres.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No hay géneros en los metadatos de tus canciones.", color = MusicaColors.secondary, fontSize = 13.sp)
-                    }
-                } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(genres, key = { it.key }) { genre ->
-                        MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedGenre = genre.key }) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Category, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(genre.key, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${genre.value.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = "Abrir género", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
-                            }
-                        }
-                    }
-                }
-            }
+            "Géneros" -> MusicaGenreList(
+                genres = genres.map { it.key to it.value },
+                onOpenGenre = { genre -> pushNavigationState(); selectedGenre = genre },
+                modifier = Modifier.weight(1f)
+            )
             "Listas" -> {
                 MusicaPlaylistsScreen(
                     tracks = tracks,
@@ -1131,38 +1033,16 @@ private fun MusicaMusicApp(player: MediaController) {
                     }
                 )
             }
-            "Álbumes" -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    gridItems(albums, key = { it.key.toString() }) { album ->
-                        val first = album.value.first()
-                        Column(Modifier.clickable { pushNavigationState(); selectedAlbum = album.key }) {
-                            MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
-                            Text(album.key.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                            Text(album.key.second, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-            "Artistas" -> {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(artists, key = { it.key }) { artist ->
-                        val first = artist.value.first()
-                        Row(Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedArtist = artist.key }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MusicaTrackArtwork(first.uri.toString(), Modifier.size(58.dp), RoundedCornerShape(18.dp), maxDecodeDimension = 384)
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(artist.key, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${artist.value.map { it.album }.distinct().size} álbumes · ${artist.value.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
-                            }
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Ver álbumes de ${artist.key}", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
-                        }
-                    }
-                }
-            }
+            "Álbumes" -> MusicaAlbumGrid(
+                albums = albums.map { it.key to it.value },
+                onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
+                modifier = Modifier.weight(1f)
+            )
+            "Artistas" -> MusicaArtistList(
+                artists = artists.map { it.key to it.value },
+                onOpenArtist = { artist -> pushNavigationState(); selectedArtist = artist },
+                modifier = Modifier.weight(1f)
+            )
             else -> {
                 if (section == "Pistas" && tracks.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 2.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -1207,205 +1087,63 @@ private fun MusicaMusicApp(player: MediaController) {
         }
         AnimatedVisibility(
             visible = activeTrackUri != null || player.currentMediaItem != null,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 })
-        ) {
-            val miniVisibilityScope = this
-            MusicaGlassSurface(
-                color = MusicaColors.surface,
-                shape = RoundedCornerShape(18.dp),
-                hazeState = hazeState,
-                modifier = Modifier.fillMaxWidth()
-                    .animateContentSize()
-                    .padding(top = 8.dp, bottom = 8.dp)
-                    .pointerInput(showPlayer) {
-                        var upwardDrag = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { upwardDrag = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                upwardDrag += dragAmount
-                                if (upwardDrag < -40.dp.toPx()) {
-                                    showPlayer = true
-                                    change.consume()
-                                }
-                            },
-                            onDragEnd = { upwardDrag = 0f },
-                            onDragCancel = { upwardDrag = 0f }
-                        )
-                    }
-                    .clickable { showPlayer = true }
-                    .then(with(this@SharedTransitionLayout) {
-                        Modifier.sharedElement(
-                            sharedContentState = rememberSharedContentState(key = "playerContainer"),
-                            animatedVisibilityScope = miniVisibilityScope,
-                            boundsTransform = { _, _ -> Motion.SpringBounds }
-                        )
-                    })
-            ) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 9.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AnimatedContent(
-                            targetState = currentArtworkBytes,
-                            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(130)) },
-                            label = "mini player artwork"
-                        ) { artwork ->
-                            MusicaArtwork(
-                                artwork,
-                                Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).then(with(this@SharedTransitionLayout) {
-                                    Modifier.sharedElement(
-                                        sharedContentState = rememberSharedContentState(key = "cover"),
-                                        animatedVisibilityScope = miniVisibilityScope,
-                                        boundsTransform = { _, _ -> Motion.SpringBounds }
-                                    )
-                                })
-                            )
-                        }
-                        Column(
-                            Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = currentTitle,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                                label = "mini player title"
-                            ) { title ->
-                                Text(
-                                    title,
-                                    color = MusicaColors.text,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = true,
-                                    overflow = TextOverflow.Clip
-                                )
-                            }
-                            Text(
-                                currentArtist,
-                                color = MusicaColors.secondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) }
-                            )
-                        }
-                        IconButton(
-                            onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Shuffle,
-                                contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
-                                tint = if (shuffleEnabled) MusicaColors.accent else MusicaColors.secondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { if (player.isPlaying) player.pause() else player.play() },
-                            enabled = !isPreparing,
-                            modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(MusicaColors.accent)
-                        ) {
-                            if (isPreparing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = MusicaColors.background,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = "Reproducir o pausar",
-                                    tint = MusicaColors.background,
-                                    modifier = Modifier.size(23.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { player.seekToNextMediaItem() },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.SkipNext,
-                                contentDescription = "Siguiente",
-                                tint = MusicaColors.text,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
-                    }
-                    val miniProgress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
-                            .clip(RoundedCornerShape(50)).background(MusicaColors.divider)
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth(miniProgress).height(2.dp)
-                                .clip(RoundedCornerShape(50)).background(MusicaColors.accent)
-                        )
-                    }
-                    Spacer(Modifier.height(5.dp))
-                }
-            }
-        }
-        MusicaGlassSurface(
-            color = MusicaColors.surface,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val destinations = listOf(
-                    Triple("Inicio", Icons.Default.Home, "Inicio"),
-                    Triple("Biblioteca", Icons.Default.LibraryMusic, "Biblioteca"),
-                    Triple("Repositorio", Icons.Default.FolderOpen, "Repositorio"),
-                    Triple("Buscar", Icons.Default.Search, "Buscar")
+            enter = fadeIn(tween(Motion.DURATION_FAST, easing = Motion.Emphasized)) +
+                slideInVertically(
+                    animationSpec = tween(Motion.DURATION_FAST, easing = Motion.Emphasized),
+                    initialOffsetY = { it / 5 }
+                ),
+            exit = fadeOut(tween(Motion.DURATION_FAST)) +
+                slideOutVertically(
+                    animationSpec = tween(Motion.DURATION_FAST),
+                    targetOffsetY = { it / 5 }
                 )
-                destinations.forEach { (label, icon, destination) ->
-                    val selected = activeTab == destination
-                    val navTint by animateColorAsState(
-                        targetValue = if (selected) MusicaColors.accent else MusicaColors.secondary,
-                        label = "navigation tint"
+        ) {
+            MusicaMiniPlayer(
+                hazeState = hazeState,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this,
+                title = currentTitle,
+                artist = currentArtist,
+                artworkBytes = currentArtworkBytes,
+                position = position,
+                duration = duration,
+                isPlaying = isPlaying,
+                isPreparing = isPreparing,
+                shuffleEnabled = shuffleEnabled,
+                onOpen = { showPlayer = true },
+                onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
+                onNext = { player.seekToNextMediaItem() },
+                onArtistClick = {
+                    openArtist(
+                        currentTrack?.albumArtist?.takeIf { it.isNotBlank() }
+                            ?: currentTrack?.artist?.takeIf { it.isNotBlank() }
+                            ?: currentArtist
                     )
-                    val navSurface by animateColorAsState(
-                        targetValue = if (selected) MusicaColors.elevated.copy(alpha = 0.62f) else Color.Transparent,
-                        label = "navigation surface"
-                    )
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
-                            .background(navSurface)
-                            .clickable {
-                                navigationHistory.clear()
-                                activeTab = destination
-                                selectedAlbum = null
-                                selectedArtist = null
-                                selectedGenre = null
-                                selectedFolder = null
-                                when (destination) {
-                                    "Inicio" -> section = "Pistas"
-                                    "Biblioteca" -> section = "Biblioteca"
-                                    "Repositorio" -> section = "Carpetas"
-                                    "Buscar" -> {
-                                        section = "Pistas"
-                                        searchFocusRequester.requestFocus()
-                                        keyboardController?.show()
-                                    }
-                                }
-                            }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(icon, contentDescription = label, tint = navTint, modifier = Modifier.size(22.dp))
-                        Text(label, color = navTint, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                }
+            )
+        }
+        MusicaBottomNavigation(
+            selectedDestination = activeTab,
+            onDestinationSelected = { destination ->
+                navigationHistory.clear()
+                activeTab = destination
+                selectedAlbum = null
+                selectedArtist = null
+                selectedGenre = null
+                selectedFolder = null
+                when (destination) {
+                    "Inicio" -> section = "Pistas"
+                    "Biblioteca" -> section = "Biblioteca"
+                    "Repositorio" -> section = "Carpetas"
+                    "Buscar" -> {
+                        section = "Pistas"
+                        searchFocusRequester.requestFocus()
+                        keyboardController?.show()
                     }
                 }
             }
-        }
+        )
     }
     }
     }
