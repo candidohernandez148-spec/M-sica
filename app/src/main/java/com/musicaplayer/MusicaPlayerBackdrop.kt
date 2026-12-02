@@ -1,6 +1,8 @@
 package com.musicaplayer
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -8,6 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.palette.graphics.Palette
+import com.musicaplayer.ui.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,10 +53,15 @@ fun rememberMusicaPlayerBackdrop(artworkBytes: ByteArray?): Brush {
             }
         }
     }
+    val animatedColor by animateColorAsState(
+        targetValue = coverColor,
+        animationSpec = tween(Motion.DURATION_SLOW, easing = Motion.Emphasized),
+        label = "backdropColor"
+    )
     return Brush.verticalGradient(
         colors = listOf(
-            lerp(coverColor, Color(0xFF101113), 0.62f).copy(alpha = 0.82f),
-            lerp(coverColor, Color(0xFF101113), 0.84f).copy(alpha = 0.90f),
+            lerp(animatedColor, Color(0xFF101113), 0.62f).copy(alpha = 0.82f),
+            lerp(animatedColor, Color(0xFF101113), 0.84f).copy(alpha = 0.90f),
             MusicaColors.background.copy(alpha = 0.94f)
         )
     )

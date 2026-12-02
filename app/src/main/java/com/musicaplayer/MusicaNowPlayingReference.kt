@@ -149,6 +149,7 @@ fun MusicaNowPlayingReference(
             .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
             .clip(RoundedCornerShape(32.dp))
             .hazeEffect(state = hazeState) {
+                backgroundColor = MusicaColors.background
                 blurRadius = 30.dp
                 noiseFactor = 0.05f
             }

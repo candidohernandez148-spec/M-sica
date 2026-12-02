@@ -627,8 +627,8 @@ private fun MusicaMusicApp(player: MediaController) {
     SharedTransitionLayout {
     AnimatedVisibility(
         visible = showPlayer,
-        enter = fadeIn(Motion.defaultTween()) + slideInVertically(initialOffsetY = { it / 10 }, animationSpec = Motion.defaultTween()),
-        exit = fadeOut(Motion.defaultTween()) + slideOutVertically(targetOffsetY = { it / 10 }, animationSpec = Motion.defaultTween())
+        enter = Motion.enterFadeSlideUp(),
+        exit = Motion.exitFadeSlideDown()
     ) {
         MusicaNowPlayingReference(
             player = player,
