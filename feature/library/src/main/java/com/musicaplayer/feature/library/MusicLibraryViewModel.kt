@@ -1,8 +1,11 @@
-package com.musicaplayer
+package com.musicaplayer.feature.library
 
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.musicaplayer.LocalMusicLibrary
+import com.musicaplayer.LocalMusicTrack
+import com.musicaplayer.preserveCachedTracksOnEmptyScan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
