@@ -479,7 +479,7 @@ private fun MusicaMusicApp(player: MediaController) {
 
     BackHandler(
         enabled = showRepositoryPage || showSettingsScreen || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
-            section != if (activeTab == "Biblioteca") "Biblioteca" else "Pistas" || activeTab != "Inicio"
+            section != (if (activeTab == "Biblioteca") "Biblioteca" else "Pistas") || activeTab != "Inicio"
     ) {
         navigateBack()
     }
@@ -820,7 +820,7 @@ private fun MusicaMusicApp(player: MediaController) {
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF28242A), MusicaColors.background, MusicaColors.background))).statusBarsPadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF28242A), MusicaColors.background, MusicaColors.background))).statusBarsPadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedComposer, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
         if (!showSettingsScreen) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
@@ -1247,11 +1247,11 @@ private fun MusicaMusicApp(player: MediaController) {
                     selectedAlbum = null
                     selectedArtist = null
                     selectedGenre = null
+                    selectedComposer = null
                     selectedFolder = null
                     when (destination) {
                         "Inicio" -> section = "Pistas"
                         "Biblioteca" -> section = "Biblioteca"
-                        "Repositorio" -> section = "Carpetas"
                         "Buscar" -> {
                             section = "Pistas"
                             if (searchAlreadyOpen) {
