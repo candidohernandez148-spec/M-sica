@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.unit.sp
 
 object MusicaColors {
@@ -78,13 +80,15 @@ fun MusicaGlassSurface(
     color: Color = MusicaColors.surface,
     shape: Shape = RoundedCornerShape(20.dp),
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     content: @Composable () -> Unit
 ) {
+    val glassAlpha = if (hazeState == null) 0.94f else 0.38f
     val glassBrush = Brush.linearGradient(
         colors = listOf(
-            color.copy(alpha = 0.94f),
-            color.copy(alpha = 0.88f),
-            color.copy(alpha = 0.92f)
+            color.copy(alpha = glassAlpha),
+            color.copy(alpha = glassAlpha * 0.88f),
+            color.copy(alpha = glassAlpha * 0.94f)
         )
     )
     val edgeBrush = Brush.linearGradient(
@@ -96,6 +100,11 @@ fun MusicaGlassSurface(
     )
     androidx.compose.foundation.layout.Box(
         modifier = modifier
+            .then(if (hazeState != null) Modifier.hazeEffect(state = hazeState, shape = shape) {
+                blurRadius = 30.dp
+                noiseFactor = 0.05f
+                fallbackTint = color.copy(alpha = 0.24f)
+            } else Modifier)
             .clip(shape)
             .background(glassBrush)
             .border(1.dp, edgeBrush, shape)
