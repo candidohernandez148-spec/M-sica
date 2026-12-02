@@ -191,14 +191,24 @@ class MainActivity : ComponentActivity() {
 private fun MusicaMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val library = remember(context) { LocalMusicLibrary(context) }
+    val libraryViewModel = remember(context) {
+        val owner = context as androidx.lifecycle.ViewModelStoreOwner
+        val factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                return MusicLibraryViewModel(library) as T
+            }
+        }
+        androidx.lifecycle.ViewModelProvider(owner, factory)[MusicLibraryViewModel::class.java]
+    }
+    val tracks by libraryViewModel.tracks.collectAsState()
+    val scanning by libraryViewModel.scanning.collectAsState()
+    val scanMessage by libraryViewModel.message.collectAsState()
     val scope = rememberCoroutineScope()
     val hazeState = remember { HazeState() }
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    var tracks by remember { mutableStateOf<List<LocalMusicTrack>>(emptyList()) }
-    var scanning by remember { mutableStateOf(false) }
-    var scanMessage by remember { mutableStateOf("Selecciona una carpeta de música para comenzar") }
     var showPlayer by remember { mutableStateOf(false) }
     var activeTrackUri by remember { mutableStateOf(player.currentMediaItem?.localConfiguration?.uri?.toString()) }
     var showQueue by remember { mutableStateOf(false) }
@@ -233,38 +243,16 @@ private fun MusicaMusicApp(player: MediaController) {
     var crashReport by remember { mutableStateOf(CrashReporter.read(context)) }
     var showCrashReport by remember { mutableStateOf(crashReport != null) }
 
-    val deviceAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scope.launch {
-            scanning = true
-            scanMessage = "Buscando canciones en el teléfono y la tarjeta SD…"
-            try {
-                tracks = library.scanDeviceStorage()
-                scanMessage = "${tracks.size} pistas en tu biblioteca"
-            } catch (_: Exception) {
-                scanMessage = "No se pudo completar la búsqueda; conservamos tu biblioteca anterior"
-                tracks = library.cachedTracks()
-            } finally {
-                scanning = false
-            }
-        } else {
-            scanMessage = "Sin permiso de audio no se puede buscar automáticamente. Tus canciones guardadas siguen disponibles."
-        }
-    }
-
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
-        if (ContextCompat.checkSelfPermission(context, audioPermission) != PackageManager.PERMISSION_GRANTED) {
-            deviceAudioPermissionLauncher.launch(audioPermission)
-        }
+
     }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else if (ContextCompat.checkSelfPermission(context, audioPermission) != PackageManager.PERMISSION_GRANTED) {
-            deviceAudioPermissionLauncher.launch(audioPermission)
         }
     }
 
@@ -319,30 +307,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     fun scan(uri: Uri) {
-        scope.launch {
-            scanning = true
-            scanMessage = "Comprobando canciones nuevas y cambios…"
-            try {
-                val cachedBeforeScan = tracks.ifEmpty {
-                    runCatching { library.cachedTracks() }.getOrDefault(emptyList())
-                }
-                val found = library.scan(uri)
-                tracks = preserveCachedTracksOnEmptyScan(found, cachedBeforeScan)
-                scanMessage = when {
-                    found.isNotEmpty() -> "${tracks.size} pistas en tu biblioteca"
-                    cachedBeforeScan.isNotEmpty() ->
-                        "La carpeta no respondió; conservamos tus ${cachedBeforeScan.size} canciones guardadas"
-                    else -> "No se encontraron archivos compatibles en esta carpeta"
-                }
-            } catch (error: Exception) {
-                scanMessage = when (error) {
-                    is SecurityException -> "Se perdió el permiso de la carpeta. Selecciónala nuevamente."
-                    else -> "No se pudo leer esta carpeta. Comprueba el acceso e inténtalo otra vez."
-                }
-            } finally {
-                scanning = false
-            }
-        }
+        libraryViewModel.scanFolder(uri)
     }
 
     fun pushNavigationState() {
@@ -446,7 +411,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 MusicLibraryScanScheduler.ensureScheduled(context)
                 scan(uri)
             } else {
-                scanMessage = "Android no conservó el permiso de esta carpeta. Vuelve a seleccionarla y acepta el acceso."
+                libraryViewModel.setMessage("Android no conservó el permiso de esta carpeta. Vuelve a seleccionarla y acepta el acceso.")
             }
         }
     }
@@ -462,21 +427,15 @@ private fun MusicaMusicApp(player: MediaController) {
 
         val cached = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
         if (cached.isNotEmpty()) {
-            tracks = cached
-            scanMessage = "${cached.size} pistas en tu biblioteca"
-            scope.launch {
-                runCatching { library.enrichCachedMetadata { tracks = library.cachedTracks() } }
-                val refreshed = runCatching { library.cachedTracks() }.getOrDefault(emptyList())
-                if (refreshed.isNotEmpty()) tracks = refreshed
-            }
+            libraryViewModel.setTracks(cached)
+            libraryViewModel.setMessage("${cached.size} pistas en tu biblioteca")
+            libraryViewModel.enrichCachedMetadata()
         }
 
         val hasAudioPermission = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (hasAudioPermission) {
             runCatching {
-                val deviceTracks = library.scanDeviceStorage()
-                if (deviceTracks.isNotEmpty()) tracks = deviceTracks
-                scanMessage = "${tracks.size} pistas en tu biblioteca"
+                libraryViewModel.scanDeviceStorage()
             }
         }
 
@@ -489,9 +448,9 @@ private fun MusicaMusicApp(player: MediaController) {
             MusicLibraryScanScheduler.ensureScheduled(context)
             scan(savedTreeUri)
         } else if (savedTreeUri != null) {
-            scanMessage = "La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso."
+            libraryViewModel.setMessage("La carpeta guardada no está disponible. Conservamos tu biblioteca; vuelve a elegirla para recuperar el acceso.")
         } else if (cached.isEmpty()) {
-            scanMessage = "Selecciona tu carpeta de música para crear la biblioteca local"
+            libraryViewModel.setMessage("Selecciona tu carpeta de música para crear la biblioteca local")
         }
     }
 
@@ -1499,7 +1458,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                         .localConfiguration?.uri?.toString()
                                     if (queuedUri in removedUris) player.removeMediaItem(index)
                                 }
-                                tracks = tracks.filterNot { it.uri.toString() in removedUris }
+                                libraryViewModel.updateTracks { current -> current.filterNot { it.uri.toString() in removedUris } }
                                 favoriteUris = favoriteUris - removedUris
                                 if (selectedFolder != null) {
                                     val selectedPath = normalizeLibraryFolderPath(selectedFolder.orEmpty())
@@ -1526,7 +1485,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                     isPlaying = player.isPlaying
                                 }
                                 queueVersion++
-                                scanMessage = "${tracks.size} pistas en tu biblioteca"
+                                libraryViewModel.setMessage("${tracks.size} pistas en tu biblioteca")
                                 folderToDelete = null
                             }.onFailure {
                                 folderDeleteError = "No se pudo quitar la carpeta. No se borró ningún archivo; inténtalo de nuevo."
@@ -1574,7 +1533,7 @@ private fun MusicaMusicApp(player: MediaController) {
                     scope.launch {
                         runCatching {
                             val updated = library.saveMetadata(selected, editTitle, editArtist, editAlbum, editGenre)
-                            tracks = tracks.map { if (it.uri == selected.uri) updated else it }
+                            libraryViewModel.updateTracks { current -> current.map { if (it.uri == selected.uri) updated else it } }
                             val currentIndex = player.currentMediaItemIndex
                             if (currentIndex in 0 until player.mediaItemCount &&
                                 player.getMediaItemAt(currentIndex).localConfiguration?.uri == selected.uri
