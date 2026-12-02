@@ -41,6 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.sizeIn
+import com.musicaplayer.ui.theme.bouncePress
 import androidx.media3.session.MediaController
 import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.MusicaColors
@@ -90,6 +96,10 @@ fun MusicaMiniPlayer(
                         onDragEnd = { upwardDrag = 0f },
                         onDragCancel = { upwardDrag = 0f }
                     )
+                }
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = "Abrir reproductor"
                 }
                 .clickable(onClick = onOpen)
                 .then(with(sharedTransitionScope) {
@@ -149,7 +159,7 @@ fun MusicaMiniPlayer(
                             modifier = Modifier.clickable(onClick = onArtistClick)
                         )
                     }
-                    IconButton(onClick = onShuffle, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onShuffle, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
                         Icon(
                             Icons.Default.Shuffle,
                             contentDescription = if (shuffleEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria",
@@ -160,7 +170,7 @@ fun MusicaMiniPlayer(
                     IconButton(
                         onClick = onPlayPause,
                         enabled = !isPreparing,
-                        modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress(0.90f).clip(androidx.compose.foundation.shape.CircleShape)
                             .background(MusicaColors.accent)
                     ) {
                         if (isPreparing) {
@@ -178,7 +188,7 @@ fun MusicaMiniPlayer(
                             )
                         }
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onNext, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).bouncePress()) {
                         Icon(
                             Icons.Default.SkipNext,
                             contentDescription = "Siguiente",
