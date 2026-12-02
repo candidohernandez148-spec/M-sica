@@ -343,6 +343,7 @@ private fun MusicaMusicApp(player: MediaController) {
         duration = track.durationMs.toFloat().coerceAtLeast(0f)
         isPreparing = true
         ListeningHistory.record(context, track)
+        recentTracks = listOf(track) + recentTracks.filterNot { it.uri == track.uri }
         player.setMediaItems(queue.map { it.mediaItem }, index, 0L)
         player.prepare()
         player.play()
@@ -359,6 +360,7 @@ private fun MusicaMusicApp(player: MediaController) {
         duration = firstTrack.durationMs.toFloat().coerceAtLeast(0f)
         isPreparing = true
         ListeningHistory.record(context, firstTrack)
+        recentTracks = listOf(firstTrack) + recentTracks.filterNot { it.uri == firstTrack.uri }
         player.setMediaItems(selection.map { it.mediaItem }, startIndex, 0L)
         player.shuffleModeEnabled = true
         player.prepare()
