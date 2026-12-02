@@ -1,7 +1,9 @@
 package com.musicaplayer.feature.folders
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,9 +72,11 @@ fun MusicaFoldersScreen(
     } else {
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(folders, key = { it.first }) { folder ->
-                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenFolder(folder.first) }) {
+                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenFolder(folder.first) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MusicaColors.accentSurface), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
+                        }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(folder.first.ifBlank { "Carpeta raíz" }, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${folder.second.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)

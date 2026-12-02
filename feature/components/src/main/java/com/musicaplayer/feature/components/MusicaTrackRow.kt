@@ -41,12 +41,14 @@ fun MusicaTrackRow(
             .bouncePress(0.985f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         MusicaTrackArtwork(
             track.uri.toString(),
-            Modifier.size(46.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+            shape = RoundedCornerShape(14.dp),
+            maxDecodeDimension = 384
         )
         Column(
             Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),

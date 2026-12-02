@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaGlassSurface
 
 @Composable
 fun MusicaAboutScreen(
@@ -47,9 +48,9 @@ fun MusicaAboutScreen(
     ) {
         TextButton(onClick = onClose) { Text("Volver", color = MusicaColors.accent) }
         Spacer(Modifier.height(12.dp))
-        Surface(
+        MusicaGlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            color = MusicaColors.surface,
+            color = MusicaColors.accentSurface,
             shape = RoundedCornerShape(26.dp)
         ) {
             Column(

@@ -74,7 +74,7 @@ fun MusicaMiniPlayer(
 ) {
     MusicaGlassSurface(
             color = MusicaColors.surface,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(22.dp),
             hazeState = hazeState,
             modifier = Modifier.fillMaxWidth()
                 .animateContentSize()
@@ -119,7 +119,7 @@ fun MusicaMiniPlayer(
                     ) { artwork ->
                         MusicaArtwork(
                             artwork,
-                            Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).then(with(sharedTransitionScope) {
+                            Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).then(with(sharedTransitionScope) {
                                 Modifier.sharedElement(
                                     sharedContentState = rememberSharedContentState(key = "cover"),
                                     animatedVisibilityScope = animatedVisibilityScope,
@@ -196,11 +196,11 @@ fun MusicaMiniPlayer(
                 }
                 val progress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
                 Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp)
                         .clip(RoundedCornerShape(50)).background(MusicaColors.divider)
                 ) {
                     Box(
-                        Modifier.fillMaxWidth(progress).height(2.dp)
+                        Modifier.fillMaxWidth(progress).height(3.dp)
                             .clip(RoundedCornerShape(50)).background(MusicaColors.accent)
                     )
                 }

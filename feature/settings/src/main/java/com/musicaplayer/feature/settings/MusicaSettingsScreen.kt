@@ -43,13 +43,19 @@ fun MusicaSettingsScreen(
     Column(
         modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) {
                 Text("Volver", color = MusicaColors.accent)
             }
+            Text(
+                "Personaliza tu experiencia de escucha.",
+                color = MusicaColors.secondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
             Spacer(Modifier.size(8.dp))
             Text(
                 "Ajustes",
@@ -132,7 +138,7 @@ private fun SettingsSection(
         }
         MusicaGlassSurface(
             color = MusicaColors.surface,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(content = { content() })

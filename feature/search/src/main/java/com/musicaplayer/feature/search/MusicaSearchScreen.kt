@@ -47,12 +47,14 @@ fun MusicaSearchField(query: String, onQueryChange: (String) -> Unit, focusReque
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
             focusedTextColor = MusicaColors.text, unfocusedTextColor = MusicaColors.text,
             focusedContainerColor = MusicaColors.surface, unfocusedContainerColor = MusicaColors.surface,
             focusedBorderColor = MusicaColors.accent, unfocusedBorderColor = MusicaColors.divider,
             focusedLeadingIconColor = MusicaColors.accent, unfocusedLeadingIconColor = MusicaColors.secondary,
+            focusedLabelColor = MusicaColors.accent, unfocusedLabelColor = MusicaColors.secondary,
+            focusedTrailingIconColor = MusicaColors.secondary, unfocusedTrailingIconColor = MusicaColors.secondary,
             cursorColor = MusicaColors.accent
         )
     )

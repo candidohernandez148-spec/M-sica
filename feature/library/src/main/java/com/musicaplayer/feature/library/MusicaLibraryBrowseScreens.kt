@@ -65,7 +65,7 @@ fun MusicaLibraryCategoriesScreen(
         items(categories, key = { it.first }) { item ->
             MusicaGlassSurface(
                 color = MusicaColors.surface,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth().bouncePress(0.985f)
                     .clickable { onOpenCategory(item.second.first) }
             ) {
@@ -81,14 +81,14 @@ fun MusicaLibraryCategoriesScreen(
                         else -> Icons.Default.Edit
                     }
                     Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MusicaColors.elevated),
+                        Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MusicaColors.accentSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(categoryIcon, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(item.first, color = MusicaColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(item.second.second, color = MusicaColors.secondary, fontSize = 12.sp)
+                        Text(item.second.second, color = MusicaColors.secondary, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp))
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
                 }
@@ -116,7 +116,7 @@ fun MusicaAlbumGrid(
                     Modifier.fillMaxWidth().bouncePress(0.985f)
                         .clickable { onOpenAlbum(album.first) }
                 ) {
-                    MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), maxDecodeDimension = 512)
+                    MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(20.dp), maxDecodeDimension = 512)
                     Text(album.first.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                     Text(album.first.second, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
