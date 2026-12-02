@@ -4,13 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,21 +67,7 @@ fun MusicaMiniPlayer(
     onNext: () -> Unit,
     onArtistClick: () -> Unit
 ) {
-    AnimatedVisibility(
-        visible = true,
-        enter = fadeIn(tween(Motion.DURATION_FAST, easing = Motion.Emphasized)) +
-            slideInVertically(
-                animationSpec = tween(Motion.DURATION_FAST, easing = Motion.Emphasized),
-                initialOffsetY = { it / 5 }
-            ),
-        exit = fadeOut(tween(Motion.DURATION_FAST)) +
-            slideOutVertically(
-                animationSpec = tween(Motion.DURATION_FAST),
-                targetOffsetY = { it / 5 }
-            )
-    ) {
-        val miniVisibilityScope = this
-        MusicaGlassSurface(
+    MusicaGlassSurface(
             color = MusicaColors.surface,
             shape = RoundedCornerShape(18.dp),
             hazeState = hazeState,
@@ -216,6 +197,5 @@ fun MusicaMiniPlayer(
                 }
                 Spacer(Modifier.height(5.dp))
             }
-        }
     }
 }
