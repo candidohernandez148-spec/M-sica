@@ -23,7 +23,6 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     kapt("androidx.room:room-compiler:2.7.2")
 }
 
