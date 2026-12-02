@@ -247,6 +247,7 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MusicaMusicAppContent(player: MediaController, uiPreferences: MusicaUiPreferences) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -718,19 +719,20 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         tracks.firstOrNull { it.uri.toString() == currentMediaUri }
     }
     val currentLyrics = currentTrack?.lyrics
-    LaunchedEffect(currentArtworkBytes, uiPreferences.dynamicColors, uiPreferences.styleName, uiPreferences.themeMode) {
-        if (uiPreferences.dynamicColors) {
-            MusicaColors.accentFromArtwork(currentArtworkBytes)?.let(MusicaColors::updateAccent)
-        } else {
-            MusicaColors.updateAccent(MusicaUiSettings.styleAccent(uiPreferences.styleName))
-        }
-    }
     val currentArtworkBytes by produceState<ByteArray?>(
         initialValue = player.mediaMetadata.artworkData,
         currentTrack?.uri?.toString()
     ) {
         value = currentTrack?.uri?.toString()?.let { library.artworkFor(it) }
             ?: player.mediaMetadata.artworkData
+    }
+
+    LaunchedEffect(currentArtworkBytes, uiPreferences.dynamicColors, uiPreferences.styleName, uiPreferences.themeMode) {
+        if (uiPreferences.dynamicColors) {
+            MusicaColors.accentFromArtwork(currentArtworkBytes)?.let(MusicaColors::updateAccent)
+        } else {
+            MusicaColors.updateAccent(MusicaUiSettings.styleAccent(uiPreferences.styleName))
+        }
     }
 
     SharedTransitionLayout {
