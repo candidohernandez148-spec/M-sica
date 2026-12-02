@@ -43,6 +43,21 @@ class MusicLibraryViewModel(
         }
     }
 
+    fun scanDeviceStorage() {
+        viewModelScope.launch {
+            _scanning.value = true
+            _message.value = "Buscando música del teléfono y la tarjeta SD…"
+            try {
+                val cachedBeforeScan = _tracks.value.ifEmpty { runCatching { library.cachedTracks() }.getOrDefault(emptyList()) }
+                val found = library.scanMediaStore()
+                _tracks.value = preserveCachedTracksOnEmptyScan(found, cachedBeforeScan)
+                _message.value = if (found.isNotEmpty()) "${_tracks.value.size} pistas en tu biblioteca" else if (cachedBeforeScan.isNotEmpty()) "No se pudo actualizar el catálogo; conservamos tus canciones guardadas" else "No se encontraron archivos FLAC o MP3. Puedes elegir una carpeta como alternativa."
+            } catch (error: Exception) {
+                _message.value = "No se pudo explorar el almacenamiento. Puedes elegir una carpeta para acceder a tu música."
+            } finally { _scanning.value = false }
+        }
+    }
+
     fun scanFolder(uri: Uri) {
         viewModelScope.launch {
             _scanning.value = true
