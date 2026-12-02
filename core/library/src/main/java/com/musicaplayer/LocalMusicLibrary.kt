@@ -467,9 +467,16 @@ class LocalMusicLibrary(private val context: Context) {
             .orEmpty()
 
 
-    suspend fun scanMediaStore(): List<LocalMusicTrack> = scanMutex.withLock {
+    suspend fun scanMediaStore(): List<LocalMusicTrack> {
+        val selectedTree = savedTreeUri()
+            ?: throw IllegalStateException("Selecciona una única carpeta para buscar tu música")
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return scan(selectedTree)
+        val documentId = runCatching { DocumentsContract.getTreeDocumentId(selectedTree) }.getOrNull()
+            ?: return scan(selectedTree)
+        val folderScope = selectedFolderScope(documentId) ?: return scan(selectedTree)
+        return scanMutex.withLock {
         withContext(Dispatchers.IO) {
-            val sourceKey = "mediastore://audio"
+            val sourceKey = "mediastore://selected-folder"
             val sourceDao = database.librarySourceDao()
             val previousSource = sourceDao.get(sourceKey)
             val scanId = maxOf(System.currentTimeMillis(), (previousSource?.scanId ?: 0L) + 1L)
@@ -485,7 +492,8 @@ class LocalMusicLibrary(private val context: Context) {
                     add(MediaStore.Audio.Media.DISPLAY_NAME)
                     add(MediaStore.Audio.Media.DATE_MODIFIED)
                     add(MediaStore.Audio.Media.SIZE)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) add(MediaStore.Audio.Media.RELATIVE_PATH)
+                    add(MediaStore.Audio.Media.RELATIVE_PATH)
+                    add(MediaStore.MediaColumns.VOLUME_NAME)
                 }.toTypedArray()
                 context.contentResolver.query(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -499,9 +507,16 @@ class LocalMusicLibrary(private val context: Context) {
                     val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
                     val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                     val pathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                    val volumeColumn = cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
+                    if (pathColumn < 0 || volumeColumn < 0) {
+                        throw java.io.IOException("Android no pudo identificar la carpeta seleccionada")
+                    }
                     while (cursor.moveToNext()) {
                         val name = cursor.getString(nameColumn)?.takeIf { it.isNotBlank() } ?: continue
                         if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
+                        val relativePath = cursor.getString(pathColumn).orEmpty()
+                        val volumeName = cursor.getString(volumeColumn).orEmpty()
+                        if (!isMediaStoreTrackInSelectedFolder(relativePath, volumeName, folderScope)) continue
                         val id = cursor.getLong(idColumn)
                         val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                         val key = uri.toString()
@@ -511,7 +526,7 @@ class LocalMusicLibrary(private val context: Context) {
                         totalSeen++
                         val previous = sourceStates[key]
                         if (previous == null || isTrackSourceChanged(previous.sourceModifiedAt, previous.sourceSizeBytes, modified, size)) {
-                            readTrack(uri, name, if (pathColumn >= 0) cursor.getString(pathColumn).orEmpty().trim('/') else "", modified, size)?.let { track ->
+                            readTrack(uri, name, relativePath.trim('/'), modified, size)?.let { track ->
                                 batch.add(track)
                                 if (batch.size >= SCAN_BATCH_SIZE) {
                                     persistScannedTracks(batch, sourceKey, scanId)
