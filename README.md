@@ -76,3 +76,6 @@ Para cada actualización:
 La firma manual debe usar siempre el mismo certificado. Android solo permitirá instalar la actualización encima de la versión existente si coinciden el identificador de aplicación (`com.musicaplayer`) y el certificado de firma. Conserva copias de seguridad del archivo `.jks`, el alias y sus contraseñas. Si se pierde la clave, no se podrá actualizar la instalación firmada con ella.
 
 No se requieren secretos de firma en GitHub. La clave privada permanece en el dispositivo del usuario y no se sube al repositorio ni a los artefactos.
+
+
+La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` y flujos reactivos; la selección de carpetas y el acceso persistente se gestionan con SAF.
