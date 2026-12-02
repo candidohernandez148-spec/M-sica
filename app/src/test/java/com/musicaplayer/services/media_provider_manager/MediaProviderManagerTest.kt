@@ -25,7 +25,9 @@ class MediaProviderManagerTest {
                     album = "Album",
                     durationMs = 180_000,
                     sourceId = "fake",
-                    mediaItem = MediaItem.fromUri("content://music/1")
+                    mediaItem = MediaItem.Builder()
+                        .setMediaId("content://music/1")
+                        .build()
                 )
             )
         )
