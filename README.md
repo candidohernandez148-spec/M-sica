@@ -7,8 +7,8 @@ Reproductor de música local para Android. La reconstrucción toma como referenc
 - Biblioteca exclusivamente local, mediante una carpeta elegida por el usuario con Storage Access Framework; no se usa MediaStore como fuente de biblioteca.
 - La aplicación restaura la biblioteca guardada al abrirse; el escaneo incremental en segundo plano añade archivos nuevos sin volver a pedir la carpeta.
 - Las letras se leen únicamente desde los metadatos incrustados en el audio; no se buscan archivos `.lrc`, `.mlrc` ni `.txt` externos.
-- Formatos objetivo: FLAC, ALAC/M4A, WAV, OGG y OPUS.
-- MP3 excluido.
+- Formatos compatibles: FLAC y MP3.
+- Las letras se leen únicamente desde los metadatos incrustados de cada archivo; no se utilizan archivos `.lrc` externos.
 - Sin descargas, streaming, catálogo remoto, cuentas, anuncios ni permisos de Internet.
 - Interfaz y flujos basados en la biblioteca, pantalla Now Playing, mini-player y cola de Mornye, adaptados a Android.
 - No requiere DAC externo; las salidas objetivo son audífonos cableados y Bluetooth.
