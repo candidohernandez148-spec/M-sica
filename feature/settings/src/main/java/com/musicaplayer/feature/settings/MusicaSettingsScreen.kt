@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,25 +53,23 @@ fun MusicaSettingsScreen(
     Column(
         modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             TextButton(onClick = onBack) {
                 Text("Volver", color = MusicaColors.accent)
             }
             Text(
-                "Personaliza tu experiencia de escucha.",
-                color = MusicaColors.secondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(bottom = 2.dp)
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
                 "Ajustes",
                 color = MusicaColors.text,
-                fontSize = 23.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Personaliza tu experiencia de escucha.",
+                color = MusicaColors.secondary,
+                fontSize = 13.sp
             )
         }
 
@@ -102,7 +103,7 @@ fun MusicaSettingsScreen(
                 styleMessage ?: "La tipografía usa las fuentes del sistema; no se descargan fuentes ni recursos externos.",
                 color = MusicaColors.secondary,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
 
@@ -137,16 +138,8 @@ fun MusicaSettingsScreen(
         }
 
         SettingsSection("Biblioteca local") {
-            SettingsAction(
-                title = "Actualizar biblioteca",
-                subtitle = "Buscar cambios en la carpeta seleccionada",
-                onClick = onRescanLibrary
-            )
-            SettingsAction(
-                title = "Elegir carpeta de música",
-                subtitle = "Seleccionar o cambiar la carpeta de la biblioteca",
-                onClick = onChooseFolder
-            )
+            SettingsAction("Actualizar biblioteca", "Buscar cambios en la carpeta seleccionada", onClick = onRescanLibrary)
+            SettingsAction("Elegir carpeta de música", "Seleccionar o cambiar la carpeta de la biblioteca", onClick = onChooseFolder)
         }
 
         SettingsSection("Actualizaciones") {
@@ -157,9 +150,7 @@ fun MusicaSettingsScreen(
                 onClick = onCheckUpdates,
                 trailing = if (checkingUpdates) {
                     { CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp) }
-                } else {
-                    null
-                }
+                } else null
             )
         }
 
@@ -179,7 +170,7 @@ private fun SettingsSection(
     showLogo: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -220,24 +211,15 @@ private fun SettingsAction(
     Row(
         modifier = Modifier.fillMaxWidth()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = MusicaColors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                subtitle,
-                color = MusicaColors.secondary,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 3.dp)
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = MusicaColors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
         if (trailing != null) {
+            Spacer(Modifier.size(12.dp))
             trailing()
         } else {
             Text(
@@ -250,7 +232,7 @@ private fun SettingsAction(
     }
 }
 
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsChoiceRow(
     title: String,
@@ -258,16 +240,22 @@ private fun SettingsChoiceRow(
     options: List<Pair<String, String>>,
     onSelected: (String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(title, color = MusicaColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(title, color = MusicaColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEach { (value, label) ->
-                TextButton(onClick = { onSelected(value) }) {
-                    Text(label, color = if (selected == value) MusicaColors.accent else MusicaColors.secondary, fontSize = 12.sp)
-                }
+                FilterChip(
+                    selected = selected == value,
+                    onClick = { onSelected(value) },
+                    label = { Text(label, fontSize = 12.sp, maxLines = 1) }
+                )
             }
         }
     }
@@ -280,13 +268,19 @@ private fun SettingsToggleRow(
     onToggle: (Boolean) -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button) { onToggle(!enabled) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Switch) { onToggle(!enabled) }
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(title, color = MusicaColors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        TextButton(onClick = { onToggle(!enabled) }) {
-            Text(if (enabled) "Activado" else "Desactivado", color = if (enabled) MusicaColors.accent else MusicaColors.secondary, fontSize = 12.sp)
-        }
+        Text(
+            title,
+            color = MusicaColors.text,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = enabled, onCheckedChange = onToggle)
     }
 }
