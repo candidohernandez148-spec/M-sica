@@ -940,7 +940,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 onOpenAbout = { showRepositoryPage = true },
                 modifier = Modifier.weight(1f)
             )
-        } else if (activeTab == "Inicio" && selectedAlbum == null && selectedFolder == null) {
+        } else if (activeTab == "Inicio" && selectedAlbum == null && selectedArtist == null && selectedFolder == null) {
             MusicaHomeScreen(
                 tracks = tracks,
                 scanning = scanning,
@@ -958,6 +958,10 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     }
                 },
                 onPlayTrack = { track, queue -> playTrack(track, queue) },
+                onOpenArtist = { track ->
+                    (track.albumArtist?.takeIf { it.isNotBlank() }
+                        ?: track.artist.takeIf { it.isNotBlank() })?.let(::openArtist)
+                },
                 onPlayPlaylist = { playlistTracks ->
                     val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
                     if (playable.isNotEmpty()) {
@@ -976,7 +980,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             )
         } else {
         MusicaSectionHeader(
-            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: if (activeTab == "Buscar") "Buscar" else if (section == "Biblioteca") "Explorar biblioteca" else section,
+            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: selectedArtist ?: if (activeTab == "Buscar") "Buscar" else if (section == "Biblioteca") "Explorar biblioteca" else section,
             action = if (activeTab == "Buscar") "${visibleTracks.size} canciones" else if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null,
             compact = activeTab == "Buscar"
         )
