@@ -129,6 +129,7 @@ import dev.chrisbanes.haze.hazeSource
 import com.musicaplayer.ui.theme.Motion
 import com.musicaplayer.feature.settings.MusicaAboutScreen
 import com.musicaplayer.feature.settings.MusicaUpdateCheckDialog
+import com.musicaplayer.feature.playlists.MusicaPlaylistsScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -1188,6 +1189,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 MusicaPlaylistsScreen(
                     tracks = tracks,
                     collections = library.collections,
+                    artwork = { track, modifier -> MusicaTrackArtwork(track.uri.toString(), modifier) },
                     modifier = Modifier.weight(1f),
                     onPlay = { track ->
                         playTrack(track)
