@@ -52,9 +52,9 @@ fun rememberMusicaPlayerBackdrop(artworkBytes: ByteArray?): Brush {
     }
     return Brush.verticalGradient(
         colors = listOf(
-            lerp(coverColor, Color(0xFF101113), 0.62f),
-            lerp(coverColor, Color(0xFF101113), 0.84f),
-            MusicaColors.background
+            lerp(coverColor, Color(0xFF101113), 0.62f).copy(alpha = 0.82f),
+            lerp(coverColor, Color(0xFF101113), 0.84f).copy(alpha = 0.90f),
+            MusicaColors.background.copy(alpha = 0.94f)
         )
     )
 }
