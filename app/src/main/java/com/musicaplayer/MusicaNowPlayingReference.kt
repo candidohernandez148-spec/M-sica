@@ -3,6 +3,10 @@ package com.musicaplayer
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.sharedElement
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -56,17 +60,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import com.musicaplayer.ui.theme.Motion
 import androidx.media3.session.MediaController
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MusicaNowPlayingReference(
     player: MediaController,
+    hazeState: HazeState,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     title: String,
     artist: String,
     artworkBytes: ByteArray?,
@@ -89,6 +101,26 @@ fun MusicaNowPlayingReference(
     var isSeeking by remember { mutableStateOf(false) }
     var seekPosition by remember { mutableFloatStateOf(position) }
     var volume by remember { mutableFloatStateOf(player.volume.coerceIn(0f, 1f)) }
+    val playerContainerSharedModifier = with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            state = rememberSharedContentState(key = "playerContainer"),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = { _, _ -> Motion.SpringBounds }
+        )
+    }
+    val coverSharedModifier = with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            state = rememberSharedContentState(key = "cover"),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = { _, _ -> Motion.SpringBounds }
+        )
+    }
+    val contentAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    val contentOffset = remember { androidx.compose.animation.core.Animatable(28f) }
+    LaunchedEffect(Unit) {
+        contentAlpha.animateTo(1f, androidx.compose.animation.core.tween(Motion.DURATION_SLOW, easing = Motion.Emphasized))
+        contentOffset.animateTo(0f, Motion.SpringBouncy)
+    }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val artworkSize = minOf(screenHeight * 0.36f, screenWidth * 0.82f).coerceIn(190.dp, 320.dp)
@@ -114,9 +146,16 @@ fun MusicaNowPlayingReference(
 
     Column(
         Modifier.fillMaxSize()
+            .then(playerContainerSharedModifier)
             .edgeSwipeToBack(showQueue to showLyrics) { handleBack() }
+            .hazeEffect(state = hazeState, shape = RoundedCornerShape(32.dp)) {
+                blurRadius = 30.dp
+                noiseFactor = 0.05f
+                fallbackTint = MusicaColors.background.copy(alpha = 0.42f)
+            }
             .background(rememberMusicaPlayerBackdrop(artworkBytes))
             .verticalScroll(rememberScrollState())
+            .graphicsLayer { alpha = contentAlpha.value; translationY = contentOffset.value }
             .padding(horizontal = 26.dp)
     ) {
         Row(
@@ -180,7 +219,8 @@ fun MusicaNowPlayingReference(
                 MusicaArtwork(
                     artwork,
                     Modifier.size(artworkSize)
-                        .shadow(26.dp, RoundedCornerShape(30.dp)),
+                        .shadow(26.dp, RoundedCornerShape(30.dp))
+                        .then(coverSharedModifier),
                     RoundedCornerShape(30.dp),
                     maxDecodeDimension = 1600
                 )
