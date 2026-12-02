@@ -177,3 +177,51 @@ fun MusicaMetadataListScreen(
         }
     }
 }
+
+
+@Composable
+fun MusicaComposerDetailScreen(
+    composerName: String,
+    tracks: List<LocalMusicTrack>,
+    favoriteUris: Set<String>,
+    onBack: () -> Unit,
+    onFavorite: (LocalMusicTrack) -> Unit,
+    onPlay: (LocalMusicTrack) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+            Text("Todos los compositores", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
+        }
+        Text(
+            composerName,
+            color = MusicaColors.text,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        if (tracks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("No hay canciones disponibles para este compositor.", color = MusicaColors.secondary, fontSize = 13.sp)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(tracks, key = { it.uri.toString() }) { track ->
+                    MusicaTrackRow(
+                        track,
+                        isFavorite = track.uri.toString() in favoriteUris,
+                        onFavorite = { onFavorite(track) }
+                    ) {
+                        onPlay(track)
+                    }
+                }
+            }
+        }
+    }
+}
