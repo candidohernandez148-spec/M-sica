@@ -22,7 +22,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.sharedElement
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
@@ -1283,7 +1282,7 @@ private fun MusicaMusicApp(player: MediaController) {
                     .clickable { showPlayer = true }
                     .then(with(this@SharedTransitionLayout) {
                         Modifier.sharedElement(
-                            state = rememberSharedContentState(key = "playerContainer"),
+                            sharedContentState = rememberSharedContentState(key = "playerContainer"),
                             animatedVisibilityScope = miniVisibilityScope,
                             boundsTransform = { _, _ -> Motion.SpringBounds }
                         )
@@ -1303,7 +1302,7 @@ private fun MusicaMusicApp(player: MediaController) {
                                 artwork,
                                 Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).then(with(this@SharedTransitionLayout) {
                                     Modifier.sharedElement(
-                                        state = rememberSharedContentState(key = "cover"),
+                                        sharedContentState = rememberSharedContentState(key = "cover"),
                                         animatedVisibilityScope = miniVisibilityScope,
                                         boundsTransform = { _, _ -> Motion.SpringBounds }
                                     )
