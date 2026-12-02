@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.ui.theme.bouncePress
@@ -47,8 +49,8 @@ fun MusicaFoldersScreen(
 ) {
     if (selectedFolder != null) {
         Column(modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
                 Text("Todas las carpetas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -57,6 +59,13 @@ fun MusicaFoldersScreen(
                 }
             }
         }
+    } else if (folders.isEmpty()) {
+        MusicaEmptyState(
+            icon = Icons.Default.FolderOpen,
+            title = "No hay carpetas para mostrar",
+            description = "Elige una carpeta de música en Ajustes para añadir canciones.",
+            modifier = modifier
+        )
     } else {
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(folders, key = { it.first }) { folder ->
@@ -67,10 +76,10 @@ fun MusicaFoldersScreen(
                             Text(folder.first.ifBlank { "Carpeta raíz" }, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${folder.second.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { onDelete(folder.first) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { onDelete(folder.first) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = "Eliminar carpeta de la aplicación", tint = MusicaColors.secondary, modifier = Modifier.size(20.dp))
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = "Abrir carpeta", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
                     }
                 }
             }

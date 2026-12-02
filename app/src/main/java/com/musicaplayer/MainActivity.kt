@@ -703,8 +703,8 @@ private fun MusicaMusicApp(player: MediaController) {
         )
     }
 
-    val visibleTracks = remember(tracks, query) {
-        val normalizedQuery = query.trim()
+    val visibleTracks = remember(tracks, query, activeTab) {
+        val normalizedQuery = if (activeTab == "Buscar") query.trim() else ""
         if (normalizedQuery.isBlank()) {
             tracks
         } else {
@@ -818,6 +818,10 @@ private fun MusicaMusicApp(player: MediaController) {
         }
         if (!showSettingsScreen && tracks.isNotEmpty() && activeTab == "Buscar") {
             MusicaSearchField(query = query, onQueryChange = { query = it }, focusRequester = searchFocusRequester)
+            LaunchedEffect(Unit) {
+                searchFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
         }
         if (showSettingsScreen) {
             MusicaSettingsScreen(
@@ -872,8 +876,8 @@ private fun MusicaMusicApp(player: MediaController) {
             )
         } else {
         MusicaSectionHeader(
-            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: if (section == "Biblioteca") "Explorar biblioteca" else section,
-            action = if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null,
+            title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: if (activeTab == "Buscar") "Buscar" else if (section == "Biblioteca") "Explorar biblioteca" else section,
+            action = if (activeTab == "Buscar") "${visibleTracks.size} canciones" else if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null,
             compact = activeTab == "Buscar"
         )
         if (scanning) {
@@ -890,6 +894,9 @@ private fun MusicaMusicApp(player: MediaController) {
                     Spacer(Modifier.height(12.dp))
                     Text("Tu biblioteca empieza aquí", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    Button(onClick = { folderPicker.launch(null) }, modifier = Modifier.padding(top = 16.dp)) {
+                        Text("Elegir carpeta")
+                    }
                 }
             }
         } else if (selectedAlbum != null) {
@@ -1093,6 +1100,8 @@ private fun MusicaMusicApp(player: MediaController) {
                 if (activeTab == "Buscar") {
                     MusicaSearchResults(
                         tracks = visibleTracks,
+                        query = query,
+                        onClearQuery = { query = "" },
                         favoriteUris = favoriteUris,
                         onFavorite = { track ->
                             scope.launch {
@@ -1165,6 +1174,8 @@ private fun MusicaMusicApp(player: MediaController) {
             MusicaBottomNavigation(
                 selectedDestination = activeTab,
                 onDestinationSelected = { destination ->
+                    val searchAlreadyOpen = activeTab == "Buscar" && destination == "Buscar" && tracks.isNotEmpty()
+                    if (destination != "Buscar") keyboardController?.hide()
                     navigationHistory.clear()
                     activeTab = destination
                     selectedAlbum = null
@@ -1177,8 +1188,10 @@ private fun MusicaMusicApp(player: MediaController) {
                         "Repositorio" -> section = "Carpetas"
                         "Buscar" -> {
                             section = "Pistas"
-                            searchFocusRequester.requestFocus()
-                            keyboardController?.show()
+                            if (searchAlreadyOpen) {
+                                searchFocusRequester.requestFocus()
+                                keyboardController?.show()
+                            }
                         }
                     }
                 }

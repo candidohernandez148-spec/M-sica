@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalMusicTrack
@@ -71,7 +72,7 @@ fun MusicaHomeScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 14.dp)
                 )
-                Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(scanMessage, color = MusicaColors.secondary, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                 if (!scanning) {
                     Button(onClick = onChooseFolder, modifier = Modifier.padding(top = 14.dp)) {
                         Text("Elegir carpeta")
@@ -84,8 +85,8 @@ fun MusicaHomeScreen(
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
-                    Text("Recomendadas para ti", color = MusicaColors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Playlists creadas por Música · se renuevan cada día", color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    Text("Tu música, para cada momento", color = MusicaColors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Selecciones de tu biblioteca que se renuevan cada día", color = MusicaColors.secondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 5.dp))
                 }
             }
             if (dailyPlaylists.isEmpty()) {
@@ -118,7 +119,7 @@ fun MusicaHomeScreen(
                             Text(mix.subtitle, color = MusicaColors.secondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                             Text("${mix.tracks.size} canciones", color = MusicaColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp))
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir playlist", tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
                     }
                 }
             }

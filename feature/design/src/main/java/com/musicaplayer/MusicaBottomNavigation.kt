@@ -44,7 +44,7 @@ fun MusicaBottomNavigation(
     val destinations = listOf(
         Triple("Inicio", Icons.Default.Home, "Inicio"),
         Triple("Biblioteca", Icons.Default.LibraryMusic, "Biblioteca"),
-        Triple("Repositorio", Icons.Default.FolderOpen, "Repositorio"),
+        Triple("Carpetas", Icons.Default.FolderOpen, "Repositorio"),
         Triple("Buscar", Icons.Default.Search, "Buscar")
     )
     MusicaGlassSurface(

@@ -42,6 +42,7 @@ import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.feature.components.MusicaTrackArtwork
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.ui.theme.bouncePress
 
@@ -51,7 +52,7 @@ fun MusicaLibraryCategoriesScreen(
     modifier: Modifier = Modifier
 ) {
     val categories = listOf(
-        "Canciones" to ("Pistas" to "Todas las canciones de tu dispositivo"),
+        "Canciones" to ("Pistas" to "Todas las canciones de tu biblioteca"),
         "Álbumes" to ("Álbumes" to "Explora por portada y álbum"),
         "Artistas" to ("Artistas" to "Toda tu música por intérprete"),
         "Géneros" to ("Géneros" to "Organiza por estilo musical"),
@@ -89,7 +90,7 @@ fun MusicaLibraryCategoriesScreen(
                         Text(item.first, color = MusicaColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(item.second.second, color = MusicaColors.secondary, fontSize = 12.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Abrir categoría", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -143,7 +144,7 @@ fun MusicaArtistList(
                         Text(artist.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text("${artist.second.map { it.album }.distinct().size} álbumes · ${artist.second.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Ver álbumes de ${artist.first}", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -169,7 +170,7 @@ fun MusicaGenreList(
                         Text(genre.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text("${genre.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Abrir género", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -184,13 +185,12 @@ fun MusicaFavoritesScreen(
     modifier: Modifier = Modifier
 ) {
     if (tracks.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "Todavía no tienes canciones favoritas. Usa el corazón de una canción para guardarla aquí.",
-                color = MusicaColors.secondary,
-                fontSize = 13.sp
-            )
-        }
+        MusicaEmptyState(
+            icon = Icons.Default.Favorite,
+            title = "Tus favoritos aparecerán aquí",
+            description = "Toca el corazón de una canción para guardarla.",
+            modifier = modifier
+        )
     } else {
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(tracks, key = { it.uri.toString() }) { track ->
