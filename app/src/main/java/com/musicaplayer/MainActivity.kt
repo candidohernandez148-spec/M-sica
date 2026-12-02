@@ -149,6 +149,9 @@ import com.musicaplayer.feature.library.MusicaAlbumDetailScreen
 import com.musicaplayer.feature.library.MusicaArtistDetailScreen
 import com.musicaplayer.feature.library.MusicaGenreDetailScreen
 import com.musicaplayer.feature.library.MusicaMetadataListScreen
+import com.musicaplayer.feature.library.MusicaComposerList
+import com.musicaplayer.feature.library.MusicaComposerDetailScreen
+import com.musicaplayer.feature.audiobooks.MusicaAudiobooksScreen
 import com.musicaplayer.feature.library.MusicLibraryViewModel
 import com.musicaplayer.feature.home.DailyPlaylistMix
 import com.musicaplayer.feature.home.DailyPlaylistRecommendations
@@ -165,6 +168,7 @@ private data class MusicNavigationSnapshot(
     val selectedAlbum: Pair<String, String>?,
     val selectedArtist: String?,
     val selectedGenre: String?,
+    val selectedComposer: String?,
     val selectedFolder: String?,
     val query: String,
     val showPlayer: Boolean
@@ -277,6 +281,7 @@ private fun MusicaMusicApp(player: MediaController) {
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
+    var selectedComposer by remember { mutableStateOf<String?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var folderToDelete by remember { mutableStateOf<String?>(null) }
     var deletingFolder by remember { mutableStateOf(false) }
@@ -402,6 +407,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 selectedAlbum = selectedAlbum,
                 selectedArtist = selectedArtist,
                 selectedGenre = selectedGenre,
+                selectedComposer = selectedComposer,
                 selectedFolder = selectedFolder,
                 query = query,
                 showPlayer = showPlayer
@@ -416,6 +422,7 @@ private fun MusicaMusicApp(player: MediaController) {
         showQueue = false
         selectedAlbum = null
         selectedGenre = null
+        selectedComposer = null
         selectedFolder = null
         selectedArtist = artistName
     }
@@ -441,24 +448,22 @@ private fun MusicaMusicApp(player: MediaController) {
             selectedAlbum = previous.selectedAlbum
             selectedArtist = previous.selectedArtist
             selectedGenre = previous.selectedGenre
+            selectedComposer = previous.selectedComposer
             selectedFolder = previous.selectedFolder
             query = previous.query
             showPlayer = previous.showPlayer
             showQueue = false
             return true
         }
-        if (selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null) {
+        if (selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedComposer != null || selectedFolder != null) {
             selectedAlbum = null
             selectedArtist = null
             selectedGenre = null
+            selectedComposer = null
             selectedFolder = null
             return true
         }
-        val rootSection = when (activeTab) {
-            "Biblioteca" -> "Biblioteca"
-            "Repositorio" -> "Carpetas"
-            else -> "Pistas"
-        }
+        val rootSection = if (activeTab == "Biblioteca") "Biblioteca" else "Pistas"
         if (section != rootSection) {
             section = rootSection
             return true
@@ -474,11 +479,7 @@ private fun MusicaMusicApp(player: MediaController) {
 
     BackHandler(
         enabled = showRepositoryPage || showSettingsScreen || showPlayer || navigationHistory.isNotEmpty() || selectedAlbum != null || selectedArtist != null || selectedGenre != null || selectedFolder != null ||
-            section != when (activeTab) {
-                "Biblioteca" -> "Biblioteca"
-                "Repositorio" -> "Carpetas"
-                else -> "Pistas"
-            } || activeTab != "Inicio"
+            section != if (activeTab == "Biblioteca") "Biblioteca" else "Pistas" || activeTab != "Inicio"
     ) {
         navigateBack()
     }
@@ -795,6 +796,16 @@ private fun MusicaMusicApp(player: MediaController) {
             }
         }.orEmpty()
     }
+    val composers = remember(visibleTracks) {
+        visibleTracks.filter { !it.composer.isNullOrBlank() }
+            .groupBy { it.composer!!.trim() }
+            .entries.sortedBy { it.key.lowercase() }
+    }
+    val selectedComposerTracks = remember(visibleTracks, selectedComposer) {
+        selectedComposer?.let { composer ->
+            visibleTracks.filter { it.composer?.trim()?.equals(composer, ignoreCase = true) == true }
+        }.orEmpty()
+    }
     val favoriteTracks = remember(visibleTracks, favoriteUris) {
         visibleTracks.filter { it.uri.toString() in favoriteUris }
     }
@@ -977,6 +988,23 @@ private fun MusicaMusicApp(player: MediaController) {
                 onDelete = { folderDeleteError = null; folderToDelete = it },
                 modifier = Modifier.weight(1f)
             )
+        } else if (selectedComposer != null) {
+            MusicaComposerDetailScreen(
+                composerName = selectedComposer!!,
+                tracks = selectedComposerTracks,
+                favoriteUris = favoriteUris,
+                onBack = { navigateBack() },
+                onFavorite = { track ->
+                    scope.launch {
+                        val uri = track.uri.toString()
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
+                    }
+                },
+                onPlay = { playTrack(it, selectedComposerTracks) },
+                modifier = Modifier.weight(1f)
+            )
         } else if (selectedGenre != null) {
             MusicaGenreDetailScreen(
                 genreName = selectedGenre!!,
@@ -1002,6 +1030,7 @@ private fun MusicaMusicApp(player: MediaController) {
                     selectedAlbum = null
                     selectedArtist = null
                     selectedGenre = null
+                    selectedComposer = null
                     selectedFolder = null
                 },
                 modifier = Modifier.weight(1f)
@@ -1099,6 +1128,12 @@ private fun MusicaMusicApp(player: MediaController) {
                 onOpenGenre = { genre -> pushNavigationState(); selectedGenre = genre },
                 modifier = Modifier.weight(1f)
             )
+            "Compositores" -> MusicaComposerList(
+                composers = composers.map { it.key to it.value },
+                onOpenComposer = { composer -> pushNavigationState(); selectedComposer = composer },
+                modifier = Modifier.weight(1f)
+            )
+            "Audiolibros" -> MusicaAudiobooksScreen(modifier = Modifier.weight(1f))
             "Listas" -> {
                 MusicaPlaylistsScreen(
                     tracks = tracks,
