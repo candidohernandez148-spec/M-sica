@@ -1222,7 +1222,6 @@ private fun MusicaMusicApp(player: MediaController) {
                 )
         ) {
             MusicaMiniPlayer(
-                player = player,
                 hazeState = hazeState,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this,
