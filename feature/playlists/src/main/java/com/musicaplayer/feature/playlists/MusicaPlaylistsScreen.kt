@@ -1,4 +1,4 @@
-package com.musicaplayer
+package com.musicaplayer.feature.playlists
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,12 +36,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.musicaplayer.LocalMusicTrack
+import com.musicaplayer.LibraryCollectionsRepository
+import com.musicaplayer.PlaylistEntity
+import com.musicaplayer.MusicaColors
+import com.musicaplayer.MusicaGlassSurface
 
 @Composable
 fun MusicaPlaylistsScreen(
     tracks: List<LocalMusicTrack>,
     collections: LibraryCollectionsRepository,
     onPlay: (LocalMusicTrack) -> Unit,
+    artwork: @Composable (LocalMusicTrack, Modifier) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -124,7 +130,7 @@ fun MusicaPlaylistsScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(playlistTracks, key = { it.uri.toString() }) { track ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
+                            artwork(track, Modifier.size(48.dp))
                             Column(Modifier.weight(1f).clickable { onPlay(track) }) {
                                 Text(track.title, color = MusicaColors.text, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
