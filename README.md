@@ -4,22 +4,21 @@ Reproductor de música local para Android. La reconstrucción toma como referenc
 
 ## Alcance del producto
 
-- Biblioteca local unificada: usa el permiso de audio para buscar automáticamente en el almacenamiento del teléfono y la tarjeta SD mediante MediaStore; SAF queda como alternativa si se deniega el permiso.
+- Biblioteca local unificada: el usuario selecciona una única carpeta. Con permiso de audio, MediaStore indexa exclusivamente esa carpeta; si se deniega, SAF lee la misma carpeta seleccionada.
 - La aplicación restaura la biblioteca guardada al abrirse; el escaneo incremental en segundo plano añade archivos nuevos sin volver a pedir la carpeta.
 - Las letras se leen únicamente desde los metadatos incrustados en el audio; no se buscan archivos `.lrc`, `.mlrc` ni `.txt` externos.
 - Formatos compatibles: FLAC y MP3.
-- Las letras se leen únicamente desde los metadatos incrustados de cada archivo; no se utilizan archivos `.lrc` externos.
 - Sin descargas de música, streaming, catálogo remoto, cuentas ni anuncios. La conexión se reserva para comprobar y obtener actualizaciones de la aplicación.
 - Interfaz y flujos basados en la biblioteca, pantalla Now Playing, mini-player y cola de Mornye, adaptados a Android.
 - No requiere DAC externo; las salidas objetivo son audífonos cableados y Bluetooth.
 
 ## Estado de la reconstrucción
 
-La rama `rebuild/mornye-native` inicia el reemplazo del reproductor anterior. En esta primera base se incorporan:
+La reconstrucción modular actual incorpora:
 
 - Tema oscuro nativo y primitivas visuales inspiradas en Mornye.
 - Escaneo automático de audio mediante MediaStore y escaneo SAF de una carpeta como alternativa.
-- Filtro explícito de formatos permitidos; MP3 no se agrega a la biblioteca.
+- Filtro explícito de formatos permitidos: FLAC y MP3.
 - Servicio de reproducción Media3 con MediaSession independiente de la interfaz.
 - Biblioteca local inicial, mini-player, pantalla de reproducción y vista de cola.
 
@@ -30,7 +29,7 @@ La migración todavía está en desarrollo. No se considera terminada hasta comp
 - Kotlin + Jetpack Compose para toda la interfaz.
 - Media3/ExoPlayer como motor nativo de reproducción Android.
 - MediaSessionService para reproducción en segundo plano y controles del sistema.
-- MediaStore con permiso de audio como fuente principal y Storage Access Framework como alternativa.
+- MediaStore con permiso de audio, limitado a la carpeta seleccionada, y Storage Access Framework como alternativa.
 - Persistencia local de biblioteca y preferencias, sin backend remoto.
 
 ## Transiciones de reproducción
@@ -78,10 +77,4 @@ La firma manual debe usar siempre el mismo certificado. Android solo permitirá 
 No se requieren secretos de firma en GitHub. La clave privada permanece en el dispositivo del usuario y no se sube al repositorio ni a los artefactos.
 
 
-La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` y flujos reactivos; la selección de carpetas y el acceso persistente se gestionan con SAF.
-
-El acceso principal usa READ_MEDIA_AUDIO (Android 13+) o READ_EXTERNAL_STORAGE (Android 8.1–12) para indexar audio local. Si se deniega, se puede elegir una carpeta mediante SAF. Ambos caminos alimentan una sola biblioteca persistente; las entradas se consolidan por metadatos, duración y tamaño para evitar duplicados al cambiar de método.
-
-La capa de biblioteca conserva su estado de interfaz en un `ViewModel` asociado al ciclo de vida de la actividad.
-
-MediaStore es el escáner principal cuando el permiso está concedido. SAF funciona como alternativa cuando no se concede el permiso de audio.
+La interfaz consume el estado de la biblioteca mediante `MusicLibraryViewModel` y flujos reactivos. La selección de carpeta conserva el permiso SAF y MediaStore filtra por el volumen y la ruta seleccionados. Ambos caminos comparten una fuente lógica persistente y reemplazan el catálogo anterior únicamente después de completar un escaneo válido.

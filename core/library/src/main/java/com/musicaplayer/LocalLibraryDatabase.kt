@@ -195,7 +195,7 @@ interface LocalTrackDao {
     @Query("UPDATE local_tracks SET sourceTreeUri = :treeUri, lastSeenScanId = :scanId WHERE uri IN (:uris)")
     suspend fun markSeen(uris: List<String>, treeUri: String, scanId: Long)
 
-    @Query("DELETE FROM local_tracks WHERE sourceTreeUri = :treeUri AND lastSeenScanId <> :scanId")
+    @Query("DELETE FROM local_tracks WHERE sourceTreeUri IS NULL OR sourceTreeUri <> :treeUri OR lastSeenScanId <> :scanId")
     suspend fun deleteTracksNotSeenInCompletedScan(treeUri: String, scanId: Long): Int
 
     @Query("DELETE FROM local_tracks")

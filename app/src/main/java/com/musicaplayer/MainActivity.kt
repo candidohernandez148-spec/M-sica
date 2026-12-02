@@ -246,12 +246,17 @@ private fun MusicaMusicApp(player: MediaController) {
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
+        val saved = library.savedTreeUri()
+        val hasSavedGrant = saved != null && context.contentResolver.persistedUriPermissions.any {
+            it.uri == saved && it.isReadPermission
+        }
+        if (granted && hasSavedGrant) {
             MusicLibraryScanScheduler.ensureScheduled(context)
             libraryViewModel.scanDeviceStorage()
+        } else if (saved != null && hasSavedGrant) {
+            libraryViewModel.scanFolder(saved)
         } else {
-            val saved = library.savedTreeUri()
-            if (saved != null) libraryViewModel.scanFolder(saved) else libraryViewModel.setMessage("Puedes dar acceso a una carpeta para añadir tu música.")
+            libraryViewModel.setMessage("Selecciona una única carpeta para que Música lea solo tus canciones.")
         }
     }
 
@@ -319,7 +324,12 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     fun scan(uri: Uri) {
-        libraryViewModel.scanFolder(uri)
+        val permissionGranted = ContextCompat.checkSelfPermission(
+            context,
+            audioPermission
+        ) == PackageManager.PERMISSION_GRANTED
+        if (permissionGranted) libraryViewModel.scanDeviceStorage()
+        else libraryViewModel.scanFolder(uri)
     }
 
     fun pushNavigationState() {
@@ -447,14 +457,16 @@ private fun MusicaMusicApp(player: MediaController) {
         val savedTreeUri = library.savedTreeUri()
         val hasSavedTreeGrant = savedTreeUri != null && context.contentResolver.persistedUriPermissions.any { it.uri == savedTreeUri && it.isReadPermission }
         val hasAudioPermission = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
-        if (hasAudioPermission) {
+        if (hasAudioPermission && savedTreeUri != null && hasSavedTreeGrant) {
             MusicLibraryScanScheduler.ensureScheduled(context)
             libraryViewModel.scanDeviceStorage()
-        } else if (savedTreeUri != null && hasSavedTreeGrant) {
-            scan(savedTreeUri)
-        } else {
-            libraryViewModel.setMessage("Permite el acceso a audio para buscar automáticamente en el teléfono y la SD.")
+        } else if (!hasAudioPermission && savedTreeUri != null && hasSavedTreeGrant) {
+            libraryViewModel.scanFolder(savedTreeUri)
+        } else if (!hasAudioPermission) {
+            libraryViewModel.setMessage("Permite el acceso o selecciona una única carpeta para añadir tu música.")
             audioPermissionLauncher.launch(audioPermission)
+        } else {
+            libraryViewModel.setMessage("Selecciona una única carpeta para que Música lea solo tus canciones.")
         }
     }
 
@@ -570,7 +582,7 @@ private fun MusicaMusicApp(player: MediaController) {
             }
             val nextDuration = player.duration.takeIf { it > 0 }?.toFloat() ?: 0f
             if (duration != nextDuration) duration = nextDuration
-            delay(100)
+            delay(if (player.isPlaying) 200L else 800L)
         }
     }
 
@@ -725,6 +737,21 @@ private fun MusicaMusicApp(player: MediaController) {
                     } else {
                         Icon(Icons.Default.Refresh, contentDescription = "Buscar actualizaciones", tint = MusicaColors.accent, modifier = Modifier.size(20.dp))
                     }
+                }
+            }
+            Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
+            MusicaGlassSurface(
+                color = MusicaColors.surface.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(if (activeTab == "Buscar") 32.dp else 42.dp).clickable { folderPicker.launch(null) }
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.FolderOpen,
+                        contentDescription = "Elegir carpeta de música",
+                        tint = MusicaColors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
             Spacer(Modifier.width(if (activeTab == "Buscar") 4.dp else 8.dp))
