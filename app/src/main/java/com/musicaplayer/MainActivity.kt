@@ -224,6 +224,11 @@ private fun openExternalUrl(context: android.content.Context, url: String) {
 @Composable
 private fun MusicaMusicApp(player: MediaController) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val versionName = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "No disponible"
+    }
     val library = remember(context) { LocalMusicLibrary(context) }
     val viewModelStoreOwner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
         ?: error("No hay un propietario de ViewModel disponible")
@@ -816,7 +821,7 @@ private fun MusicaMusicApp(player: MediaController) {
         }
         if (showSettingsScreen) {
             MusicaSettingsScreen(
-                currentVersion = BuildConfig.VERSION_NAME,
+                currentVersion = versionName,
                 checkingUpdates = checkingUpdates,
                 onBack = { showSettingsScreen = false },
                 onOpenAudioSettings = {
@@ -1367,11 +1372,6 @@ private fun MusicaMusicApp(player: MediaController) {
     }
 
     if (showRepositoryPage) {
-        val versionName = remember(context) {
-            runCatching {
-                context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "No disponible"
-        }
         MusicaAboutScreen(
             versionName = versionName,
             onClose = { showRepositoryPage = false },
