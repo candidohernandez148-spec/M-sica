@@ -7,6 +7,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.AudioFormat
 import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.content.ContentUris
 import android.provider.OpenableColumns
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
@@ -224,8 +226,11 @@ class LocalMusicLibrary(private val context: Context) {
                 row.albumArtist, row.year, row.trackNumber, row.discNumber, row.composer,
                 row.lyricist, row.comment, row.publisher, row.copyright, null,
                 row.lyricsSource, row.codec, row.bitrateKbps, row.sampleRateHz, row.channels,
-                row.bitDepth, row.isLossless
+                row.bitDepth, row.isLossless,
+                sourceSizeBytes = row.sourceSizeBytes
             )
+        }.distinctBy { track ->
+            listOf(track.title.trim().lowercase(), track.artist.trim().lowercase(), track.album.trim().lowercase(), track.durationMs.toString(), track.sourceSizeBytes.toString()).joinToString("|")
         }
     }
 
@@ -460,6 +465,84 @@ class LocalMusicLibrary(private val context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(EXCLUDED_TRACK_URIS, emptySet())
             .orEmpty()
+
+
+    suspend fun scanMediaStore(): List<LocalMusicTrack> = scanMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val sourceKey = "mediastore://audio"
+            val sourceDao = database.librarySourceDao()
+            val previousSource = sourceDao.get(sourceKey)
+            val scanId = maxOf(System.currentTimeMillis(), (previousSource?.scanId ?: 0L) + 1L)
+            sourceDao.upsert(LibrarySourceEntity(sourceKey, "Música del dispositivo", scanId, "running", previousSource?.lastSuccessfulScanAt ?: 0L))
+            try {
+                val dao = database.localTrackDao()
+                val sourceStates = dao.getTrackSourceStates().associateBy { it.uri }
+                val seen = ArrayList<String>(100)
+                val batch = ArrayList<LocalMusicTrack>(SCAN_BATCH_SIZE)
+                var totalSeen = 0
+                val projection = arrayOf(
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.DISPLAY_NAME,
+                    MediaStore.Audio.Media.DATE_MODIFIED,
+                    MediaStore.Audio.Media.SIZE,
+                    MediaStore.Audio.Media.RELATIVE_PATH
+                )
+                val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                context.contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    null,
+                    "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
+                )?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                    val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+                    val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                    val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(nameColumn)?.takeIf { it.isNotBlank() } ?: continue
+                        if (!LocalAudioFormatPolicy.isSupportedFileName(name)) continue
+                        val id = cursor.getLong(idColumn)
+                        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                        val key = uri.toString()
+                        val modified = cursor.getLong(modifiedColumn).coerceAtLeast(0L) * 1000L
+                        val size = cursor.getLong(sizeColumn).coerceAtLeast(0L)
+                        seen.add(key)
+                        totalSeen++
+                        val previous = sourceStates[key]
+                        if (previous == null || isTrackSourceChanged(previous.sourceModifiedAt, previous.sourceSizeBytes, modified, size)) {
+                            readTrack(uri, name, cursor.getString(pathColumn).orEmpty().trim('/'), modified, size)?.let { track ->
+                                batch.add(track)
+                                if (batch.size >= SCAN_BATCH_SIZE) {
+                                    persistScannedTracks(batch, sourceKey, scanId)
+                                    batch.clear()
+                                }
+                            }
+                        }
+                        if (seen.size >= 100) {
+                            dao.markSeen(seen.toList(), sourceKey, scanId)
+                            seen.clear()
+                        }
+                    }
+                } ?: throw java.io.IOException("Android no pudo consultar la biblioteca de audio")
+                if (seen.isNotEmpty()) dao.markSeen(seen, sourceKey, scanId)
+                if (batch.isNotEmpty()) persistScannedTracks(batch, sourceKey, scanId)
+                if (shouldPreserveIndexedLibraryAfterEmptyScan(totalSeen, sourceStates.size)) {
+                    sourceDao.setStatus(sourceKey, "incomplete")
+                    return@withContext cachedTracks()
+                }
+                database.withTransaction {
+                    dao.deleteTracksNotSeenInCompletedScan(sourceKey, scanId)
+                    sourceDao.complete(sourceKey, System.currentTimeMillis())
+                }
+                cachedTracks()
+            } catch (error: Exception) {
+                runCatching { sourceDao.setStatus(sourceKey, "failed") }
+                throw error
+            }
+        }
+    }
 
     suspend fun scan(treeUri: Uri): List<LocalMusicTrack> = scanMutex.withLock {
         scanInternal(treeUri)
@@ -723,7 +806,7 @@ class LocalMusicLibrary(private val context: Context) {
             folderPath, runCatching { file.lastModified() }.getOrDefault(0L),
             runCatching { file.length() }.getOrDefault(0L))
 
-    private fun readTrack(uri: Uri, fileName: String, folderPath: String, sourceModifiedAt: Long, sourceSizeBytes: Long): LocalMusicTrack? {
+    internal fun readTrack(uri: Uri, fileName: String, folderPath: String, sourceModifiedAt: Long, sourceSizeBytes: Long): LocalMusicTrack? {
         val extension = fileName.substringAfterLast('.', "").lowercase()
         if (!LocalAudioFormatPolicy.isSupportedFileName(fileName)) return null
 
