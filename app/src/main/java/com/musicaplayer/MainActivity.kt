@@ -201,7 +201,7 @@ private fun MusicaMusicApp(player: MediaController) {
                 return MusicLibraryViewModel(library) as T
             }
         }
-        androidx.lifecycle.ViewModelProvider(owner, factory)[MusicLibraryViewModel::class.java]
+        androidx.lifecycle.ViewModelProvider(viewModelStoreOwner, factory)[MusicLibraryViewModel::class.java]
     }
     val tracks by libraryViewModel.tracks.collectAsState()
     val scanning by libraryViewModel.scanning.collectAsState()
