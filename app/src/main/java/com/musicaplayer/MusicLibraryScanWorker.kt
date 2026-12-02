@@ -26,7 +26,7 @@ class MusicLibraryScanWorker(
         if (!hasPersistedReadGrant) return Result.success()
 
         return try {
-            library.scan(treeUri!!)
+            library.scan(treeUri)
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
