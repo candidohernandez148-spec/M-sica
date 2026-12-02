@@ -137,6 +137,9 @@ import com.musicaplayer.feature.library.MusicaTrackArtwork
 import com.musicaplayer.feature.library.MusicaTrackRow
 import com.musicaplayer.feature.home.DailyPlaylistMix
 import com.musicaplayer.feature.home.MusicaHomeScreen
+import com.musicaplayer.feature.search.MusicaSearchField
+import com.musicaplayer.feature.search.MusicaSearchResults
+import com.musicaplayer.feature.folders.MusicaFoldersScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -790,28 +793,7 @@ private fun MusicaMusicApp(player: MediaController) {
         }
         }
         if (tracks.isNotEmpty() && activeTab == "Buscar") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth()
-                    .height(if (activeTab == "Buscar") 64.dp else 50.dp)
-                    .focusRequester(searchFocusRequester),
-                singleLine = true,
-                placeholder = { Text("Buscar en tu música") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                shape = RoundedCornerShape(if (activeTab == "Buscar") 12.dp else 14.dp),
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MusicaColors.text,
-                    unfocusedTextColor = MusicaColors.text,
-                    focusedContainerColor = MusicaColors.surface,
-                    unfocusedContainerColor = MusicaColors.surface,
-                    focusedBorderColor = MusicaColors.accent,
-                    unfocusedBorderColor = MusicaColors.divider,
-                    focusedLeadingIconColor = MusicaColors.accent,
-                    unfocusedLeadingIconColor = MusicaColors.secondary,
-                    cursorColor = MusicaColors.accent
-                )
-            )
+            MusicaSearchField(query = query, onQueryChange = { query = it }, focusRequester = searchFocusRequester)
         }
         if (activeTab == "Inicio" && selectedAlbum == null && selectedFolder == null) {
             MusicaHomeScreen(
@@ -927,24 +909,25 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
         } else if (selectedFolder != null) {
-            Row(Modifier.fillMaxWidth().clickable { selectedFolder = null }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Volver a carpetas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-                Text("Todas las carpetas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-            }
-            val folderTracks = visibleTracks.filter { it.folderPath == selectedFolder || it.folderPath.startsWith("$selectedFolder/") }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(folderTracks, key = { it.uri.toString() }) { track ->
-                    MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
-                        scope.launch {
-                            val next = track.uri.toString() !in favoriteUris
-                            library.collections.setFavorite(track.uri.toString(), next)
-                            favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
-                        }
-                    }) {
-                        playTrack(track)
+            MusicaFoldersScreen(
+                folders = emptyList(),
+                selectedFolder = selectedFolder,
+                folderTracks = visibleTracks.filter { it.folderPath == selectedFolder || it.folderPath.startsWith("$selectedFolder/") },
+                favoriteUris = favoriteUris,
+                onOpenFolder = { selectedFolder = it },
+                onBack = { selectedFolder = null },
+                onFavorite = { track ->
+                    scope.launch {
+                        val uri = track.uri.toString()
+                        val next = uri !in favoriteUris
+                        library.collections.setFavorite(uri, next)
+                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                     }
-                }
-            }
+                },
+                onPlay = { playTrack(it) },
+                onDelete = { folderDeleteError = null; folderToDelete = it },
+                modifier = Modifier.weight(1f)
+            )
         } else if (selectedGenre != null) {
             Row(Modifier.fillMaxWidth().clickable { navigateBack() }.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Volver a géneros", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
@@ -1017,35 +1000,25 @@ private fun MusicaMusicApp(player: MediaController) {
                 }
             }
             "Carpetas" -> {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(folders, key = { it.key }) { folder ->
-                        MusicaGlassSurface(
-                            color = MusicaColors.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().clickable { pushNavigationState(); selectedFolder = folder.key }
-                        ) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(folder.key.ifBlank { "Carpeta raíz" }, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("${folder.value.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
-                                }
-                                IconButton(
-                                    onClick = { folderDeleteError = null; folderToDelete = folder.key },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.DeleteOutline,
-                                        contentDescription = "Eliminar carpeta de la aplicación",
-                                        tint = MusicaColors.secondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = "Abrir carpeta", tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
-                            }
+                MusicaFoldersScreen(
+                    folders = folders.map { it.key to it.value },
+                    selectedFolder = null,
+                    folderTracks = emptyList(),
+                    favoriteUris = favoriteUris,
+                    onOpenFolder = { folderPath -> pushNavigationState(); selectedFolder = folderPath },
+                    onBack = { selectedFolder = null },
+                    onFavorite = { track ->
+                        scope.launch {
+                            val uri = track.uri.toString()
+                            val next = uri !in favoriteUris
+                            library.collections.setFavorite(uri, next)
+                            favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
                         }
-                    }
-                }
+                    },
+                    onPlay = { playTrack(it) },
+                    onDelete = { folderDeleteError = null; folderToDelete = it },
+                    modifier = Modifier.weight(1f)
+                )
             }
             "Favoritos" -> {
                 val favorites = visibleTracks.filter { it.uri.toString() in favoriteUris }
@@ -1199,7 +1172,23 @@ private fun MusicaMusicApp(player: MediaController) {
                         }
                     }
                 }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (activeTab == "Buscar") {
+                    MusicaSearchResults(
+                        tracks = visibleTracks,
+                        favoriteUris = favoriteUris,
+                        onFavorite = { track ->
+                            scope.launch {
+                                val uri = track.uri.toString()
+                                val next = uri !in favoriteUris
+                                library.collections.setFavorite(uri, next)
+                                favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
+                            }
+                        },
+                        onPlay = { playTrack(it) },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(visibleTracks, key = { it.uri.toString() }) { track ->
                         MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
                             scope.launch {
@@ -1211,6 +1200,7 @@ private fun MusicaMusicApp(player: MediaController) {
                             playTrack(track)
                         }
                     }
+                }
                 }
             }
         }
