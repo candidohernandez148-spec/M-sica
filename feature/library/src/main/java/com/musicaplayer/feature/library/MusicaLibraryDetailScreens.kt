@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,10 +48,10 @@ fun MusicaAlbumDetailScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Volver a álbumes", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
             Text("Todos los álbumes", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
         }
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
@@ -78,10 +79,10 @@ fun MusicaArtistDetailScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Volver a artistas", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
             Text("Todos los artistas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
         }
         val representative = albums.firstOrNull()?.second?.firstOrNull()
@@ -135,10 +136,10 @@ fun MusicaGenreDetailScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onBack).padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Volver a géneros", tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
             Text("Todos los géneros", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
         }
         Text(genreName, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))

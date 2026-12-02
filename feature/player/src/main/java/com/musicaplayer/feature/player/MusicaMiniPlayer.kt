@@ -96,7 +96,7 @@ fun MusicaMiniPlayer(
                 }
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
-                    contentDescription = "Abrir reproductor"
+                    contentDescription = "Abrir reproductor: $title, $artist"
                 }
                 .clickable(onClick = onOpen)
                 .then(with(sharedTransitionScope) {
@@ -140,7 +140,7 @@ fun MusicaMiniPlayer(
                             Text(
                                 displayedTitle,
                                 color = MusicaColors.text,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -149,7 +149,7 @@ fun MusicaMiniPlayer(
                         Text(
                             artist,
                             color = MusicaColors.secondary,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -179,7 +179,7 @@ fun MusicaMiniPlayer(
                         } else {
                             Icon(
                                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Reproducir o pausar",
+                                contentDescription = if (isPlaying) "Pausar" else "Reproducir",
                                 tint = MusicaColors.background,
                                 modifier = Modifier.size(23.dp)
                             )

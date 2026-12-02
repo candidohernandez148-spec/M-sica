@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -167,6 +168,15 @@ private fun SettingsAction(
                 modifier = Modifier.padding(top = 3.dp)
             )
         }
-        trailing?.invoke()
+        if (trailing != null) {
+            trailing()
+        } else {
+            Text(
+                "›",
+                color = MusicaColors.secondary,
+                fontSize = 24.sp,
+                modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics { }
+            )
+        }
     }
 }

@@ -66,6 +66,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -306,6 +308,7 @@ fun MusicaNowPlayingReference(
                 onValueChange = { isSeeking = true; seekPosition = it },
                 onValueChangeFinished = { player.seekTo(seekPosition.toLong()); isSeeking = false },
                 valueRange = 0f..duration.coerceAtLeast(1f),
+                modifier = Modifier.semantics { contentDescription = "Posición de reproducción" },
                 colors = androidx.compose.material3.SliderDefaults.colors(
                     thumbColor = MusicaColors.accent,
                     activeTrackColor = MusicaColors.accent,
@@ -323,7 +326,7 @@ fun MusicaNowPlayingReference(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled }) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
+                    Icon(Icons.Default.Shuffle, contentDescription = if (player.shuffleModeEnabled) "Desactivar reproducción aleatoria" else "Activar reproducción aleatoria", tint = if (player.shuffleModeEnabled) MusicaColors.accent else MusicaColors.text, modifier = Modifier.size(25.dp))
                 }
                 IconButton(onClick = { player.seekToPreviousMediaItem() }, modifier = Modifier.size(54.dp)) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = MusicaColors.text, modifier = Modifier.size(40.dp))
@@ -355,23 +358,28 @@ fun MusicaNowPlayingReference(
                     }
                 }) {
                     val icon = if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                    Icon(icon, contentDescription = "Repetición", tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MusicaColors.text else MusicaColors.accent, modifier = Modifier.size(24.dp))
+                    val repeatDescription = when (player.repeatMode) {
+                        Player.REPEAT_MODE_ALL -> "Repetición de la cola activada"
+                        Player.REPEAT_MODE_ONE -> "Repetición de una canción activada"
+                        else -> "Repetición desactivada"
+                    }
+                    Icon(icon, contentDescription = repeatDescription, tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) MusicaColors.text else MusicaColors.accent, modifier = Modifier.size(24.dp))
                 }
             }
 
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.VolumeDown, contentDescription = "Volumen bajo", tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
+                Icon(Icons.Default.VolumeDown, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
                 Slider(
                     value = volume,
                     onValueChange = { volume = it; player.volume = it },
-                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp).semantics { contentDescription = "Volumen" },
                     colors = androidx.compose.material3.SliderDefaults.colors(
                         thumbColor = MusicaColors.accent,
                         activeTrackColor = MusicaColors.accent.copy(alpha = 0.78f),
                         inactiveTrackColor = MusicaColors.secondary.copy(alpha = 0.22f)
                     )
                 )
-                Icon(Icons.Default.VolumeUp, contentDescription = "Volumen alto", tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
+                Icon(Icons.Default.VolumeUp, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(21.dp))
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp),
