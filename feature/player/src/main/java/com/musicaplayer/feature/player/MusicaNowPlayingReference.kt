@@ -56,7 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
+import com.musicaplayer.feature.library.MusicaArtwork
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.MusicaSectionHeader
@@ -100,8 +100,6 @@ fun MusicaNowPlayingReference(
     queueVersion: Int,
     onQueue: () -> Unit,
     onBack: () -> Unit,
-    artwork: @Composable (ByteArray?, Modifier, Shape, Int) -> Unit,
-    lyricsPanel: @Composable (String?, Long, Long, Modifier) -> Unit,
     audioSettings: @Composable (() -> Unit) -> Unit
 ) {
     var showLyrics by remember { mutableStateOf(false) }
@@ -216,7 +214,7 @@ fun MusicaNowPlayingReference(
                 }
             }
         } else if (showLyrics) {
-            lyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
+            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             AnimatedContent(
@@ -225,13 +223,13 @@ fun MusicaNowPlayingReference(
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(150)) },
                 label = "now playing artwork"
             ) { artwork ->
-                artwork(
+                MusicaArtwork(
                     artwork,
                     Modifier.size(artworkSize)
                         .shadow(26.dp, RoundedCornerShape(30.dp))
                         .then(coverSharedModifier),
                     RoundedCornerShape(30.dp),
-                    1600
+                    maxDecodeDimension = 1600
                 )
             }
             Spacer(Modifier.height((screenHeight * 0.04f).coerceIn(22.dp, 36.dp)))
