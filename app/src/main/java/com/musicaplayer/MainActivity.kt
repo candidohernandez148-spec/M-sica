@@ -163,6 +163,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 
 private data class MusicNavigationSnapshot(
     val activeTab: String,
@@ -182,8 +185,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(11, 13, 14)
-        window.navigationBarColor = android.graphics.Color.rgb(11, 13, 14)
+        enableEdgeToEdge()
         val token = SessionToken(this, ComponentName(this, MusicaPlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
             future.addListener({
@@ -469,6 +471,15 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         selectedArtist = artistName
     }
 
+    fun toggleFavorite(track: LocalMusicTrack) {
+        scope.launch {
+            val uri = track.uri.toString()
+            val next = uri !in favoriteUris
+            runCatching { library.collections.setFavorite(uri, next) }
+                .onSuccess { favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri }
+        }
+    }
+
     fun navigateBack(): Boolean {
         keyboardController?.hide()
         if (showRepositoryPage) {
@@ -723,8 +734,9 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         initialValue = player.mediaMetadata.artworkData,
         currentTrack?.uri?.toString()
     ) {
-        value = currentTrack?.uri?.toString()?.let { library.artworkFor(it) }
-            ?: player.mediaMetadata.artworkData
+        value = withContext(Dispatchers.IO) {
+            currentTrack?.uri?.toString()?.let { runCatching { library.artworkFor(it) }.getOrNull() }
+        } ?: player.mediaMetadata.artworkData
     }
 
     LaunchedEffect(currentArtworkBytes, uiPreferences.dynamicColors, uiPreferences.styleName, uiPreferences.themeMode) {
@@ -761,15 +773,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             onNext = { player.seekToNextMediaItem() },
             onPrevious = { player.seekToPreviousMediaItem() },
             uiPreferences = uiPreferences,
-            onFavorite = {
-                currentTrack?.uri?.toString()?.let { uri ->
-                    scope.launch {
-                        val next = uri !in favoriteUris
-                        library.collections.setFavorite(uri, next)
-                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                    }
-                }
-            },
+            onFavorite = { currentTrack?.let { toggleFavorite(it) } },
             onArtistClick = { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) },
             showQueue = showQueue,
             queueVersion = queueVersion,
@@ -873,7 +877,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF28242A), MusicaColors.background, MusicaColors.background))).statusBarsPadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedComposer, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(MusicaColors.accentSurface, MusicaColors.background, MusicaColors.background))).statusBarsPadding().navigationBarsPadding().imePadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedComposer, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
         if (!showSettingsScreen) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
@@ -950,12 +954,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 favoriteUris = favoriteUris,
                 onChooseFolder = { folderPicker.launch(null) },
                 onFavorite = { track ->
-                    scope.launch {
-                        val uri = track.uri.toString()
-                        val next = uri !in favoriteUris
-                        library.collections.setFavorite(uri, next)
-                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                    }
+                    toggleFavorite(track)
                 },
                 onPlayTrack = { track, queue -> playTrack(track, queue) },
                 onOpenArtist = { track ->
@@ -964,22 +963,12 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 },
                 onPlayPlaylist = { playlistTracks ->
                     val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
-                    if (playable.isNotEmpty()) {
-                        activeTrackUri = playable.first().uri.toString()
-                        currentTitle = playable.first().title
-                        currentArtist = playable.first().artist
-                        position = 0f
-                        duration = playable.first().durationMs.toFloat().coerceAtLeast(0f)
-                        isPreparing = true
-                        player.setMediaItems(playable.map { it.mediaItem }, 0, 0L)
-                        player.prepare()
-                        player.play()
-                    }
+                    if (playable.isNotEmpty()) playTrack(playable.first(), playable)
                 },
                 modifier = Modifier.weight(1f)
             )
         } else {
-        MusicaSectionHeader(
+        if (selectedAlbum == null && selectedArtist == null && selectedGenre == null && selectedComposer == null) MusicaSectionHeader(
             title = selectedFolder?.ifBlank { "Carpeta raíz" } ?: selectedAlbum?.first ?: selectedArtist ?: if (activeTab == "Buscar") "Buscar" else if (section == "Biblioteca") "Explorar biblioteca" else section,
             action = if (activeTab == "Buscar") "${visibleTracks.size} canciones" else if (section != "Biblioteca" && selectedAlbum == null && tracks.isNotEmpty()) "${tracks.size} pistas" else null,
             compact = activeTab == "Buscar"
@@ -1011,12 +1000,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
                 onFavorite = { track ->
-                    scope.launch {
-                        val uri = track.uri.toString()
-                        val next = uri !in favoriteUris
-                        library.collections.setFavorite(uri, next)
-                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                    }
+                    toggleFavorite(track)
                 },
                 onPlay = { playTrack(it, selectedAlbumTracks) },
                 modifier = Modifier.weight(1f)
@@ -1030,8 +1014,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
                 modifier = Modifier.weight(1f)
             )
-        } else if (selectedFolder != null) {
-            MusicaFoldersScreen(
+        } else if (selectedFolder != null) {            MusicaFoldersScreen(
                 folders = emptyList(),
                 selectedFolder = selectedFolder,
                 folderTracks = selectedFolderTracks,
@@ -1039,12 +1022,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 onOpenFolder = { selectedFolder = it },
                 onBack = { selectedFolder = null },
                 onFavorite = { track ->
-                    scope.launch {
-                        val uri = track.uri.toString()
-                        val next = uri !in favoriteUris
-                        library.collections.setFavorite(uri, next)
-                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                    }
+                    toggleFavorite(track)
                 },
                 onPlay = { playTrack(it, selectedFolderTracks) },
                 onDelete = { folderDeleteError = null; folderToDelete = it },
@@ -1057,12 +1035,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
                 onFavorite = { track ->
-                    scope.launch {
-                        val uri = track.uri.toString()
-                        val next = uri !in favoriteUris
-                        library.collections.setFavorite(uri, next)
-                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                    }
+                    toggleFavorite(track)
                 },
                 onPlay = { playTrack(it, selectedComposerTracks) },
                 modifier = Modifier.weight(1f)
@@ -1074,12 +1047,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
                 onFavorite = { track ->
-                    scope.launch {
-                        val uri = track.uri.toString()
-                        val next = uri !in favoriteUris
-                        library.collections.setFavorite(uri, next)
-                        favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                    }
+                    toggleFavorite(track)
                 },
                 onPlay = { playTrack(it, selectedGenreTracks) },
                 modifier = Modifier.weight(1f)
@@ -1106,12 +1074,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     onOpenFolder = { folderPath -> pushNavigationState(); selectedFolder = folderPath },
                     onBack = { selectedFolder = null },
                     onFavorite = { track ->
-                        scope.launch {
-                            val uri = track.uri.toString()
-                            val next = uri !in favoriteUris
-                            library.collections.setFavorite(uri, next)
-                            favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                        }
+                        toggleFavorite(track)
                     },
                     onPlay = { playTrack(it) },
                     onDelete = { folderDeleteError = null; folderToDelete = it },
@@ -1223,7 +1186,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 modifier = Modifier.weight(1f)
             )
             else -> {
-                if (section == "Pistas" && tracks.isNotEmpty()) {
+                if (section == "Pistas" && activeTab != "Buscar" && tracks.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 2.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { shuffleTracks(tracks) }) {
                             Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
@@ -1238,12 +1201,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                         onClearQuery = { query = "" },
                         favoriteUris = favoriteUris,
                         onFavorite = { track ->
-                            scope.launch {
-                                val uri = track.uri.toString()
-                                val next = uri !in favoriteUris
-                                library.collections.setFavorite(uri, next)
-                                favoriteUris = if (next) favoriteUris + uri else favoriteUris - uri
-                            }
+                            toggleFavorite(track)
                         },
                         onPlay = { playTrack(it, visibleTracks) },
                         modifier = Modifier.weight(1f)
@@ -1251,13 +1209,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 } else {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(visibleTracks, key = { it.uri.toString() }) { track ->
-                        MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = {
-                            scope.launch {
-                                val next = track.uri.toString() !in favoriteUris
-                                library.collections.setFavorite(track.uri.toString(), next)
-                                favoriteUris = if (next) favoriteUris + track.uri.toString() else favoriteUris - track.uri.toString()
-                            }
-                        }) {
+                        MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { toggleFavorite(track) }) {
                             playTrack(track, visibleTracks)
                         }
                     }
@@ -1405,7 +1357,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                                     isPlaying = player.isPlaying
                                 }
                                 queueVersion++
-                                libraryViewModel.setMessage("${tracks.size} pistas en tu biblioteca")
+                                libraryViewModel.setMessage("${libraryViewModel.tracks.value.size} pistas en tu biblioteca")
                                 folderToDelete = null
                             }.onFailure {
                                 folderDeleteError = "No se pudo quitar la carpeta. No se borró ningún archivo; inténtalo de nuevo."
@@ -1441,10 +1393,10 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Los cambios se guardan en la biblioteca de la app. El archivo original no se modifica.", color = MusicaColors.secondary, fontSize = 12.sp)
-                    TextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Título") }, singleLine = true)
-                    TextField(value = editArtist, onValueChange = { editArtist = it }, label = { Text("Artista") }, singleLine = true)
-                    TextField(value = editAlbum, onValueChange = { editAlbum = it }, label = { Text("Álbum") }, singleLine = true)
-                    TextField(value = editGenre, onValueChange = { editGenre = it }, label = { Text("Género") }, singleLine = true)
+                    TextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextField(value = editArtist, onValueChange = { editArtist = it }, label = { Text("Artista") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextField(value = editAlbum, onValueChange = { editAlbum = it }, label = { Text("Álbum") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextField(value = editGenre, onValueChange = { editGenre = it }, label = { Text("Género") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     metadataSaveError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 }
             },
@@ -1574,5 +1526,12 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
 
 private fun formatTime(milliseconds: Float): String {
     val total = (milliseconds / 1000).toInt().coerceAtLeast(0)
-    return "%d:%02d".format(total / 60, total % 60)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val seconds = total % 60
+    return if (hours > 0) {
+        String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(java.util.Locale.ROOT, "%d:%02d", minutes, seconds)
+    }
 }
