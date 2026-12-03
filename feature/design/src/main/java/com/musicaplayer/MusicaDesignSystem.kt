@@ -224,7 +224,6 @@ object MusicaGlassDefaults {
                 MusicaColors.accent.copy(alpha = 0.12f)
             )
         )
-    )
 }
 
 @Composable
