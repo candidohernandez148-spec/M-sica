@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.LocalLyricsParser
 import com.musicaplayer.MusicaColors
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.PaddingValues
 
 @Composable
 fun MusicaLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, modifier: Modifier = Modifier) {
@@ -27,21 +29,22 @@ fun MusicaLyricsPanel(lyrics: String?, positionMs: Long, lyricsOffsetMs: Long, m
         LocalLyricsParser.activeLineIndex(lines, positionMs, lyricsOffsetMs)
     }
     LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0) listState.animateScrollToItem(activeIndex)
+        if (activeIndex >= 0) listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
     }
     if (lines.isEmpty()) {
         Column(modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Esta canción no tiene letras incrustadas", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Se muestran las letras incrustadas en los metadatos de la canción. No se buscan archivos externos.", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Esta canción no tiene letras incrustadas", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Se muestran las letras incrustadas en los metadatos de la canción. No se buscan archivos externos.", color = MusicaColors.secondary, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         }
     } else {
-        LazyColumn(state = listState, modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(state = listState, modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 24.dp)) {
             itemsIndexed(lines) { index, line ->
                 Text(
                     line.text,
                     color = if (index == activeIndex) MusicaColors.accent else MusicaColors.text.copy(alpha = 0.72f),
                     fontSize = if (index == activeIndex) 19.sp else 16.sp,
                     fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 )
             }
