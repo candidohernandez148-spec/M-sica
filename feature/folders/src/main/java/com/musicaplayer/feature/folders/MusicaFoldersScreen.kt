@@ -36,6 +36,8 @@ import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.ui.theme.bouncePress
+import com.musicaplayer.MusicaBackRow
+import androidx.compose.ui.semantics.Role
 
 @Composable
 fun MusicaFoldersScreen(
@@ -52,10 +54,7 @@ fun MusicaFoldersScreen(
 ) {
     if (selectedFolder != null) {
         Column(modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-                Text("Todas las carpetas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-            }
+            MusicaBackRow("Todas las carpetas", onBack = onBack)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(folderTracks, key = { it.uri.toString() }) { track ->
                     MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) { onPlay(track) }
@@ -72,7 +71,7 @@ fun MusicaFoldersScreen(
     } else {
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(folders, key = { it.first }) { folder ->
-                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenFolder(folder.first) }) {
+                MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button) { onOpenFolder(folder.first) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MusicaColors.accentSurface), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))

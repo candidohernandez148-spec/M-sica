@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,6 +50,9 @@ import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.components.MusicaTrackArtwork
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 
 @Composable
 fun MusicaPlaylistsScreen(
@@ -91,7 +94,7 @@ fun MusicaPlaylistsScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (selectedPlaylist != null) {
                 IconButton(onClick = { selectedPlaylist = null; playlistUris = emptyList() }) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = MusicaColors.accent)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = MusicaColors.accent)
                 }
             }
             Text(
@@ -99,6 +102,8 @@ fun MusicaPlaylistsScreen(
                 color = MusicaColors.text,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             if (selectedPlaylist == null) {
@@ -133,7 +138,7 @@ fun MusicaPlaylistsScreen(
                         MusicaGlassSurface(
                             color = MusicaColors.surface,
                             shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.fillMaxWidth().clickable {
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button) {
                                 selectedPlaylist = playlist
                                 playlistUris = emptyList()
                                 loadingTracks = true
@@ -148,7 +153,7 @@ fun MusicaPlaylistsScreen(
                                     Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text(playlist.name, color = MusicaColors.text, fontWeight = FontWeight.SemiBold)
+                                    Text(playlist.name, color = MusicaColors.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text("Lista local", color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                                 }
                                 IconButton(onClick = { playlistToDelete = playlist }) {
@@ -160,7 +165,10 @@ fun MusicaPlaylistsScreen(
                 }
             }
         } else {
-            val playlistTracks = playlistUris.mapNotNull { uri -> tracks.firstOrNull { it.uri.toString() == uri } }
+            val playlistTracks = remember(playlistUris, tracks) {
+                val byUri = tracks.associateBy { it.uri.toString() }
+                playlistUris.mapNotNull { uri -> byUri[uri] }
+            }
             if (loadingTracks) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MusicaColors.accent)
@@ -191,7 +199,7 @@ fun MusicaPlaylistsScreen(
                                     collections.removeTrack(playlist.id, track.uri.toString())
                                     if (selectedPlaylist?.id == playlist.id) refreshPlaylistTracks(playlist)
                                 }
-                            }) { Icon(Icons.Default.Delete, contentDescription = "Quitar de la lista", tint = MusicaColors.secondary) }
+                            }) { Icon(Icons.Default.Close, contentDescription = "Quitar de la lista", tint = MusicaColors.secondary) }
                         }
                     }
                 }
@@ -253,9 +261,10 @@ fun MusicaPlaylistsScreen(
             tonalElevation = 0.dp,
             title = { Text("Añadir canciones") },
             text = {
-                LazyColumn {
+                val addedUris = remember(playlistUris) { playlistUris.toHashSet() }
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(tracks, key = { it.uri.toString() }) { track ->
-                        val alreadyAdded = track.uri.toString() in playlistUris
+                        val alreadyAdded = track.uri.toString() in addedUris
                         Row(
                             Modifier.fillMaxWidth().clickable(enabled = !alreadyAdded) {
                                 scope.launch {

@@ -32,6 +32,13 @@ import androidx.compose.ui.unit.sp
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.MusicaUiPreferences
+import com.musicaplayer.MusicaBackRow
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun MusicaSettingsScreen(
@@ -57,9 +64,7 @@ fun MusicaSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            TextButton(onClick = onBack) {
-                Text("Volver", color = MusicaColors.accent)
-            }
+            MusicaBackRow("Volver", onBack = onBack)
             Text(
                 "Ajustes",
                 color = MusicaColors.text,
@@ -108,16 +113,16 @@ fun MusicaSettingsScreen(
         }
 
         SettingsSection("Controles del reproductor") {
-            SettingsToggleRow("Mini-player: aleatorio", uiPreferences.miniShowShuffle) { onUiPreferencesChange(uiPreferences.copy(miniShowShuffle = it)) }
-            SettingsToggleRow("Mini-player: anterior", uiPreferences.miniShowPrevious) { onUiPreferencesChange(uiPreferences.copy(miniShowPrevious = it)) }
-            SettingsToggleRow("Mini-player: siguiente", uiPreferences.miniShowNext) { onUiPreferencesChange(uiPreferences.copy(miniShowNext = it)) }
-            SettingsToggleRow("Now Playing: aleatorio", uiPreferences.nowPlayingShowShuffle) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowShuffle = it)) }
-            SettingsToggleRow("Now Playing: anterior", uiPreferences.nowPlayingShowPrevious) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowPrevious = it)) }
-            SettingsToggleRow("Now Playing: siguiente", uiPreferences.nowPlayingShowNext) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowNext = it)) }
-            SettingsToggleRow("Now Playing: repetir", uiPreferences.nowPlayingShowRepeat) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowRepeat = it)) }
-            SettingsToggleRow("Now Playing: letras", uiPreferences.nowPlayingShowLyrics) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowLyrics = it)) }
-            SettingsToggleRow("Now Playing: audio", uiPreferences.nowPlayingShowAudio) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowAudio = it)) }
-            SettingsToggleRow("Now Playing: cola", uiPreferences.nowPlayingShowQueue) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowQueue = it)) }
+            SettingsToggleRow("Mini reproductor · Aleatorio", uiPreferences.miniShowShuffle) { onUiPreferencesChange(uiPreferences.copy(miniShowShuffle = it)) }
+            SettingsToggleRow("Mini reproductor · Anterior", uiPreferences.miniShowPrevious) { onUiPreferencesChange(uiPreferences.copy(miniShowPrevious = it)) }
+            SettingsToggleRow("Mini reproductor · Siguiente", uiPreferences.miniShowNext) { onUiPreferencesChange(uiPreferences.copy(miniShowNext = it)) }
+            SettingsToggleRow("Reproductor · Aleatorio", uiPreferences.nowPlayingShowShuffle) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowShuffle = it)) }
+            SettingsToggleRow("Reproductor · Anterior", uiPreferences.nowPlayingShowPrevious) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowPrevious = it)) }
+            SettingsToggleRow("Reproductor · Siguiente", uiPreferences.nowPlayingShowNext) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowNext = it)) }
+            SettingsToggleRow("Reproductor · Repetir", uiPreferences.nowPlayingShowRepeat) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowRepeat = it)) }
+            SettingsToggleRow("Reproductor · Letras", uiPreferences.nowPlayingShowLyrics) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowLyrics = it)) }
+            SettingsToggleRow("Reproductor · Audio", uiPreferences.nowPlayingShowAudio) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowAudio = it)) }
+            SettingsToggleRow("Reproductor · Cola", uiPreferences.nowPlayingShowQueue) { onUiPreferencesChange(uiPreferences.copy(nowPlayingShowQueue = it)) }
             SettingsChoiceRow("Toque en portada", uiPreferences.artworkTapAction, listOf("none" to "Nada", "pause" to "Play/Pausa", "favorite" to "Favorito")) {
                 onUiPreferencesChange(uiPreferences.copy(artworkTapAction = it))
             }
@@ -211,7 +216,8 @@ private fun SettingsAction(
     Row(
         modifier = Modifier.fillMaxWidth()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp)
+            .heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -222,11 +228,11 @@ private fun SettingsAction(
             Spacer(Modifier.size(12.dp))
             trailing()
         } else {
-            Text(
-                "›",
-                color = MusicaColors.secondary,
-                fontSize = 24.sp,
-                modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics { }
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MusicaColors.secondary,
+                modifier = Modifier.padding(start = 12.dp).size(22.dp)
             )
         }
     }
@@ -254,7 +260,12 @@ private fun SettingsChoiceRow(
                 FilterChip(
                     selected = selected == value,
                     onClick = { onSelected(value) },
-                    label = { Text(label, fontSize = 12.sp, maxLines = 1) }
+                    label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        labelColor = MusicaColors.text,
+                        selectedContainerColor = MusicaColors.accentSurface,
+                        selectedLabelColor = MusicaColors.accent
+                    )
                 )
             }
         }
@@ -269,7 +280,7 @@ private fun SettingsToggleRow(
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .clickable(role = Role.Switch) { onToggle(!enabled) }
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = onToggle)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -281,6 +292,6 @@ private fun SettingsToggleRow(
             lineHeight = 18.sp,
             modifier = Modifier.weight(1f)
         )
-        Switch(checked = enabled, onCheckedChange = onToggle)
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }

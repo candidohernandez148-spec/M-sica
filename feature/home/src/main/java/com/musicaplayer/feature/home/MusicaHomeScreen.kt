@@ -155,15 +155,17 @@ fun MusicaHomeScreen(
                     }
                 }
             }
-            if (dailyPlaylists.size > 1) item { Text("Personal Mixes", color = MusicaColors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) }
-            item {
+            if (dailyPlaylists.size > 1) {
+                item { Text("Mixes personales", color = MusicaColors.text, fontSize = 18.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) }
+            }
+            if (dailyPlaylists.size > 1) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(dailyPlaylists.drop(1), key = { it.key }) { mix ->
                 val first = mix.tracks.firstOrNull()
                 MusicaGlassSurface(
                     color = MusicaColors.surface,
                     shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.width(260.dp).bouncePress(0.985f).clickable(role = Role.Button, onClickLabel = "Reproducir ${mix.title}") { onPlayPlaylist(mix.tracks) }
+                    modifier = Modifier.width(260.dp).bouncePress(0.985f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClickLabel = "Reproducir ${mix.title}") { onPlayPlaylist(mix.tracks) }
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (first != null) {
@@ -203,7 +205,7 @@ fun MusicaHomeScreen(
                     onPlayTrack(track, highlights)
                 }
             }
-            item { Box(Modifier.height(8.dp)) }
+            item { Box(Modifier.height(16.dp)) }
         }
     }
 }

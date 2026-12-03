@@ -34,6 +34,8 @@ import com.musicaplayer.EqualizerPreferences
 import com.musicaplayer.EqualizerSettings
 import com.musicaplayer.EqualizerPresets
 import com.musicaplayer.MusicaColors
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.PaddingValues
 
 @Composable
 fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
@@ -71,7 +73,9 @@ fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
                             val endAt = System.currentTimeMillis() + minutes * 60_000L
                             playback = playback.copy(sleepTimerEndAt = endAt)
                             scope.launch { PlaybackSettings.setSleepTimerEndAt(context, endAt) }
-                        }, modifier = Modifier.weight(1f)) { Text("$minutes") }
+                        }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                            Text("$minutes min", fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
                 if (playback.sleepTimerEndAt != null) {
@@ -80,7 +84,7 @@ fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
                         scope.launch { PlaybackSettings.setSleepTimerEndAt(context, null) }
                     }) { Text("Cancelar temporizador") }
                 }
-                Text("Velocidad · ${"%.2f".format(playback.speed)}×", fontWeight = FontWeight.SemiBold)
+                Text("Velocidad · ${"%.2f".format(playback.speed)}×", fontWeight = FontWeight.SemiBold, color = MusicaColors.text)
                 Slider(
                     value = playback.speed,
                     onValueChange = { value ->
@@ -94,7 +98,8 @@ fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
                 )
                 Text(
                     "Sincronización de letras · %+.1f s".format(playback.lyricsOffsetMs / 1000f),
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = MusicaColors.text
                 )
                 Text(
                     "Positivo: retrasa la letra. Negativo: la adelanta.",
@@ -115,7 +120,7 @@ fun MusicaAudioSettingsDialog(onDismiss: () -> Unit) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ecualizador", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MusicaColors.text)
-                    Checkbox(checked = equalizer.enabled, onCheckedChange = { enabled ->
+                    Switch(checked = equalizer.enabled, onCheckedChange = { enabled ->
                         equalizer = equalizer.copy(enabled = enabled)
                         scope.launch { EqualizerSettings.save(context, equalizer) }
                     })

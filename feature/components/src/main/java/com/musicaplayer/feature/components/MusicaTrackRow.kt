@@ -41,7 +41,7 @@ fun MusicaTrackRow(
             .animateContentSize()
             .bouncePress(0.985f)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = "Reproducir ${track.title}", onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -70,10 +70,12 @@ fun MusicaTrackRow(
                 if (artistName != null) {
                     Text(
                         artistName,
-                        modifier = if (onArtistClick != null) {
-                            Modifier.clip(RoundedCornerShape(4.dp))
-                                .clickable(role = Role.Button, onClickLabel = "Abrir artista ${artistName}", onClick = onArtistClick)
-                        } else Modifier,
+                        modifier = Modifier.weight(1f, fill = false).let { base ->
+                            if (onArtistClick != null) {
+                                base.clip(RoundedCornerShape(4.dp))
+                                    .clickable(role = Role.Button, onClickLabel = "Abrir artista ${artistName}", onClick = onArtistClick)
+                            } else base
+                        },
                         color = MusicaColors.secondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -81,10 +83,10 @@ fun MusicaTrackRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 } else {
-                    Text("Artista desconocido", color = MusicaColors.secondary, fontSize = 12.sp)
+                    Text("Artista desconocido", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                 }
                 if (track.album.isNotBlank()) {
-                    Text(" · ${track.album}", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(" · ${track.album}", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
         }

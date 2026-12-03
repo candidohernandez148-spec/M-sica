@@ -34,6 +34,7 @@ import com.musicaplayer.feature.components.MusicaTrackArtwork
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.MusicaBackRow
 
 @Composable
 fun MusicaAlbumDetailScreen(
@@ -47,16 +48,10 @@ fun MusicaAlbumDetailScreen(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-            Text("Todos los álbumes", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-        }
+        MusicaBackRow("Todos los álbumes", onBack = onBack)
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Text(title, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(artist, color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+            Text(artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(tracks, key = { it.uri.toString() }) { track ->
@@ -78,13 +73,7 @@ fun MusicaArtistDetailScreen(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-            Text("Todos los artistas", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-        }
+        MusicaBackRow("Todos los artistas", onBack = onBack)
         val representative = albums.firstOrNull()?.second?.firstOrNull()
         MusicaGlassSurface(
             color = MusicaColors.surface,
@@ -135,14 +124,8 @@ fun MusicaGenreDetailScreen(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-            Text("Todos los géneros", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-        }
-        Text(genreName, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+        MusicaBackRow("Todos los géneros", onBack = onBack)
+        Text(genreName, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(tracks, key = { it.uri.toString() }) { track ->
                 MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) {
@@ -165,7 +148,7 @@ fun MusicaMetadataListScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp))
+                MusicaTrackArtwork(track.uri.toString(), Modifier.size(48.dp), RoundedCornerShape(12.dp), maxDecodeDimension = 256)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(track.title, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${track.artist} · ${track.album}", color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -190,13 +173,7 @@ fun MusicaComposerDetailScreen(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
-            Text("Todos los compositores", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-        }
+        MusicaBackRow("Todos los compositores", onBack = onBack)
         Text(
             composerName,
             color = MusicaColors.text,

@@ -177,7 +177,7 @@ fun MusicaMiniPlayer(
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable(onClick = onArtistClick)
+                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onArtistClick)
                         )
                     }
                     if (showShuffleButton) {

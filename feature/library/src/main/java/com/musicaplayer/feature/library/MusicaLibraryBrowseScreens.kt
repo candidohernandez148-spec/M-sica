@@ -46,6 +46,7 @@ import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.ui.theme.bouncePress
+import androidx.compose.ui.semantics.Role
 
 @Composable
 fun MusicaLibraryCategoriesScreen(
@@ -71,7 +72,8 @@ fun MusicaLibraryCategoriesScreen(
                 color = MusicaColors.surface,
                 shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth().bouncePress(0.985f)
-                    .clickable { onOpenCategory(item.second.first) }
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(role = Role.Button) { onOpenCategory(item.second.first) }
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     val categoryIcon = when (item.first) {
@@ -121,7 +123,8 @@ fun MusicaAlbumGrid(
             if (first != null) {
                 Column(
                     Modifier.fillMaxWidth().bouncePress(0.985f)
-                        .clickable { onOpenAlbum(album.first) }
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(role = Role.Button) { onOpenAlbum(album.first) }
                 ) {
                     MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(20.dp), maxDecodeDimension = 512)
                     Text(album.first.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
@@ -143,12 +146,12 @@ fun MusicaArtistList(
             val first = artist.second.firstOrNull()
             if (first != null) {
                 Row(
-                    Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenArtist(artist.first) }.padding(vertical = 9.dp),
+                    Modifier.fillMaxWidth().bouncePress(0.985f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { onOpenArtist(artist.first) }.padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MusicaTrackArtwork(first.uri.toString(), Modifier.size(58.dp), RoundedCornerShape(18.dp), maxDecodeDimension = 384)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(artist.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(artist.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${artist.second.map { it.album }.distinct().size} álbumes · ${artist.second.size} pistas", color = MusicaColors.secondary, fontSize = 12.sp)
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
@@ -169,12 +172,12 @@ fun MusicaGenreList(
             MusicaGlassSurface(
                 color = MusicaColors.surface,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clickable { onOpenGenre(genre.first) }
+                modifier = Modifier.fillMaxWidth().bouncePress(0.985f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { onOpenGenre(genre.first) }
             ) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Category, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(24.dp))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(genre.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(genre.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${genre.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
@@ -236,7 +239,8 @@ fun MusicaComposerList(
                     val first = composer.second.firstOrNull()
                     Column(
                         Modifier.fillMaxWidth().bouncePress(0.985f)
-                            .clickable { onOpenComposer(composer.first) }
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(role = Role.Button) { onOpenComposer(composer.first) }
                     ) {
                         if (first != null) MusicaTrackArtwork(first.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(18.dp), maxDecodeDimension = 384)
                         Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
@@ -250,13 +254,14 @@ fun MusicaComposerList(
                     val first = composer.second.firstOrNull()
                     Row(
                         Modifier.fillMaxWidth().bouncePress(0.985f)
-                            .clickable { onOpenComposer(composer.first) }
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(role = Role.Button) { onOpenComposer(composer.first) }
                             .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (first != null) MusicaTrackArtwork(first.uri.toString(), Modifier.size(54.dp), RoundedCornerShape(16.dp), maxDecodeDimension = 384)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(composer.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${composer.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MusicaColors.secondary, modifier = Modifier.size(22.dp))
