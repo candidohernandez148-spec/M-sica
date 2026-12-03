@@ -9,6 +9,7 @@ import com.musicaplayer.preserveCachedTracksOnEmptyScan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 class MusicLibraryViewModel(
     private val library: LocalMusicLibrary
@@ -21,6 +22,11 @@ class MusicLibraryViewModel(
 
     private val _message = MutableStateFlow("Selecciona una carpeta de música para comenzar")
     val message: StateFlow<String> = _message
+
+    private fun scanErrorMessage(error: Exception): String = when (error) {
+        is SecurityException -> "Se perdió el permiso de la carpeta. Selecciónala nuevamente."
+        else -> "No se pudo leer esta carpeta. Comprueba el acceso e inténtalo otra vez."
+    }
 
     fun setTracks(value: List<LocalMusicTrack>) {
         _tracks.value = value
@@ -55,9 +61,10 @@ class MusicLibraryViewModel(
                 val found = library.scanMediaStore()
                 _tracks.value = preserveCachedTracksOnEmptyScan(found, cachedBeforeScan)
                 _message.value = if (found.isNotEmpty()) "${_tracks.value.size} pistas en tu biblioteca" else if (cachedBeforeScan.isNotEmpty()) "No se pudo actualizar el catálogo; conservamos tus canciones guardadas" else "No se encontraron archivos FLAC o MP3. Puedes elegir una carpeta como alternativa."
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                _message.value = error.message
-                    ?: "No se pudo explorar la carpeta seleccionada. Comprueba el acceso e inténtalo de nuevo."
+                _message.value = scanErrorMessage(error)
             } finally { _scanning.value = false }
         }
     }
@@ -78,11 +85,10 @@ class MusicLibraryViewModel(
                         "La carpeta no respondió; conservamos tus ${cachedBeforeScan.size} canciones guardadas"
                     else -> "No se encontraron archivos compatibles en esta carpeta"
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                _message.value = when (error) {
-                    is SecurityException -> "Se perdió el permiso de la carpeta. Selecciónala nuevamente."
-                    else -> "No se pudo leer esta carpeta. Comprueba el acceso e inténtalo otra vez."
-                }
+                _message.value = scanErrorMessage(error)
             } finally {
                 _scanning.value = false
             }
