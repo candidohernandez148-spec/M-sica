@@ -45,9 +45,16 @@ object DailyPlaylistRecommendations {
                 (genre.coerceAtMost(100L) * 0.2) + favoriteBoost
         }
 
+        val scores = HashMap<String, Double>(tracks.size * 2)
+        val tieBreakers = HashMap<String, Int>(tracks.size * 2)
+        tracks.forEach { track ->
+            val trackUri = track.uri.toString()
+            scores[trackUri] = score(track)
+            tieBreakers[trackUri] = Random(seed xor trackUri.hashCode().toLong()).nextInt()
+        }
         val ranked = tracks.sortedWith(
-            compareByDescending<LocalMusicTrack> { score(it) }
-                .thenBy { Random(seed xor it.uri.toString().hashCode().toLong()).nextInt() }
+            compareByDescending<LocalMusicTrack> { scores[it.uri.toString()] ?: 0.0 }
+                .thenBy { tieBreakers[it.uri.toString()] ?: 0 }
         )
         val daily = ranked.take(20)
         val lossless = ranked.filter { track ->
