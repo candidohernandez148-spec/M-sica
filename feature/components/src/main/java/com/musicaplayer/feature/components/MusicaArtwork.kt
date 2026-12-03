@@ -28,6 +28,7 @@ import com.musicaplayer.LocalMusicLibrary
 import com.musicaplayer.MusicaColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.remember
 
 private const val DEFAULT_ARTWORK_DECODE_DIMENSION = 640
 private const val NOW_PLAYING_ARTWORK_DECODE_DIMENSION = 1600
@@ -84,7 +85,8 @@ fun MusicaArtwork(
     bytes: ByteArray?,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
-    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION
+    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION,
+    contentDescription: String? = "Carátula del álbum"
 ) {
     val bitmap by produceState<Bitmap?>(initialValue = null, bytes, maxDecodeDimension) {
         value = withContext(Dispatchers.IO) {
@@ -99,7 +101,7 @@ fun MusicaArtwork(
         if (decodedBitmap != null && !decodedBitmap.isRecycled) {
             Image(
                 bitmap = decodedBitmap.asImageBitmap(),
-                contentDescription = "Carátula del álbum",
+                contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.High
@@ -120,13 +122,15 @@ fun MusicaTrackArtwork(
     trackUri: String,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
-    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION
+    maxDecodeDimension: Int = DEFAULT_ARTWORK_DECODE_DIMENSION,
+    contentDescription: String? = null
 ) {
     val context = LocalContext.current
-    val bytes by produceState<ByteArray?>(initialValue = null, trackUri) {
+    val library = remember(context) { LocalMusicLibrary(context) }
+    val bytes by produceState<ByteArray?>(initialValue = null, trackUri, library) {
         value = withContext(Dispatchers.IO) {
-            runCatching { LocalMusicLibrary(context).artworkFor(trackUri) }.getOrNull()
+            runCatching { library.artworkFor(trackUri) }.getOrNull()
         }
     }
-    MusicaArtwork(bytes, modifier, shape, maxDecodeDimension)
+    MusicaArtwork(bytes, modifier, shape, maxDecodeDimension, contentDescription)
 }
