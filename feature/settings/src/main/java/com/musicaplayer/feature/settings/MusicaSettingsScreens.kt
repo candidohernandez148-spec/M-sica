@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.MusicaBackRow
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun MusicaAboutScreen(
@@ -43,10 +46,12 @@ fun MusicaAboutScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MusicaColors.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 18.dp)
     ) {
-        TextButton(onClick = onClose) { Text("Volver", color = MusicaColors.accent) }
+        MusicaBackRow("Volver", onBack = onClose)
         Spacer(Modifier.height(12.dp))
         MusicaGlassSurface(
             modifier = Modifier.fillMaxWidth(),
