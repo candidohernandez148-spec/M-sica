@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -42,6 +44,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.Window
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 
 object MusicaColors {
     var background by mutableStateOf(Color(0xFF101217))
@@ -63,9 +79,11 @@ object MusicaColors {
     var glassHighlight by mutableStateOf(Color(0x1FFFFFFF))
         private set
     private var darkPalette = true
+    private var accentOverride: Color? = null
 
-    fun applyTheme(isDark: Boolean, accentColor: Color) {
+    fun applyTheme(isDark: Boolean, baseAccent: Color) {
         darkPalette = isDark
+        val accentColor = accentOverride ?: baseAccent
         accent = accentColor
         if (isDark) {
             background = Color(0xFF101217)
@@ -89,6 +107,7 @@ object MusicaColors {
     }
 
     fun updateAccent(accentColor: Color) {
+        accentOverride = accentColor
         accent = accentColor
         accentSurface = if (darkPalette) {
             androidx.compose.ui.graphics.lerp(accentColor, background, 0.78f)
@@ -121,6 +140,15 @@ object MusicaColors {
     }
 }
 
+private fun Context.findActivityWindow(): Window? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current.window
+        current = current.baseContext
+    }
+    return null
+}
+
 @Composable
 fun MusicaDynamicTheme(
     preferences: MusicaUiPreferences,
@@ -132,7 +160,18 @@ fun MusicaDynamicTheme(
         else -> isSystemInDarkTheme()
     }
     val baseAccent = MusicaUiSettings.styleAccent(preferences.styleName)
-    LaunchedEffect(dark, baseAccent) { MusicaColors.applyTheme(dark, baseAccent) }
+    remember(dark, baseAccent) { MusicaColors.applyTheme(dark, baseAccent) }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivityWindow()
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     val scheme = if (dark) {
         darkColorScheme(
             primary = MusicaColors.accent,
@@ -177,11 +216,13 @@ fun MusicaDynamicTheme(
 
 object MusicaGlassDefaults {
     val Tint = Color.White.copy(alpha = 0.07f)
-    val BorderGradient = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.18f),
-            Color.White.copy(alpha = 0.04f),
-            MusicaColors.accent.copy(alpha = 0.12f)
+    val BorderGradient: Brush
+        get() = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.04f),
+                MusicaColors.accent.copy(alpha = 0.12f)
+            )
         )
     )
 }
@@ -201,8 +242,32 @@ fun MusicaSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = MusicaColors.text, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, color = MusicaColors.text, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
         if (action != null) Text(action, color = MusicaColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+fun MusicaBackRow(
+    label: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onBack)
+            .padding(end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = null,
+            tint = MusicaColors.accent,
+            modifier = Modifier.padding(horizontal = 10.dp).size(20.dp)
+        )
+        Text(label, color = MusicaColors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -225,7 +290,7 @@ fun MusicaEmptyState(
         ) {
             Icon(icon, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(30.dp))
         }
-        Text(title, color = MusicaColors.text, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+        Text(title, color = MusicaColors.text, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp).semantics { heading() })
         Text(description, color = MusicaColors.secondary, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         if (action != null) {
             Box(Modifier.padding(top = 16.dp)) { action() }
