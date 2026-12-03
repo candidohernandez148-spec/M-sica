@@ -36,6 +36,9 @@ import com.musicaplayer.LocalMusicTrack
 import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.MusicaGlassSurface
+import com.musicaplayer.MusicaBackRow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 
 @Composable
 fun MusicaAudiobooksScreen(
@@ -52,20 +55,15 @@ fun MusicaAudiobooksScreen(
             }
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
             .toList()
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
     }
     var selectedBook by remember { mutableStateOf<String?>(null) }
     val selectedTracks = books.firstOrNull { it.first == selectedBook }?.second.orEmpty()
 
     if (selectedBook != null) {
         Column(modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().clickable { selectedBook = null }.padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MusicaColors.accent)
-                Text("Todos los audiolibros", color = MusicaColors.accent, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp)
-            }
-            Text(selectedBook.orEmpty(), color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+            MusicaBackRow("Todos los audiolibros", onBack = { selectedBook = null })
+            Text(selectedBook.orEmpty(), color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(selectedTracks, key = { it.uri.toString() }) { track ->
                     Row(
@@ -75,7 +73,7 @@ fun MusicaAudiobooksScreen(
                         Icon(Icons.Default.Book, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(track.title, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1)
+                            Text(track.artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { onPlay(track, selectedTracks) }) {
                             Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir capítulo", tint = MusicaColors.accent)
@@ -121,7 +119,7 @@ private fun AudiobookCard(
     MusicaGlassSurface(
         color = MusicaColors.surface,
         shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onOpen)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Book, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(34.dp))
