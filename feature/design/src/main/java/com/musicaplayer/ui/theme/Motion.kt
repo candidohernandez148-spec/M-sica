@@ -25,7 +25,7 @@ object Motion {
     const val DURATION_MED = 350
     const val DURATION_SLOW = 500
 
-    val Emphasized = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
     val SpringDefault = spring<Float>(dampingRatio = 0.9f, stiffness = 400f)
