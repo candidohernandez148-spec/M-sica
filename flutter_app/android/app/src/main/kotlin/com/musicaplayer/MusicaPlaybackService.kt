@@ -34,11 +34,12 @@ class MusicaPlaybackService : MediaSessionService() {
                 player?.prepare(); player?.play()
             }
             PAUSE -> player?.pause()
+            RESUME -> player?.play()
         }
         return super.onStartCommand(intent, flags, startId)
     }
     override fun onDestroy() {
         session?.release(); session = null; player?.release(); player = null; super.onDestroy()
     }
-    companion object { const val PLAY = "com.musicaplayer.PLAY"; const val PAUSE = "com.musicaplayer.PAUSE" }
+    companion object { const val PLAY = "com.musicaplayer.PLAY"; const val PAUSE = "com.musicaplayer.PAUSE"; const val RESUME = "com.musicaplayer.RESUME" }
 }
