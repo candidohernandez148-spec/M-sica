@@ -26,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<MusicTrack> get tracks => widget.tracks;
   List<MusicTrack> get recentTracks => widget.recentTracks;
+  bool get scanningLibrary => widget.scanningLibrary;
   ValueChanged<MusicTrack> get onPlay => widget.onPlay;
   VoidCallback get onLibrary => widget.onLibrary;
   ValueChanged<String> get onShortcut => widget.onShortcut;
