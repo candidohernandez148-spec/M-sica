@@ -80,8 +80,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Column(children: [
       Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
+        if (filter == 'Todo' || filter == 'Favoritos')
+          IconButton(
+            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : 'Reproducir toda la biblioteca',
+            onPressed: visible.isEmpty ? null : () => widget.onPlayPlaylist(visible),
+            icon: const Icon(Icons.play_arrow_rounded),
+          ),
         if (filter == 'Listas') IconButton(tooltip: 'Crear lista', onPressed: _createPlaylist, icon: const Icon(Icons.add)),
-        IconButton(onPressed: widget.onChooseFolder, icon: const Icon(Icons.create_new_folder_outlined)),
+        IconButton(tooltip: 'Cambiar carpeta', onPressed: widget.onChooseFolder, icon: const Icon(Icons.create_new_folder_outlined)),
       ])),
       SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: compactWidth ? 14 : 16),
         itemCount: filters.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
