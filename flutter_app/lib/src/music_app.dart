@@ -392,7 +392,7 @@ class _ShellState extends State<_Shell> {
       }
     }
     if (!mounted) return;
-    final text = lyrics?.trim();
+    final text = (lyrics ?? track.lyrics).trim();
     showModalBottomSheet<void>(context: context, isScrollControlled: true,
       builder: (context) => SafeArea(child: FractionallySizedBox(heightFactor: 0.78,
         child: Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 24), child: Column(children: [
@@ -400,9 +400,51 @@ class _ShellState extends State<_Shell> {
             IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))]),
           Text(track.title + ' · ' + track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 16),
-          Expanded(child: SingleChildScrollView(child: SelectableText(
-            text == null || text.isEmpty ? 'Este archivo no contiene letras incrustadas compatibles. Música no busca letras externas.' : text,
-            textAlign: TextAlign.center, style: const TextStyle(height: 1.7, fontSize: 16)))),
+          Expanded(child: text.isEmpty
+            ? const Center(child: Text('Este archivo no contiene letras incrustadas compatibles. Música no busca letras externas.'))
+            : ValueListenableBuilder<int>(
+                valueListenable: playbackRevision,
+                builder: (context, _, child) {
+                  final timestamp = RegExp(r'\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]');
+                  final rows = <({int? timeMs, String text})>[];
+                  for (final rawLine in text.split(RegExp(r'\\r?\\n'))) {
+                    final matches = timestamp.allMatches(rawLine).toList();
+                    if (matches.isEmpty) {
+                      if (rawLine.trim().isNotEmpty) rows.add((timeMs: null, text: rawLine.trim()));
+                      continue;
+                    }
+                    for (final match in matches) {
+                      final minute = int.tryParse(match.group(1) ?? '') ?? 0;
+                      final second = int.tryParse(match.group(2) ?? '') ?? 0;
+                      final fraction = match.group(3) ?? '0';
+                      final millis = int.tryParse(fraction.padRight(3, '0').substring(0, 3)) ?? 0;
+                      final lyricText = rawLine.substring(match.end).trim();
+                      if (lyricText.isNotEmpty) {
+                        rows.add((timeMs: minute * 60000 + second * 1000 + millis, text: lyricText));
+                      }
+                    }
+                  }
+                  if (rows.every((row) => row.timeMs == null)) {
+                    return SingleChildScrollView(child: SelectableText(text,
+                      textAlign: TextAlign.center, style: const TextStyle(height: 1.7, fontSize: 16)));
+                  }
+                  var active = -1;
+                  for (var index = 0; index < rows.length; index++) {
+                    final time = rows[index].timeMs;
+                    if (time != null && time <= positionMs) active = index;
+                  }
+                  return ListView.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                      child: Text(rows[index].text, textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: index == active ? 19 : 16,
+                          height: 1.5, fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
+                          color: index == active ? const Color(0xFFB6A0E8) : Colors.white.withValues(alpha: .62))),
+                    ),
+                  );
+                },
+              )),
         ])))),
     );
   }
