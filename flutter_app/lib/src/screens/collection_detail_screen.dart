@@ -68,18 +68,18 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 final path = snapshot.data;
                 final shape = BoxDecoration(
                   color: const Color(0xFF292631),
-                  borderRadius: BorderRadius.circular(widget.isArtist ? 88 : 18),
+                  borderRadius: BorderRadius.circular(widget.widget.isArtist ? 88 : 18),
                 );
                 if (path == null || path.isEmpty) {
                   return Container(width: 176, height: 176, decoration: shape,
-                    child: Icon(widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
+                    child: Icon(widget.widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
                       size: 86, color: const Color(0xFFD6C8F4)));
                 }
                 return ClipRRect(
-                  borderRadius: BorderRadius.circular(isArtist ? 88 : 18),
+                  borderRadius: BorderRadius.circular(widget.isArtist ? 88 : 18),
                   child: Image.file(File(path), width: 176, height: 176, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(width: 176, height: 176, decoration: shape,
-                      child: Icon(isArtist ? Icons.person_rounded : Icons.album_rounded,
+                      child: Icon(widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
                         size: 86, color: const Color(0xFFD6C8F4)))),
                 );
               },
