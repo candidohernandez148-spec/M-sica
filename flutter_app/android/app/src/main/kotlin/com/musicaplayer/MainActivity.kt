@@ -218,6 +218,17 @@ class MainActivity : FlutterActivity() {
                 uri, data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
             val previousTree = prefs.getString("tree_uri", null)
+            if (!previousTree.isNullOrBlank() && previousTree != uri.toString()) {
+                // The app's read scope is exactly the currently selected tree.
+                // Release the previous SAF grant after the new grant is secured.
+                try {
+                    contentResolver.releasePersistableUriPermission(
+                        Uri.parse(previousTree), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (error: Exception) {
+                    recordNativeDiagnostic("releasePreviousSafGrant", error)
+                }
+            }
             prefs.edit().apply {
                 if (previousTree != uri.toString()) remove("tracks_cache")
                 putString("tree_uri", uri.toString())
