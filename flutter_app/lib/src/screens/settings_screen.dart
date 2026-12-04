@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../platform/rust_engine.dart';
+import 'app_updates_panel.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -219,6 +220,8 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 22),
         _sectionTitle('Acerca de música', 'Información del reproductor'),
         _group([
+          const AppUpdatesPanel(),
+          const _Hairline(),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
             leading: const _LeadingIcon(Icons.memory_rounded),
