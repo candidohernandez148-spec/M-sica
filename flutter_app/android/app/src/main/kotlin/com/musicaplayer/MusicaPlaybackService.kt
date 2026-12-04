@@ -11,6 +11,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -44,6 +45,10 @@ class MusicaPlaybackService : MediaSessionService() {
             override fun onEvents(player: Player, events: Player.Events) {
                 persistPlaybackState()
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                recordPlaybackDiagnostic("Media3", error)
+            }
         })
         player = p
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
@@ -63,6 +68,7 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
         when (intent?.action) {
             PLAY -> {
                 val uris = intent.getStringArrayListExtra("uris")
@@ -93,7 +99,25 @@ class MusicaPlaybackService : MediaSessionService() {
             PREVIOUS -> player?.seekToPreviousMediaItem()
             SEEK -> player?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
         }
+        } catch (error: Exception) {
+            recordPlaybackDiagnostic("serviceCommand", error)
+        }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun recordPlaybackDiagnostic(component: String, error: Throwable) {
+        try {
+            val prefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
+            val events = JSONArray(prefs.getString("native_events", "[]"))
+            events.put(JSONObject().apply {
+                put("time", System.currentTimeMillis())
+                put("component", component)
+                put("error", error.toString())
+                put("stack", error.stackTraceToString())
+            })
+            while (events.length() > 100) events.remove(0)
+            prefs.edit().putString("native_events", events.toString()).apply()
+        } catch (_: Exception) { }
     }
 
     private fun buildMediaItem(uri: String, title: String, artist: String): MediaItem {
