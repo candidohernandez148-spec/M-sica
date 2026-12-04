@@ -40,16 +40,22 @@ class RustEngine {
     final nativeKey = key.toNativeUtf8();
     try {
       input.asTypedList(metadata.length).setAll(0, metadata);
-      final length = find(input, metadata.length, nativeKey, output, metadata.length);
-      if (length <= 0 || length > metadata.length) return null;
-      return utf8.decode(output.asTypedList(length), allowMalformed: true)
+      final required = find(input, metadata.length, nullptr, 0);
+      if (required <= 0 || required > metadata.length) return null;
+      final output = calloc<Uint8>(required);
+      try {
+        final length = find(input, metadata.length, nativeKey, output, required);
+        if (length <= 0 || length > required) return null;
+        return utf8.decode(output.asTypedList(length), allowMalformed: true)
           .replaceAll(r'\n', '\n')
           .replaceAll(r'\r', '\r')
           .replaceAll('\r\n', '\n')
           .replaceAll('\r', '\n');
+      } finally {
+        calloc.free(output);
+      }
     } finally {
       calloc.free(input);
-      calloc.free(output);
       calloc.free(nativeKey);
     }
   }
@@ -60,11 +66,14 @@ class RustEngine {
     // One bounded input/output allocation and one native pass replace up to
     // five separate parser calls and five 1 MiB output allocations.
     final input = calloc<Uint8>(metadata.length);
-    final output = calloc<Uint8>(metadata.length);
     try {
       input.asTypedList(metadata.length).setAll(0, metadata);
-      final length = find(input, metadata.length, output, metadata.length);
-      if (length <= 0 || length > metadata.length) return null;
+      final required = find(input, metadata.length, nullptr, 0);
+      if (required <= 0 || required > metadata.length) return null;
+      final output = calloc<Uint8>(required);
+      try {
+      final length = find(input, metadata.length, output, required);
+      if (length <= 0 || length > required) return null;
       final value = utf8.decode(output.asTypedList(length), allowMalformed: true)
           .replaceAll(r'\n', '\n')
           .replaceAll(r'\r', '\r')
@@ -72,9 +81,11 @@ class RustEngine {
           .replaceAll('\r', '\n')
           .trim();
       return value.isEmpty ? null : value;
+      } finally {
+        calloc.free(output);
+      }
     } finally {
       calloc.free(input);
-      calloc.free(output);
     }
   }
 }
