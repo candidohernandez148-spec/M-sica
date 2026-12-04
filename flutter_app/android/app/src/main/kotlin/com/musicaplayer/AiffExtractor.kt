@@ -55,26 +55,6 @@ internal class AiffExtractor : Extractor {
             false
         }
 
-private class AiffSeekMap(
-    private val dataStart: Long,
-    private val totalFrames: Long,
-    private val bytesPerFrame: Int,
-    private val sampleRate: Int,
-) : SeekMap {
-    override fun isSeekable(): Boolean = totalFrames > 0 && bytesPerFrame > 0 && sampleRate > 0
-    override fun getDurationUs(): Long =
-        Util.scaleLargeTimestamp(totalFrames, C.MICROS_PER_SECOND, sampleRate.toLong())
-
-    override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints {
-        if (!isSeekable()) return SeekMap.SeekPoints(SeekPoint.START)
-        val requestedFrame = Util.scaleLargeTimestamp(timeUs.coerceAtLeast(0L), sampleRate.toLong(), C.MICROS_PER_SECOND)
-            .coerceIn(0L, (totalFrames - 1).coerceAtLeast(0L))
-        val position = dataStart + requestedFrame * bytesPerFrame
-        val actualTime = Util.scaleLargeTimestamp(requestedFrame, C.MICROS_PER_SECOND, sampleRate.toLong())
-        return SeekMap.SeekPoints(SeekPoint(actualTime, position))
-    }
-}
-    }
 
     override fun init(output: ExtractorOutput) {
         this.output = output
@@ -236,5 +216,25 @@ private class AiffSeekMap(
         val mantissa = BigInteger(1, mantissaBytes).toDouble() / 9.223372036854776E18
         val rate = Math.scalb(mantissa, exponent - 16383)
         return if (bytes[offset].toInt() and 0x80 != 0) -rate.roundToInt() else rate.roundToInt()
+    }
+}
+
+private class AiffSeekMap(
+    private val dataStart: Long,
+    private val totalFrames: Long,
+    private val bytesPerFrame: Int,
+    private val sampleRate: Int,
+) : SeekMap {
+    override fun isSeekable(): Boolean = totalFrames > 0 && bytesPerFrame > 0 && sampleRate > 0
+    override fun getDurationUs(): Long =
+        Util.scaleLargeTimestamp(totalFrames, C.MICROS_PER_SECOND, sampleRate.toLong())
+
+    override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints {
+        if (!isSeekable()) return SeekMap.SeekPoints(SeekPoint.START)
+        val requestedFrame = Util.scaleLargeTimestamp(timeUs.coerceAtLeast(0L), sampleRate.toLong(), C.MICROS_PER_SECOND)
+            .coerceIn(0L, (totalFrames - 1).coerceAtLeast(0L))
+        val position = dataStart + requestedFrame * bytesPerFrame
+        val actualTime = Util.scaleLargeTimestamp(requestedFrame, C.MICROS_PER_SECOND, sampleRate.toLong())
+        return SeekMap.SeekPoints(SeekPoint(actualTime, position))
     }
 }
