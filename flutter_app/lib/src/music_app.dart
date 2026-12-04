@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'models/track.dart';
 import 'platform/native_bridge.dart';
+import 'platform/rust_engine.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
@@ -63,6 +64,32 @@ class _ShellState extends State<_Shell> {
     final next = (current + offset + tracks.length) % tracks.length;
     await play(tracks[next]);
   }
+  Future<void> showLyrics() async {
+    final track = playing;
+    if (track == null) return;
+    String? lyrics;
+    if (track.format.toLowerCase() == 'flac' && RustEngine.instance.available) {
+      final metadata = await NativeBridge.readFlacMetadata(track.uri);
+      if (metadata != null) {
+        lyrics = RustEngine.instance.extractFlacComment(metadata, 'LYRICS') ??
+            RustEngine.instance.extractFlacComment(metadata, 'UNSYNCEDLYRICS');
+      }
+    }
+    if (!mounted) return;
+    final text = lyrics?.trim();
+    showModalBottomSheet<void>(context: context, isScrollControlled: true,
+      builder: (context) => SafeArea(child: FractionallySizedBox(heightFactor: 0.78,
+        child: Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 24), child: Column(children: [
+          Row(children: [const Expanded(child: Text('Letras incrustadas', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),),
+            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))]),
+          Text(track.title + ' · ' + track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 16),
+          Expanded(child: SingleChildScrollView(child: SelectableText(
+            text == null || text.isEmpty ? 'Este archivo no contiene letras incrustadas compatibles. Música no busca letras externas.' : text,
+            textAlign: TextAlign.center, style: const TextStyle(height: 1.7, fontSize: 16)))),
+        ])))),
+    );
+  }
   Future<void> togglePlayback() async {
     if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
     if (mounted) setState(() => paused = !paused);
@@ -85,6 +112,7 @@ class _ShellState extends State<_Shell> {
           title: Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: 'Letras incrustadas', onPressed: showLyrics, icon: const Icon(Icons.lyrics_outlined)),
             IconButton(tooltip: 'Anterior', onPressed: () => skipTrack(-1), icon: const Icon(Icons.skip_previous)),
             IconButton(tooltip: paused ? 'Reanudar' : 'Pausar', onPressed: togglePlayback, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
             IconButton(tooltip: 'Siguiente', onPressed: () => skipTrack(1), icon: const Icon(Icons.skip_next)),
