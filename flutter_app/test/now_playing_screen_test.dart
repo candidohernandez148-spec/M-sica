@@ -140,4 +140,95 @@ void main() {
     await tester.tap(find.text('Quitar de la cola'));
     expect(removed, 1);
   });
+
+  testWidgets('el reproductor se adapta a una pantalla compacta sin desbordarse', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const track = MusicTrack(
+      uri: 'content://track/compact',
+      title: 'Una canción con un título suficientemente largo',
+      artist: 'Artista local',
+      album: 'Álbum local',
+      durationMs: 210000,
+    );
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 30000,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A continuación'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Una canción con un título suficientemente largo'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('los controles del reproductor conservan sus acciones', (tester) async {
+    const track = MusicTrack(
+      uri: 'content://track/actions',
+      title: 'Controles',
+      artist: 'Artista',
+      durationMs: 180000,
+    );
+    var toggles = 0;
+    var previous = 0;
+    var next = 0;
+    var lyrics = 0;
+    var favorites = 0;
+    var shuffle = 0;
+    int? repeat;
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () => toggles++,
+      onPrevious: () => previous++,
+      onNext: () => next++,
+      onSeek: (_) {},
+      onLyrics: () => lyrics++,
+      onFavorite: () => favorites++,
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () => shuffle++,
+      onRepeat: (value) => repeat = value,
+      onPlayQueueItem: (_) {},
+    )));
+
+    await tester.tap(find.byTooltip('Letras incrustadas'));
+    await tester.tap(find.byTooltip('Añadir a favoritos'));
+    await tester.tap(find.byTooltip('Activar aleatorio'));
+    await tester.tap(find.byTooltip('Activar repetición'));
+    await tester.tap(find.byTooltip('Anterior'));
+    await tester.tap(find.byTooltip('Siguiente'));
+    await tester.tap(find.byIcon(Icons.pause_rounded));
+
+    expect(lyrics, 1);
+    expect(favorites, 1);
+    expect(shuffle, 1);
+    expect(repeat, 1);
+    expect(previous, 1);
+    expect(next, 1);
+    expect(toggles, 1);
+  });
+
 }
