@@ -72,9 +72,11 @@ void main() {
   });
 
   testWidgets('Reproducir lista envía todas sus canciones a la cola', (tester) async {
+    // The library order is deliberately reversed; the playlist order
+    // below remains the order selected by the user.
     final tracks = [
-      const MusicTrack(uri: 'content://track/1', title: 'Primera'),
       const MusicTrack(uri: 'content://track/2', title: 'Segunda'),
+      const MusicTrack(uri: 'content://track/1', title: 'Primera'),
     ];
     List<MusicTrack>? receivedQueue;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: LibraryScreen(
