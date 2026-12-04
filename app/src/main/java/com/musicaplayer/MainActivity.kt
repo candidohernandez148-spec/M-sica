@@ -968,6 +968,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     (track.albumArtist?.takeIf { it.isNotBlank() }
                         ?: track.artist.takeIf { it.isNotBlank() })?.let(::openArtist)
                 },
+                onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
                 onOpenSection = { target ->
                     pushNavigationState()
                     activeTab = "Biblioteca"
