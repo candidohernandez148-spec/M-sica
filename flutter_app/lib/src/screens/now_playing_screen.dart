@@ -20,6 +20,7 @@ class NowPlayingScreen extends StatelessWidget {
     required this.repeatMode,
     required this.onShuffle,
     required this.onRepeat,
+    required this.onPlayQueueItem,
   });
 
   final MusicTrack track;
@@ -33,6 +34,7 @@ class NowPlayingScreen extends StatelessWidget {
   final int repeatMode;
   final VoidCallback onShuffle;
   final ValueChanged<int> onRepeat;
+  final ValueChanged<int> onPlayQueueItem;
 
   String _time(int ms) {
     final seconds = (ms ~/ 1000).clamp(0, 1 << 30);
@@ -116,7 +118,7 @@ class NowPlayingScreen extends StatelessWidget {
                   icon: const Icon(Icons.shuffle_rounded),
                 ),
                 IconButton(
-                  tooltip: repeatMode == 0 ? 'Activar repetición' : repeatMode == 1 ? 'Repetir cola' : 'Desactivar repetición',
+                  tooltip: repeatMode == 0 ? 'Activar repetición' : repeatMode == 1 ? 'Repetir canción' : 'Repetir cola',
                   onPressed: () => onRepeat((repeatMode + 1) % 3),
                   color: repeatMode == 0 ? Colors.white70 : const Color(0xFFB6A0E8),
                   icon: Icon(repeatMode == 1 ? Icons.repeat_one_rounded : Icons.repeat_rounded),
@@ -137,8 +139,36 @@ class NowPlayingScreen extends StatelessWidget {
               Row(children: [
                 const Icon(Icons.queue_music, size: 18, color: Color(0xFFB6A0E8)),
                 const SizedBox(width: 8),
-                Text('Cola · ${queue.length} canciones', style: TextStyle(color: Colors.white.withValues(alpha: .65))),
+                Text('A continuación · ${queue.length} canciones', style: TextStyle(color: Colors.white.withValues(alpha: .65))),
                   ]),
+                  const SizedBox(height: 10),
+                  if (queue.isEmpty)
+                    const Padding(padding: EdgeInsets.all(16), child: Text('La cola está vacía'))
+                  else
+                    ...queue.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final item = entry.value;
+                      final active = item.uri == track.uri;
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: item.artworkPath == null
+                              ? const ColoredBox(color: Color(0xFF292631), child: Icon(Icons.music_note_rounded, color: Color(0xFFB6A0E8)))
+                              : ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(
+                                  File(item.artworkPath!), fit: BoxFit.cover, cacheWidth: 100, cacheHeight: 100,
+                                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF292631), child: Icon(Icons.music_note_rounded)))),
+                        ),
+                        title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                              color: active ? const Color(0xFFB6A0E8) : null)),
+                        subtitle: Text(item.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                        trailing: active ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFB6A0E8), size: 18) : Text(_time(item.durationMs), style: const TextStyle(fontSize: 11)),
+                        onTap: () => onPlayQueueItem(index),
+                      );
+                    }),
                 ],
               ),
             ),
