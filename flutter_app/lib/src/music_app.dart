@@ -21,6 +21,7 @@ class MusicaApp extends StatelessWidget {
 class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
 class _ShellState extends State<_Shell> {
   int tab = 0; bool loading = true, hasFolder = false;
+  String libraryFilter = 'Todo';
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
   Set<String> favorites = <String>{};
   Map<String, List<String>> playlists = <String, List<String>>{};
@@ -70,6 +71,13 @@ class _ShellState extends State<_Shell> {
     } catch (_) { if (mounted) setState(() => loading = false); }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
+  void openLibraryShortcut(String shortcut) {
+    final filter = switch (shortcut) {
+      'Favoritos' => 'Favoritos', 'Mixes locales' => 'Listas', 'Álbumes' => 'Álbumes',
+      'Artistas' => 'Artistas', _ => 'Todo',
+    };
+    setState(() { libraryFilter = filter; tab = 2; });
+  }
   Future<void> play(MusicTrack t) async {
     final start = tracks.indexOf(t);
     final offset = start > 50 ? start - 50 : 0;
@@ -126,9 +134,9 @@ class _ShellState extends State<_Shell> {
   }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2)),
+      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut),
       SearchScreen(tracks: tracks, onPlay: play),
-      LibraryScreen(tracks: tracks, favorites: favorites, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist),
       SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: refresh),
     ];
     return Scaffold(
