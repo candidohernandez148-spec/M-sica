@@ -52,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
           trailing: SegmentedButton<int>(
             segments: const [
               ButtonSegment(value: 0, icon: Icon(Icons.repeat_one, size: 17), tooltip: 'Desactivada'),
-              ButtonSegment(value: 1, icon: Icon(Icons.repeat_one_on, size: 17), tooltip: 'Canción'),
+              ButtonSegment(value: 1, icon: Icon(Icons.music_note, size: 17), tooltip: 'Canción'),
               ButtonSegment(value: 2, icon: Icon(Icons.repeat, size: 17), tooltip: 'Cola'),
             ],
             selected: {repeatMode},
