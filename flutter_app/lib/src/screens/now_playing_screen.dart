@@ -28,6 +28,8 @@ class NowPlayingScreen extends StatelessWidget {
     this.onMoveQueueItem,
   });
 
+  static const _accent = Color(0xFFB6A0E8);
+
   final MusicTrack track;
   final List<MusicTrack> queue;
   final int currentQueueIndex;
@@ -48,176 +50,345 @@ class NowPlayingScreen extends StatelessWidget {
   String _time(int ms) {
     final seconds = (ms ~/ 1000).clamp(0, 1 << 30);
     final minutes = seconds ~/ 60;
-    return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
+    return minutes.toString() + ':' + (seconds % 60).toString().padLeft(2, '0');
+  }
+
+  Widget _topAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: .075),
+        shape: const CircleBorder(),
+        minimumSize: const Size(42, 42),
+      ),
+      icon: Icon(icon, size: 23),
+    );
   }
 
   Widget _positionControls(int rawPosition, int duration) {
-    final position = rawPosition.clamp(0, duration > 0 ? duration : 1).toInt();
-    return Column(children: [
-      Slider(
-        value: position.toDouble(),
-        max: (duration > 0 ? duration : 1).toDouble(),
-        onChanged: duration > 0 ? (value) => onSeek(value.round()) : null,
+    final safeDuration = duration > 0 ? duration : 1;
+    final position = rawPosition.clamp(0, safeDuration).toInt();
+    return Column(
+      children: [
+        SliderTheme(
+          data: SliderThemeData(
+            trackHeight: 3,
+            activeTrackColor: _accent,
+            inactiveTrackColor: Colors.white.withValues(alpha: .18),
+            thumbColor: Colors.white,
+            overlayColor: _accent.withValues(alpha: .16),
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+          ),
+          child: Slider(
+            value: position.toDouble(),
+            max: safeDuration.toDouble(),
+            onChanged: duration > 0 ? (value) => onSeek(value.round()) : null,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(_time(position), style: const TextStyle(fontSize: 11, color: Colors.white60)),
+              Text(_time(duration), style: const TextStyle(fontSize: 11, color: Colors.white60)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _queueRow(int index, MusicTrack item) {
+    final active = index == currentQueueIndex;
+    final artwork = item.artworkPath;
+    return Container(
+      key: ValueKey('queue-track-' + index.toString() + '-' + item.uri),
+      margin: const EdgeInsets.only(bottom: 7),
+      decoration: BoxDecoration(
+        color: active ? _accent.withValues(alpha: .12) : Colors.white.withValues(alpha: .035),
+        borderRadius: BorderRadius.circular(14),
+        border: active ? Border.all(color: _accent.withValues(alpha: .24)) : null,
       ),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(_time(position), style: const TextStyle(fontSize: 12)),
-        Text(_time(duration), style: const TextStyle(fontSize: 12)),
-      ]),
-    ]);
+      child: ListTile(
+        dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        leading: SizedBox(
+          width: 44,
+          height: 44,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: artwork == null
+                ? const ColoredBox(
+                    color: Color(0xFF292631),
+                    child: Icon(Icons.music_note_rounded, color: _accent),
+                  )
+                : Image.file(
+                    File(artwork),
+                    fit: BoxFit.cover,
+                    cacheWidth: 112,
+                    cacheHeight: 112,
+                    errorBuilder: (_, __, ___) => const ColoredBox(
+                      color: Color(0xFF292631),
+                      child: Icon(Icons.music_note_rounded, color: _accent),
+                    ),
+                  ),
+          ),
+        ),
+        title: Text(
+          item.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? _accent : Colors.white,
+          ),
+        ),
+        subtitle: Text(
+          item.artist,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11, color: Colors.white60),
+        ),
+        trailing: active
+            ? const Icon(Icons.graphic_eq_rounded, color: _accent, size: 20)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_time(item.durationMs), style: const TextStyle(fontSize: 11, color: Colors.white54)),
+                  PopupMenuButton<String>(
+                    tooltip: 'Opciones de cola',
+                    icon: const Icon(Icons.more_vert_rounded, size: 19, color: Colors.white70),
+                    onSelected: (action) {
+                      if (action == 'remove') onRemoveQueueItem?.call(index);
+                      if (action == 'up' && index > 0) onMoveQueueItem?.call(index, index - 1);
+                      if (action == 'down' && index < queue.length - 1) onMoveQueueItem?.call(index, index + 1);
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('Mover arriba')),
+                      PopupMenuItem(value: 'down', enabled: index < queue.length - 1, child: const Text('Mover abajo')),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: 'remove', child: Text('Quitar de la cola')),
+                    ],
+                  ),
+                ],
+              ),
+        onTap: () => onPlayQueueItem(index),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final duration = track.durationMs > 0 ? track.durationMs : 1;
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
-        title: const Column(children: [
-          Text('REPRODUCIENDO DESDE', style: TextStyle(fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
-          Text('Tu biblioteca', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        ]),
-        centerTitle: true,
-        actions: [IconButton(tooltip: 'Letras incrustadas', onPressed: onLyrics, icon: const Icon(Icons.lyrics_outlined))],
-      ),
+      backgroundColor: const Color(0xFF090A0D),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF25212F), Color(0xFF121318), Color(0xFF090A0C)])),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF292435), Color(0xFF15151D), Color(0xFF090A0D)],
+            stops: [0, .46, 1],
+          ),
+        ),
         child: SafeArea(
           child: LayoutBuilder(
-          builder: (context, constraints) {
-            final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 24.0;
-            final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
-                .clamp(0.0, constraints.maxHeight * 0.39)
-                .clamp(0.0, 340.0)
-                .toDouble();
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 18),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: (constraints.maxHeight - 30).clamp(0.0, constraints.maxHeight).toDouble()),
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 380 || constraints.maxHeight < 700;
+              final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 22.0;
+              final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
+                  .clamp(0.0, (constraints.maxHeight * (compact ? .34 : .39))
+                      .clamp(0.0, 360.0).toDouble())
+                  .toDouble();
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 24),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Row(
+                      children: [
+                        _topAction(
+                          icon: Icons.keyboard_arrow_down_rounded,
+                          tooltip: 'Cerrar reproductor',
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                        const Expanded(
+                          child: Column(
+                            children: [
+                              Text(
+                                'REPRODUCIENDO DESDE',
+                                style: TextStyle(fontSize: 9, letterSpacing: 1.5, fontWeight: FontWeight.w800, color: Colors.white60),
+                              ),
+                              SizedBox(height: 3),
+                              Text('Tu biblioteca', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                        _topAction(
+                          icon: Icons.lyrics_outlined,
+                          tooltip: 'Letras incrustadas',
+                          onPressed: onLyrics,
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: compact ? 18 : 26),
                     Center(
-                      child: SizedBox(
+                      child: Container(
                         width: artworkSize,
                         height: artworkSize,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(color: Colors.black.withValues(alpha: .42), blurRadius: 30, offset: const Offset(0, 16)),
+                            BoxShadow(color: _accent.withValues(alpha: .08), blurRadius: 28, spreadRadius: 1),
+                          ],
+                        ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(22),
                           child: track.artworkPath == null
-                            ? Container(color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))
-                            : Image.file(File(track.artworkPath!), fit: BoxFit.cover, cacheWidth: 680, cacheHeight: 680,
-                                errorBuilder: (_, __, ___) => Container(
-                                  color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))),
+                              ? const ColoredBox(
+                                  color: Color(0xFF292631),
+                                  child: Icon(Icons.album_rounded, size: 110, color: _accent),
+                                )
+                              : Image.file(
+                                  File(track.artworkPath!),
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 720,
+                                  cacheHeight: 720,
+                                  errorBuilder: (_, __, ___) => const ColoredBox(
+                                    color: Color(0xFF292631),
+                                    child: Icon(Icons.album_rounded, size: 110, color: _accent),
+                                  ),
+                                ),
                         ),
                       ),
                     ),
-                    SizedBox(height: constraints.maxHeight < 650 ? 16 : 24),
-              Row(children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 5),
-                  Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 16, color: Colors.white.withValues(alpha: .68))),
-                  if (track.album.isNotEmpty) Text(track.album, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: .45))),
-                ])),
-                IconButton(onPressed: onFavorite, tooltip: isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
-                  icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border,
-                    color: isFavorite ? const Color(0xFFE58DA8) : Colors.white, size: 28)),
-              ]),
-              const SizedBox(height: 20),
-              if (positionListenable == null)
-                _positionControls(positionMs, track.durationMs)
-              else
-                ValueListenableBuilder<int>(
-                  valueListenable: positionListenable!,
-                  builder: (context, livePosition, child) =>
-                      _positionControls(livePosition, track.durationMs),
-                ),
-              const SizedBox(height: 10),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                IconButton(
-                  tooltip: shuffleEnabled ? 'Desactivar aleatorio' : 'Activar aleatorio',
-                  onPressed: onShuffle,
-                  color: shuffleEnabled ? const Color(0xFFB6A0E8) : Colors.white70,
-                  icon: const Icon(Icons.shuffle_rounded),
-                ),
-                IconButton(
-                  tooltip: repeatMode == 0 ? 'Activar repetición' : repeatMode == 1 ? 'Repetir canción' : 'Repetir cola',
-                  onPressed: () => onRepeat((repeatMode + 1) % 3),
-                  color: repeatMode == 0 ? Colors.white70 : const Color(0xFFB6A0E8),
-                  icon: Icon(repeatMode == 1 ? Icons.repeat_one_rounded : Icons.repeat_rounded),
-                ),
-              ]),
-              const SizedBox(height: 4),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                IconButton(onPressed: onPrevious, iconSize: 34, icon: const Icon(Icons.skip_previous_rounded)),
-                FilledButton(
-                  onPressed: onToggle,
-                  style: FilledButton.styleFrom(shape: const CircleBorder(), padding: const EdgeInsets.all(18),
-                    backgroundColor: const Color(0xFFB6A0E8), foregroundColor: const Color(0xFF17141D)),
-                  child: Icon(isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 38),
-                ),
-                IconButton(onPressed: onNext, iconSize: 34, icon: const Icon(Icons.skip_next_rounded)),
-              ]),
-              const SizedBox(height: 18),
-              Row(children: [
-                const Icon(Icons.queue_music, size: 18, color: Color(0xFFB6A0E8)),
-                const SizedBox(width: 8),
-                Text('A continuación · ${queue.length} canciones', style: TextStyle(color: Colors.white.withValues(alpha: .65))),
-                  ]),
-                  const SizedBox(height: 10),
-                  if (queue.isEmpty)
-                    const Padding(padding: EdgeInsets.all(16), child: Text('La cola está vacía'))
-                  else
-                    ...queue.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final item = entry.value;
-                      final active = index == currentQueueIndex;
-                      return ListTile(
-                        key: ValueKey('queue-track-$index-${item.uri}'),
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: item.artworkPath == null
-                              ? const ColoredBox(color: Color(0xFF292631), child: Icon(Icons.music_note_rounded, color: Color(0xFFB6A0E8)))
-                              : ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(
-                                  File(item.artworkPath!), fit: BoxFit.cover, cacheWidth: 100, cacheHeight: 100,
-                                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF292631), child: Icon(Icons.music_note_rounded)))),
-                        ),
-                        title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                              color: active ? const Color(0xFFB6A0E8) : null)),
-                        subtitle: Text(item.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                        trailing: active
-                            ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFB6A0E8), size: 18)
-                            : Row(mainAxisSize: MainAxisSize.min, children: [
-                                Text(_time(item.durationMs), style: const TextStyle(fontSize: 11)),
-                                PopupMenuButton<String>(
-                                  tooltip: 'Opciones de cola',
-                                  icon: const Icon(Icons.more_vert_rounded, size: 19),
-                                  onSelected: (action) {
-                                    if (action == 'remove') onRemoveQueueItem?.call(index);
-                                    if (action == 'up' && index > 0) onMoveQueueItem?.call(index, index - 1);
-                                    if (action == 'down' && index < queue.length - 1) onMoveQueueItem?.call(index, index + 1);
-                                  },
-                                  itemBuilder: (_) => [
-                                    PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('Mover arriba')),
-                                    PopupMenuItem(value: 'down', enabled: index < queue.length - 1, child: const Text('Mover abajo')),
-                                    const PopupMenuDivider(),
-                                    const PopupMenuItem(value: 'remove', child: Text('Quitar de la cola')),
-                                  ],
+                    SizedBox(height: compact ? 20 : 26),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                track.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: compact ? 20 : 23, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.35),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                track.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 15, color: Colors.white.withValues(alpha: .76)),
+                              ),
+                              if (track.album.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  track.album,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: .48)),
                                 ),
-                              ]),
-                        onTap: () => onPlayQueueItem(index),
-                      );
-                    }),
-                ],
-              ),
-            ),
-            );
-          },
+                              ],
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
+                          onPressed: onFavorite,
+                          style: IconButton.styleFrom(
+                            foregroundColor: isFavorite ? const Color(0xFFE58DA8) : Colors.white,
+                            minimumSize: const Size(48, 48),
+                          ),
+                          icon: Icon(isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 28),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    if (positionListenable == null)
+                      _positionControls(positionMs, track.durationMs)
+                    else
+                      ValueListenableBuilder<int>(
+                        valueListenable: positionListenable!,
+                        builder: (context, livePosition, child) => _positionControls(livePosition, track.durationMs),
+                      ),
+                    const SizedBox(height: 15),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          tooltip: shuffleEnabled ? 'Desactivar aleatorio' : 'Activar aleatorio',
+                          onPressed: onShuffle,
+                          color: shuffleEnabled ? _accent : Colors.white70,
+                          icon: const Icon(Icons.shuffle_rounded, size: 22),
+                        ),
+                        IconButton(
+                          tooltip: 'Anterior',
+                          onPressed: onPrevious,
+                          iconSize: 34,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                        ),
+                        FilledButton(
+                          onPressed: onToggle,
+                          style: FilledButton.styleFrom(
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.all(compact ? 15 : 18),
+                            backgroundColor: _accent,
+                            foregroundColor: const Color(0xFF17141D),
+                            elevation: 4,
+                          ),
+                          child: Icon(isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: compact ? 34 : 38),
+                        ),
+                        IconButton(
+                          tooltip: 'Siguiente',
+                          onPressed: onNext,
+                          iconSize: 34,
+                          icon: const Icon(Icons.skip_next_rounded),
+                        ),
+                        IconButton(
+                          tooltip: repeatMode == 0 ? 'Activar repetición' : repeatMode == 1 ? 'Repetir canción' : 'Repetir cola',
+                          onPressed: () => onRepeat((repeatMode + 1) % 3),
+                          color: repeatMode == 0 ? Colors.white70 : _accent,
+                          icon: Icon(repeatMode == 1 ? Icons.repeat_one_rounded : Icons.repeat_rounded, size: 22),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        const Icon(Icons.queue_music_rounded, size: 19, color: _accent),
+                        const SizedBox(width: 9),
+                        const Expanded(
+                          child: Text('A continuación', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        ),
+                        Text(
+                          queue.isEmpty ? 'Cola vacía' : (currentQueueIndex + 1).toString() + ' de ' + queue.length.toString(),
+                          style: const TextStyle(fontSize: 11, color: Colors.white54, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 11),
+                    if (queue.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .045), borderRadius: BorderRadius.circular(14)),
+                        child: const Text('La cola está vacía', style: TextStyle(color: Colors.white60)),
+                      )
+                    else
+                      ...queue.asMap().entries.map((entry) => _queueRow(entry.key, entry.value)),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
