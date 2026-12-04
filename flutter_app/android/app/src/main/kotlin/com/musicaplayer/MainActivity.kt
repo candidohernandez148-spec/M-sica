@@ -591,8 +591,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun flacMetadataFallback(
-        file: DocumentFile, comments: Map<String, String>, modified: Long, size: Long
+    private fun embeddedMetadataFallback(
+        file: DocumentFile, extension: String, comments: Map<String, String>,
+        modified: Long, size: Long
     ): JSONObject? {
         if (comments.isEmpty()) return null
         fun tag(vararg keys: String): String? =
@@ -603,7 +604,7 @@ class MainActivity : FlutterActivity() {
             put("artist", tag("ARTIST") ?: "Artista desconocido")
             put("album", tag("ALBUM") ?: "Álbum desconocido")
             put("durationMs", 0)
-            put("format", "flac")
+            put("format", extension)
             put("year", tag("DATE", "YEAR", "ORIGINALDATE") ?: "")
             put("genre", tag("GENRE") ?: "")
             put("albumArtist", tag("ALBUMARTIST", "ALBUM_ARTIST", "ENSEMBLE") ?: "")
@@ -620,7 +621,7 @@ class MainActivity : FlutterActivity() {
             put("discTotal", tag("DISCTOTAL", "TOTALDISCS") ?: "")
             put("bpm", tag("BPM", "TEMPO") ?: "")
             put("label", tag("LABEL", "PUBLISHER") ?: "")
-            put("catalogNumber", tag("CATALOGNUMBER", "CATALOGNUMBER", "CATALOG") ?: "")
+            put("catalogNumber", tag("CATALOGNUMBER", "CATALOG") ?: "")
             put("barcode", tag("BARCODE", "UPC", "EAN") ?: "")
             put("tags", JSONObject(comments))
             put("modified", modified)
@@ -664,7 +665,7 @@ class MainActivity : FlutterActivity() {
                 var offset = 0
                 if (flags and 0x40 != 0 && body.size >= 4) {
                     val extendedSize = if (major == 4) synchsafe(body, 0)
-                        else ByteBuffer.wrap(body, 0, 4).order(ByteOrder.BIG_ENDIAN).int
+                        else java.nio.ByteBuffer.wrap(body, 0, 4).order(java.nio.ByteOrder.BIG_ENDIAN).int
                     if (extendedSize > 0) {
                         offset = if (major == 4) extendedSize else 4 + extendedSize
                     }
@@ -686,8 +687,8 @@ class MainActivity : FlutterActivity() {
                                 (body[offset + 5].toInt() and 0xff)
                         }
                         major == 4 -> synchsafe(body, offset + 4)
-                        else -> ByteBuffer.wrap(body, offset + 4, 4)
-                            .order(ByteOrder.BIG_ENDIAN).int
+                        else -> java.nio.ByteBuffer.wrap(body, offset + 4, 4)
+                            .order(java.nio.ByteOrder.BIG_ENDIAN).int
                     }
                     if (frameSize <= 0 || frameSize > body.size - offset - headerLength) break
                     val frameStart = offset + headerLength
@@ -741,10 +742,12 @@ class MainActivity : FlutterActivity() {
                         }
                         "COMM", "COM" -> parseId3Comment(frame)?.let { result["COMMENT"] = it }
                     }
-                    result[frameId] = when (frameId) {
-                        "USLT", "ULT" -> result["UNSYNCEDLYRICS"].orEmpty()
-                        "SYLT", "SLT" -> result["SYNCEDLYRICS"].orEmpty()
-                        else -> result[frameId].orEmpty()
+                    if (frameId == "USLT" || frameId == "ULT") {
+                        result[frameId] = result["UNSYNCEDLYRICS"].orEmpty()
+                    } else if (frameId == "SYLT" || frameId == "SLT") {
+                        result[frameId] = result["SYNCEDLYRICS"].orEmpty()
+                    } else if (frameId.startsWith("T") && frameId != "TXXX" && frameId != "TXX") {
+                        result[frameId] = decodeId3Text(frame).orEmpty()
                     }
                 }
                 result
@@ -913,9 +916,7 @@ class MainActivity : FlutterActivity() {
                 put("size", size)
             }
         } catch (error: Exception) {
-            val fallback = if (extension == "flac") {
-                flacMetadataFallback(file, embeddedTags, modified, size)
-            } else null
+            val fallback = embeddedMetadataFallback(file, extension, embeddedTags, modified, size)
             if (fallback == null) recordNativeDiagnostic("readTrackMetadata", error)
             fallback
         } finally {
