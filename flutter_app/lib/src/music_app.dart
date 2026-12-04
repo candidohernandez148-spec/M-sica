@@ -45,8 +45,9 @@ class _ShellState extends State<_Shell> {
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
   Future<void> play(MusicTrack t) async {
     final start = tracks.indexOf(t);
-    final queue = tracks.take(100).toList();
-    final index = start >= 0 && start < queue.length ? start : 0;
+    final offset = start > 50 ? start - 50 : 0;
+    final queue = tracks.skip(offset).take(100).toList();
+    final index = start >= 0 ? start - offset : 0;
     if (queue.isEmpty) return;
     await NativeBridge.playQueue(queue, index);
     if (mounted) setState(() { playing = t; paused = false; });
