@@ -57,7 +57,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _trackTile(MusicTrack track) => ListTile(
     leading: const Icon(Icons.music_note, color: Color(0xFFB6A0E8)),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text('${track.artist} · ${track.album}', maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
       Text(track.format.toUpperCase()),
       IconButton(tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
