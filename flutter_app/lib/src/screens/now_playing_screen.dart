@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
@@ -219,16 +220,51 @@ class NowPlayingScreen extends StatelessWidget {
             onPrevious();
           }
         },
-        child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF292435), Color(0xFF15151D), Color(0xFF090A0D)],
-            stops: [0, .46, 1],
-          ),
-        ),
-        child: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF292435), Color(0xFF15151D), Color(0xFF090A0D)],
+                  stops: [0, .46, 1],
+                ),
+              ),
+            ),
+            if (track.artworkPath != null && track.artworkPath!.isNotEmpty)
+              Positioned.fill(
+                child: Image.file(
+                  File(track.artworkPath!),
+                  key: const ValueKey('player-background-artwork'),
+                  fit: BoxFit.cover,
+                  cacheWidth: 360,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            if (track.artworkPath != null && track.artworkPath!.isNotEmpty)
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xD9090A0D),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: .48),
+                          const Color(0xB8090A0D),
+                          const Color(0xF2090A0D),
+                        ],
+                        stops: const [0, .48, 1],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 380 || constraints.maxHeight < 700;
@@ -422,6 +458,7 @@ class NowPlayingScreen extends StatelessWidget {
             },
           ),
         ),
+          ],
         ),
       ),
     );
