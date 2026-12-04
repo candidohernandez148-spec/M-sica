@@ -25,8 +25,8 @@ void main() {
       trackNumber: 1,
     );
 
-    await tester.view.setPhysicalSize(const Size(900, 1400));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -75,7 +75,7 @@ void main() {
 
     expect(find.text('Género'), findsOneWidget);
     expect(find.text('Ambient'), findsOneWidget);
-    expect(find.text('1 canciones · Género local'), findsOneWidget);
+    expect(find.text('1 canción · Género local'), findsOneWidget);
     expect(find.text('Álbum'), findsNothing);
   });
 }
