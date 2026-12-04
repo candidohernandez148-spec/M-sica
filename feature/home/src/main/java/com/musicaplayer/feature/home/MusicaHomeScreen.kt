@@ -166,7 +166,7 @@ fun MusicaHomeScreen(
                                         .clickable(role = Role.Button) {
                                             when (shortcut) {
                                                 "Favoritos" -> onOpenSection("Favoritos")
-                                                "Mixes diarios" -> dailyPlaylists.firstOrNull()?.tracks?.let(onPlayPlaylist)
+                                                "Mixes diarios" -> selectedHomeFilter = "Mixes diarios"
                                                 "Recientes" -> if (recentTracks.isNotEmpty()) onPlayPlaylist(recentTracks)
                                                 "Álbumes" -> onOpenSection("Álbumes")
                                                 "Artistas" -> onOpenSection("Artistas")
@@ -206,8 +206,26 @@ fun MusicaHomeScreen(
                 item {
                     MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
-                            Text("Preparando tus selecciones diarias…", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
+                            if (scanning) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(
+                                    if (scanning) "Preparando tus selecciones diarias…" else "Aún no hay mixes disponibles",
+                                    color = MusicaColors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (scanning) "Estamos organizando tu música local." else "Añade más canciones o completa sus etiquetas para crear selecciones con tu biblioteca.",
+                                    color = MusicaColors.secondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.padding(top = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
