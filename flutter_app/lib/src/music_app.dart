@@ -417,8 +417,10 @@ class _ShellState extends State<_Shell> {
     ));
   }
   @override Widget build(BuildContext context) {
+    final tracksByUri = <String, MusicTrack>{for (final track in tracks) track.uri: track};
+    final recentTracks = recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: recentTracks, onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
       SearchScreen(
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
