@@ -1,3 +1,13 @@
+import 'dart:convert';
+
+Map<String, String> _readTags(Object? value) {
+  try {
+    final decoded = value is String ? jsonDecode(value) : value;
+    if (decoded is Map) return decoded.map((key, item) => MapEntry(key.toString(), item.toString()));
+  } catch (_) {}
+  return const <String, String>{};
+}
+
 int _readInt(Object? value) {
   if (value is int) return value;
   if (value is num) return value.toInt();
@@ -8,13 +18,23 @@ int _readInt(Object? value) {
 class MusicTrack {
   const MusicTrack({required this.uri, required this.title, this.artist = 'Artista desconocido',
     this.album = 'Álbum desconocido', this.durationMs = 0, this.format = '',
-    this.year = '', this.genre = '', this.albumArtist = '', this.trackNumber = 0, this.artworkPath});
+    this.year = '', this.genre = '', this.albumArtist = '', this.trackNumber = 0, this.artworkPath,
+    this.isrc = '', this.composer = '', this.lyricist = '', this.lyrics = '', this.comment = '',
+    this.publisher = '', this.copyright = '', this.trackTotal = '', this.discNumber = '',
+    this.discTotal = '', this.bpm = '', this.label = '', this.catalogNumber = '', this.barcode = '',
+    this.tags = const <String, String>{}});
   final String uri, title, artist, album, format, year, genre, albumArtist;
+  final String isrc, composer, lyricist, lyrics, comment, publisher, copyright;
+  final String trackTotal, discNumber, discTotal, bpm, label, catalogNumber, barcode;
+  final Map<String, String> tags;
   final int durationMs, trackNumber;
   final String? artworkPath;
   MusicTrack copyWithArtwork(String? path) => MusicTrack(uri: uri, title: title, artist: artist,
     album: album, durationMs: durationMs, format: format, year: year, genre: genre,
-    albumArtist: albumArtist, trackNumber: trackNumber, artworkPath: path);
+    albumArtist: albumArtist, trackNumber: trackNumber, artworkPath: path,
+    isrc: isrc, composer: composer, lyricist: lyricist, lyrics: lyrics, comment: comment,
+    publisher: publisher, copyright: copyright, trackTotal: trackTotal, discNumber: discNumber,
+    discTotal: discTotal, bpm: bpm, label: label, catalogNumber: catalogNumber, barcode: barcode, tags: tags);
   factory MusicTrack.fromMap(Map<Object?, Object?> m) => MusicTrack(
     uri: m['uri'] as String? ?? '', title: m['title'] as String? ?? 'Sin título',
     artist: m['artist'] as String? ?? 'Artista desconocido',
@@ -25,5 +45,13 @@ class MusicTrack {
     albumArtist: (m['albumArtist'] ?? m['album_artist']) as String? ?? '',
     trackNumber: _readInt(m['trackNumber'] ?? m['track_number']),
     artworkPath: (m['artworkPath'] ?? m['artwork_path']) as String?,
+    isrc: m['isrc'] as String? ?? '', composer: m['composer'] as String? ?? '',
+    lyricist: m['lyricist'] as String? ?? '', lyrics: m['lyrics'] as String? ?? '',
+    comment: m['comment'] as String? ?? '', publisher: m['publisher'] as String? ?? '',
+    copyright: m['copyright'] as String? ?? '', trackTotal: m['trackTotal'] as String? ?? '',
+    discNumber: m['discNumber'] as String? ?? '', discTotal: m['discTotal'] as String? ?? '',
+    bpm: m['bpm'] as String? ?? '', label: m['label'] as String? ?? '',
+    catalogNumber: m['catalogNumber'] as String? ?? '', barcode: m['barcode'] as String? ?? '',
+    tags: _readTags(m['tags'] ?? m['tags_json']),
   );
 }
