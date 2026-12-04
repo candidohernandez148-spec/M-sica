@@ -50,9 +50,23 @@ class NativeBridge {
         'artists': tracks.map((t) => t.artist).toList(),
         'index': startIndex,
       }));
-  static Future<String?> loadArtwork(String uri) =>
-      DiagnosticsService.instance.measure('loadArtwork', () =>
-        _channel.invokeMethod<String>('loadArtwork', {'uri': uri}));
+  // Coalesce concurrent requests for the same track. Rebuilding Home, Search,
+  // and the mini player must not trigger multiple native bitmap decodes at once.
+  static final Map<String, Future<String?>> _artworkLoads = <String, Future<String?>>{};
+
+  static Future<String?> loadArtwork(String uri) {
+    final inFlight = _artworkLoads[uri];
+    if (inFlight != null) return inFlight;
+
+    final request = DiagnosticsService.instance.measure(
+      'loadArtwork',
+      () => _channel.invokeMethod<String>('loadArtwork', {'uri': uri}),
+    );
+    _artworkLoads[uri] = request;
+    return request.whenComplete(() {
+      if (identical(_artworkLoads[uri], request)) _artworkLoads.remove(uri);
+    });
+  }
   static Future<Uint8List?> readFlacMetadata(String uri) =>
       DiagnosticsService.instance.measure('readFlacMetadata', () =>
         _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri}));
