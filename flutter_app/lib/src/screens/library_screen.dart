@@ -5,10 +5,11 @@ import '../data/local_music_database.dart';
 import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
+  const LibraryScreen({super.key, required this.tracks, this.scanningLibrary = false, required this.favorites, required this.initialFilter,
     required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder, this.onAddToQueue, this.onFilterChanged,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
+  final bool scanningLibrary;
   final Set<String> favorites;
   final String initialFilter;
   final Map<String, List<String>> playlists;
@@ -109,9 +110,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ? '${visible.length} canciones · ${filter}' : '${widget.tracks.length} canciones · Local',
           style: Theme.of(context).textTheme.labelLarge))),
       Expanded(child: widget.tracks.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.folder_open, size: 44), const SizedBox(height: 12), const Text('No hay canciones todavía'),
-        const Text('Elige la carpeta de música o tarjeta SD.', textAlign: TextAlign.center),
-        FilledButton.icon(onPressed: widget.onChooseFolder, icon: const Icon(Icons.folder), label: const Text('Elegir carpeta')),
+        Icon(widget.scanningLibrary ? Icons.sync_rounded : Icons.folder_open, size: 44), const SizedBox(height: 12),
+        Text(widget.scanningLibrary ? 'Buscando canciones…' : 'No hay canciones todavía'),
+        Text(widget.scanningLibrary
+          ? 'Estamos leyendo la carpeta seleccionada. No cierres la aplicación.'
+          : 'Elige la carpeta de música o tarjeta SD.', textAlign: TextAlign.center),
+        if (widget.scanningLibrary) const Padding(
+          padding: EdgeInsets.only(top: 14, left: 36, right: 36),
+          child: LinearProgressIndicator(minHeight: 2),
+        ) else FilledButton.icon(onPressed: widget.onChooseFolder, icon: const Icon(Icons.folder), label: const Text('Elegir carpeta')),
       ])) : filter == 'Listas' ? _playlistList()
         : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
           ? _collectionList()
