@@ -72,6 +72,27 @@ void main() {
     expect(arguments['albums'], ['Álbum local']);
   });
 
+  test('añadir a la cola envía la pista sin reconstruir la cola actual', () async {
+    MethodCall? received;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      received = call;
+      return null;
+    });
+
+    await NativeBridge.addToQueue(const MusicTrack(
+      uri: 'content://music/new.flac', title: 'Nueva',
+      artist: 'Artista nuevo', album: 'Álbum nuevo',
+    ));
+
+    expect(received?.method, 'addToQueue');
+    final args = Map<Object?, Object?>.from(received!.arguments as Map);
+    expect(args['uri'], 'content://music/new.flac');
+    expect(args['title'], 'Nueva');
+    expect(args['artist'], 'Artista nuevo');
+    expect(args['album'], 'Álbum nuevo');
+  });
+
   test('la actualización de cola conserva posición y modo de reproducción', () async {
     MethodCall? received;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
