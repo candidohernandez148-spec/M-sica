@@ -508,7 +508,7 @@ class _QueueArtworkState extends State<_QueueArtwork> {
       if (path == null || path.isEmpty) {
         return const ColoredBox(
           color: Color(0xFF292631),
-          child: Icon(Icons.music_note_rounded, color: _accent),
+          child: Icon(Icons.music_note_rounded, color: Color(0xFFB6A0E8)),
         );
       }
       return Image.file(
@@ -518,7 +518,7 @@ class _QueueArtworkState extends State<_QueueArtwork> {
         cacheHeight: 112,
         errorBuilder: (_, __, ___) => const ColoredBox(
           color: Color(0xFF292631),
-          child: Icon(Icons.music_note_rounded, color: _accent),
+          child: Icon(Icons.music_note_rounded, color: Color(0xFFB6A0E8)),
         ),
       );
     }
