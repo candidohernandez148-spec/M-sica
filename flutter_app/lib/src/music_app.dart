@@ -394,6 +394,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> syncPlaybackSnapshot() async {
     if (syncingPlayback) return;
     final diagnosticsWatch = Stopwatch()..start();
+    final miniRestoreWatch = Stopwatch()..start();
     syncingPlayback = true;
     try {
       final snapshot = await NativeBridge.playbackSnapshot();
@@ -493,6 +494,14 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         });
         positionNotifier.value = positionMs;
         if (!sameTrack) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            miniRestoreWatch.stop();
+            DiagnosticsService.instance.record(
+              'completed', operation: 'miniPlayerRestored',
+              durationMs: miniRestoreWatch.elapsedMilliseconds,
+              details: <String, Object?>{'queueSize': queue.length},
+            );
+          });
           // Persist recents off the playback-poll path. A slow SD-card/SQLite
           // write must not hold the snapshot lock or delay the next poll.
           unawaited(NativeBridge.saveRecentUris(nextRecentUris).catchError(
@@ -642,7 +651,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         );
       }
 
-      final artwork = await loadArtwork(selected.uri);
+      final artwork = await DiagnosticsService.instance.measure(
+        'miniPlayerArtwork', () => loadArtwork(selected.uri),
+      );
       if (mounted &&
           requestId == playRequestGeneration &&
           playing?.uri == selected.uri &&
