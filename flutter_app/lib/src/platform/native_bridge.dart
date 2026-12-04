@@ -67,15 +67,15 @@ class NativeBridge {
       // Vorbis Comment fields. Small batches bound concurrent reads and memory.
       // Keep Android's metadata whenever Rust is unavailable or a file is invalid.
       if (RustEngine.instance.available) {
-        final flacRows = rawRows.where((row) =>
-            row['format']?.toString().toLowerCase() == 'flac' &&
+        final rustRows = rawRows.where((row) =>
+            const {'flac', 'ogg', 'opus', 'wav'}.contains(row['format']?.toString().toLowerCase()) &&
             row['metadataNeedsRust'] == true &&
             row['uri']?.toString().isNotEmpty == true).toList();
-        for (var start = 0; start < flacRows.length; start += 3) {
-          final batch = flacRows.skip(start).take(3);
+        for (var start = 0; start < rustRows.length; start += 3) {
+          final batch = rustRows.skip(start).take(3);
           await Future.wait(batch.map((row) async {
             try {
-              final bytes = await readFlacMetadata(row['uri'].toString());
+              final bytes = await readRustMetadata(row['uri'].toString(), row['format'].toString());
               if (bytes == null || bytes.isEmpty) return;
               final tags = RustEngine.instance.extractFlacTags(bytes);
               if (tags.isEmpty) return;
@@ -102,7 +102,7 @@ class NativeBridge {
               }
             } catch (error, stack) {
               DiagnosticsService.instance.captureError(
-                error, stack, source: 'rust_flac_metadata',
+                error, stack, source: 'rust_embedded_metadata',
               );
             }
           }));
@@ -178,9 +178,14 @@ class NativeBridge {
     );
     return request;
   }
-  static Future<Uint8List?> readFlacMetadata(String uri) =>
-      DiagnosticsService.instance.measure('readFlacMetadata', () =>
-        _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri}));
+  static Future<Uint8List?> readRustMetadata(String uri, String format) =>
+      DiagnosticsService.instance.measure('readRustMetadata', () =>
+        _channel.invokeMethod<Uint8List>('readRustMetadata', {
+          'uri': uri,
+          'format': format.toLowerCase(),
+        }));
+
+  static Future<Uint8List?> readFlacMetadata(String uri) => readRustMetadata(uri, 'flac');
   static Future<void> setShuffle(bool enabled) =>
       _channel.invokeMethod<void>('setShuffle', {'enabled': enabled});
   static Future<void> setRepeatMode(int mode) =>
