@@ -128,23 +128,10 @@ class NowPlayingScreen extends StatelessWidget {
         leading: SizedBox(
           width: 44,
           height: 44,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: artwork == null
-                ? const ColoredBox(
-                    color: Color(0xFF292631),
-                    child: Icon(Icons.music_note_rounded, color: _accent),
-                  )
-                : Image.file(
-                    File(artwork),
-                    fit: BoxFit.cover,
-                    cacheWidth: 112,
-                    cacheHeight: 112,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFF292631),
-                      child: Icon(Icons.music_note_rounded, color: _accent),
-                    ),
-                  ),
+          child: _QueueArtwork(
+            uri: item.uri,
+            artworkPath: artwork,
+            onLoadArtwork: onLoadArtwork,
           ),
         ),
         title: Text(
@@ -384,7 +371,15 @@ class NowPlayingScreen extends StatelessWidget {
                         child: const Text('La cola está vacía', style: TextStyle(color: Colors.white60)),
                       )
                     else
-                      ...queue.asMap().entries.map((entry) => _queueRow(entry.key, entry.value)),
+                      SizedBox(
+                        height: 420,
+                        child: ListView.builder(
+                          key: const ValueKey('playback-queue-list'),
+                          itemCount: queue.length,
+                          itemBuilder: (context, index) =>
+                              _queueRow(index, queue[index]),
+                        ),
+                      ),
                   ],
                 ),
               );
@@ -396,6 +391,75 @@ class NowPlayingScreen extends StatelessWidget {
   }
 }
 
+
+class _QueueArtwork extends StatefulWidget {
+  const _QueueArtwork({
+    required this.uri,
+    required this.artworkPath,
+    required this.onLoadArtwork,
+  });
+
+  final String uri;
+  final String? artworkPath;
+  final Future<String?> Function(String uri)? onLoadArtwork;
+
+  @override
+  State<_QueueArtwork> createState() => _QueueArtworkState();
+}
+
+class _QueueArtworkState extends State<_QueueArtwork> {
+  Future<String?>? _artworkFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _QueueArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri ||
+        oldWidget.artworkPath != widget.artworkPath) {
+      _load();
+    }
+  }
+
+  void _load() {
+    _artworkFuture = widget.artworkPath == null
+        ? widget.onLoadArtwork?.call(widget.uri)
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget imageFor(String? path) {
+      if (path == null || path.isEmpty) {
+        return const ColoredBox(
+          color: Color(0xFF292631),
+          child: Icon(Icons.music_note_rounded, color: _accent),
+        );
+      }
+      return Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        cacheWidth: 112,
+        cacheHeight: 112,
+        errorBuilder: (_, __, ___) => const ColoredBox(
+          color: Color(0xFF292631),
+          child: Icon(Icons.music_note_rounded, color: _accent),
+        ),
+      );
+    }
+
+    if (widget.artworkPath != null) return imageFor(widget.artworkPath);
+    if (_artworkFuture == null) return imageFor(null);
+    return FutureBuilder<String?>(
+      future: _artworkFuture,
+      builder: (context, snapshot) => imageFor(snapshot.data),
+    );
+  }
+}
 
 class _NowPlayingArtwork extends StatefulWidget {
   const _NowPlayingArtwork({
