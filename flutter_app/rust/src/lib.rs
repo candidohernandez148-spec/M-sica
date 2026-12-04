@@ -134,6 +134,45 @@ mod tests {
         );
         assert_eq!(&output[..length], b"first line\\nsecond line");
     }
+    #[test]
+    fn rejects_truncated_vorbis_comment_without_reading_past_buffer() {
+        let mut flac = b"fLaC".to_vec();
+        flac.extend_from_slice(&[0x84, 0, 0, 12]);
+        flac.extend_from_slice(&[4, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(musica_flac_comment_count(flac.as_ptr(), flac.len()), 0);
+        let key = std::ffi::CString::new("LYRICS").unwrap();
+        let mut output = [0u8; 16];
+        assert_eq!(
+            musica_flac_find_comment(
+                flac.as_ptr(), flac.len(), key.as_ptr(), output.as_mut_ptr(), output.len()
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn reports_required_comment_size_when_output_buffer_is_too_small() {
+        let value = b"long embedded lyric";
+        let mut entry = b"LYRICS=".to_vec();
+        entry.extend_from_slice(value);
+        let mut block = Vec::new();
+        block.extend_from_slice(&4u32.to_le_bytes());
+        block.extend_from_slice(b"rust");
+        block.extend_from_slice(&1u32.to_le_bytes());
+        block.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+        block.extend_from_slice(&entry);
+        let mut flac = b"fLaC".to_vec();
+        flac.extend_from_slice(&[0x84, 0, 0, block.len() as u8]);
+        flac.extend_from_slice(&block);
+        let key = std::ffi::CString::new("LYRICS").unwrap();
+        let mut output = [0xAAu8; 4];
+        let required = musica_flac_find_comment(
+            flac.as_ptr(), flac.len(), key.as_ptr(), output.as_mut_ptr(), output.len()
+        );
+        assert_eq!(required, value.len());
+        assert_eq!(output, [0xAA; 4]);
+    }
+
     #[test] fn rejects_invalid_header() { assert_eq!(musica_flac_comment_count(b"nope".as_ptr(), 4), 0); }
     #[test] fn reads_comment_count() {
         let mut b = b"fLaC".to_vec(); b.extend_from_slice(&[0x84, 0, 0, 12]);
