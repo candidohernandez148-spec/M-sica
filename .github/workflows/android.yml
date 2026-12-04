@@ -60,7 +60,7 @@ jobs:
             -e 's/kotlinGradlePlugin = "2.2.0"/kotlinGradlePlugin = "2.4.20"/' \
             media3/gradle/libs.versions.toml
           grep -E 'androidGradlePlugin =|kotlinComposeCompiler =|kotlinGradlePlugin =' media3/gradle/libs.versions.toml
-          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > media3/local.properties
+          printf 'sdk.dir=%s\\n' "$ANDROID_HOME" > media3/local.properties
           FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
           git clone --depth 1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_MODULE_PATH/jni/ffmpeg"
       - name: Build LGPL FFmpeg audio decoders for Android
@@ -70,15 +70,16 @@ jobs:
           bash "$FFMPEG_MODULE_PATH/jni/build_ffmpeg.sh" \
             "$FFMPEG_MODULE_PATH" "$ANDROID_NDK_HOME" linux-x86_64 27 \
             alac aac mp3 flac opus vorbis
-      - name: Calculate app version
+      - name: Set app version
         id: app-version
         shell: bash
         run: |
-          VERSION_CODE="4000"
-          VERSION_NAME="0.4.0"
+          VERSION_CODE="1698"
+          VERSION_NAME="1.1.698"
           echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "Versión de la aplicación: $VERSION_NAME (versionCode $VERSION_CODE)"
       - name: Test Rust engine
         run: cargo test --manifest-path rust/Cargo.toml
       - name: Build Rust Android libraries
@@ -86,7 +87,7 @@ jobs:
       - name: Install Flutter packages
         run: |
           flutter pub get
-          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
+          printf 'flutter.sdk=%s\\nsdk.dir=%s\\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       # Cada suite corre por separado y guarda el log completo, diagnóstico y código de salida.
