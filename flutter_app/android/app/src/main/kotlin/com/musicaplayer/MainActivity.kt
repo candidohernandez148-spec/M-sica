@@ -751,7 +751,7 @@ class MainActivity : FlutterActivity() {
                         "SSND" -> break
                         else -> skipFully(input, length)
                     }
-                    if (chunk != "SSND" && length and 1L != 0L) skipFully(input, 1L)
+                    if (chunk != "SSND" && (length and 1L) != 0L) skipFully(input, 1L)
                 }
                 tags
             } ?: emptyMap()
