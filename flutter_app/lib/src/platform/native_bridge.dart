@@ -13,7 +13,12 @@ class NativeBridge {
     final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
     return (rows ?? const []).whereType<Map<Object?, Object?>>().map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
   }
-  static Future<void> play(MusicTrack t) => _channel.invokeMethod<void>('play', {'uri': t.uri, 'title': t.title, 'artist': t.artist});
+  static Future<void> playQueue(List<MusicTrack> tracks, int startIndex) => _channel.invokeMethod<void>('playQueue', {
+    'uris': tracks.map((t) => t.uri).toList(),
+    'titles': tracks.map((t) => t.title).toList(),
+    'artists': tracks.map((t) => t.artist).toList(),
+    'index': startIndex,
+  });
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
   static Future<void> resume() => _channel.invokeMethod<void>('resume');
   static Future<Set<String>> loadFavorites() async {
