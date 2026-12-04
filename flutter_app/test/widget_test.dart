@@ -6,7 +6,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('Música muestra navegación principal', (tester) async {
     await tester.pumpWidget(const MusicaApp());
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('MÚSICA'), findsOneWidget);
     expect(find.text('Inicio'), findsOneWidget);
     expect(find.text('Biblioteca'), findsOneWidget);
