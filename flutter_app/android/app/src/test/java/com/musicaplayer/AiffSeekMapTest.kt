@@ -1,6 +1,5 @@
 package com.musicaplayer
 
-import androidx.media3.common.C
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,7 +19,6 @@ class AiffSeekMapTest {
         val point = map.getSeekPoints(500_000L).first
         assertEquals(128L + 22_050L * 4L, point.position)
         assertEquals(500_000L, point.timeUs)
-        assertEquals(C.TIME_UNSET, C.TIME_UNSET)
     }
 
     @Test
