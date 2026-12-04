@@ -118,6 +118,7 @@ class NowPlayingScreen extends StatelessWidget {
                   ]),
                 ],
               ),
+            ),
             );
           },
         ),
