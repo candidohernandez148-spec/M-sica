@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'models/track.dart';
 import 'data/local_music_database.dart';
 import 'screens/collection_detail_screen.dart';
 import 'platform/native_bridge.dart';
+import 'platform/diagnostics_service.dart';
 import 'platform/rust_engine.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -102,6 +104,7 @@ class _ShellState extends State<_Shell> {
   }
 
   Future<void> refresh({bool forceScan = false}) async {
+    final diagnosticsWatch = Stopwatch()..start();
     try {
       final folder = await NativeBridge.hasFolder();
       if (!folder) { if (mounted) setState(() { hasFolder = false; tracks = []; loading = false; }); return; }
@@ -116,11 +119,18 @@ class _ShellState extends State<_Shell> {
       final latest = await NativeBridge.scan();
       if (mounted) setState(() { tracks = latest; hasFolder = true; });
       await syncPlaybackSnapshot();
-    } catch (_) { if (mounted) setState(() => loading = false); }
+    } catch (error, stack) {
+      DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
+      if (mounted) setState(() => loading = false);
+    } finally {
+      diagnosticsWatch.stop();
+      DiagnosticsService.instance.record('completed', operation: 'refreshLibrary', durationMs: diagnosticsWatch.elapsedMilliseconds);
+    }
   }
 
   Future<void> syncPlaybackSnapshot() async {
     if (syncingPlayback) return;
+    final diagnosticsWatch = Stopwatch()..start();
     syncingPlayback = true;
     try {
       final snapshot = await NativeBridge.playbackSnapshot();
@@ -189,6 +199,8 @@ class _ShellState extends State<_Shell> {
       // A temporary native-channel failure must not interrupt the interface.
     } finally {
       syncingPlayback = false;
+      diagnosticsWatch.stop();
+      DiagnosticsService.instance.record('completed', operation: 'syncPlaybackSnapshot', durationMs: diagnosticsWatch.elapsedMilliseconds);
     }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(forceScan: true); }
@@ -219,6 +231,7 @@ class _ShellState extends State<_Shell> {
   Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection.take(100).toList(), 0, playlist: true);
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
     if (queue.isEmpty) return;
+    final diagnosticsWatch = Stopwatch()..start();
     final startIndex = index.clamp(0, queue.length - 1).toInt();
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
@@ -229,6 +242,9 @@ class _ShellState extends State<_Shell> {
     if (mounted && playing?.uri == selected.uri && artwork != null) {
       setState(() => playing = selected.copyWithArtwork(artwork));
     }
+    diagnosticsWatch.stop();
+    DiagnosticsService.instance.record('completed', operation: 'playItems', durationMs: diagnosticsWatch.elapsedMilliseconds,
+      details: <String, Object?>{'queueSize': queue.length});
   }
   Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
@@ -303,7 +319,16 @@ class _ShellState extends State<_Shell> {
       HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
       SearchScreen(tracks: tracks, onPlay: play, onLoadArtwork: NativeBridge.loadArtwork),
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork),
-      SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: () => refresh(forceScan: true)),
+      SettingsScreen(
+        hasFolder: hasFolder,
+        onChooseFolder: chooseFolder,
+        onRescan: () => refresh(forceScan: true),
+        onCopyDiagnostics: () async {
+          final report = await DiagnosticsService.instance.buildReport();
+          await Clipboard.setData(ClipboardData(text: report));
+        },
+        onClearDiagnostics: () { DiagnosticsService.instance.clear(); },
+      ),
     ];
     return Scaffold(
       appBar: tab == 0 ? AppBar(title: const Text('MÚSICA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))) : null,
