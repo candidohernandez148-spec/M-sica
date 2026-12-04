@@ -59,7 +59,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => filter = value);
     _updateCollectionFuture(value);
   }
-  final filters = const ['Todo', 'Favoritos', 'Recientes', 'Listas', 'Álbumes', 'Artistas', 'Géneros'];
+  final filters = const ['Todo', 'Favoritos', 'Recientes', 'Listas', 'Álbumes', 'Artistas', 'Géneros', 'FLAC', 'MP3'];
 
   Future<void> _createPlaylist() async {
     final controller = TextEditingController();
@@ -80,11 +80,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
     final tracksByUri = <String, MusicTrack>{for (final track in widget.tracks) track.uri: track};
     final recentTracks = widget.recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
-    final visible = filter == 'Favoritos' ? favoriteTracks : filter == 'Recientes' ? recentTracks : widget.tracks;
+    final visible = filter == 'Favoritos' ? favoriteTracks
+        : filter == 'Recientes' ? recentTracks
+        : filter == 'FLAC' ? widget.tracks.where((track) => track.format.toLowerCase() == 'flac').toList()
+        : filter == 'MP3' ? widget.tracks.where((track) => track.format.toLowerCase() == 'mp3').toList()
+        : widget.tracks;
     return Column(children: [
       Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
-        if (filter == 'Todo' || filter == 'Favoritos' || filter == 'Recientes')
+        if (filter == 'Todo' || filter == 'Favoritos' || filter == 'Recientes' || filter == 'FLAC' || filter == 'MP3')
           IconButton(
             tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : filter == 'Recientes' ? 'Reproducir recientes' : 'Reproducir toda la biblioteca',
             onPressed: visible.isEmpty ? null : () => widget.onPlayPlaylist(visible),
@@ -99,7 +103,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           onSelected: (_) => _selectFilter(filters[i])))),
       Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : filter == 'Recientes' ? '${visible.length} recientes' : filter == 'Listas'
-          ? '${widget.playlists.length} listas locales' : '${widget.tracks.length} canciones · Local',
+          ? '${widget.playlists.length} listas locales' : filter == 'FLAC' || filter == 'MP3'
+            ? '${visible.length} canciones · ${filter}' : '${widget.tracks.length} canciones · Local',
           style: Theme.of(context).textTheme.labelLarge))),
       Expanded(child: widget.tracks.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.folder_open, size: 44), const SizedBox(height: 12), const Text('No hay canciones todavía'),
