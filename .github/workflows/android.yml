@@ -85,6 +85,14 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación a álbumes y artistas" test/home_collections_test.dart
+      - name: Test Flutter - player queue controls
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Cola y controles del reproductor" test/now_playing_screen_test.dart
+      - name: Test Flutter - playlist management
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Gestión de listas locales" test/widget_test.dart
       - name: Test Flutter - loading animation
         if: always()
         timeout-minutes: 3
