@@ -31,10 +31,12 @@ const int maxPlaybackQueueTracks = 1000;
     );
   }
   final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
-  // If playback starts beyond the first 1,000 tracks, begin the bounded
-  // window at the selected track so the requested song is never displaced.
-  final start = selectedIndex >= maxPlaybackQueueTracks ? selectedIndex : 0;
-  final end = (start + maxPlaybackQueueTracks).clamp(0, items.length).toInt();
+  // Keep a full 1,000-track window around the selected item whenever the
+  // library is large enough, so both previous and upcoming tracks remain usable.
+  final maxStart = items.length - maxPlaybackQueueTracks;
+  final start = (selectedIndex - maxPlaybackQueueTracks ~/ 2)
+      .clamp(0, maxStart).toInt();
+  final end = start + maxPlaybackQueueTracks;
   return (
     items: List<MusicTrack>.unmodifiable(items.sublist(start, end)),
     index: selectedIndex - start,
