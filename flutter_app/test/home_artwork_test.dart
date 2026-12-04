@@ -40,6 +40,10 @@ void main() {
           loadCollections: (_) async => <LibraryCollection>[],
         );
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: buildScreen())));
+    // The artwork sits below the first-install card and shortcut grid. Keep
+    // the test aligned with lazy list construction: scroll it into view before
+    // asserting that one request is made and reused across rebuilds.
+    await tester.scrollUntilVisible(find.text('Tema reciente'), 240);
     await tester.pump(const Duration(milliseconds: 100));
     expect(artworkLoads, 1);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: buildScreen())));
