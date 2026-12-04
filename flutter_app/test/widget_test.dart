@@ -371,4 +371,68 @@ void main() {
     }
   });
 
+
+  testWidgets('la primera instalación muestra el escaneo y publica canciones sin reiniciar', (tester) async {
+    final scanStarted = Completer<void>();
+    final finishScan = Completer<List<Object?>>();
+    const trackData = <String, Object?>{
+      'uri': 'content://track/first-install',
+      'title': 'Primera canción',
+      'artist': 'Artista local',
+      'album': 'Álbum local',
+      'durationMs': 180000,
+      'format': 'flac',
+    };
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_nativeChannel, (call) async {
+      switch (call.method) {
+        case 'hasFolder':
+          return true;
+        case 'folderInfo':
+          return <String, Object?>{'name': 'Tarjeta SD'};
+        case 'cachedLibrary':
+          return <Object?>[];
+        case 'playbackSnapshot':
+          return null;
+        case 'scanLibrary':
+          if (!scanStarted.isCompleted) scanStarted.complete();
+          return finishScan.future;
+        case 'loadArtwork':
+          return null;
+        default:
+          return null;
+      }
+    });
+
+    try {
+      await tester.pumpWidget(const MusicaApp());
+      for (var frame = 0; frame < 40 && !scanStarted.isCompleted; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(scanStarted.isCompleted, isTrue);
+      expect(find.text('Buscando tu música'), findsOneWidget);
+
+      await tester.tap(find.text('Biblioteca').first);
+      await tester.pump();
+      expect(find.text('Buscando canciones…'), findsOneWidget);
+      expect(find.text('No hay canciones todavía'), findsNothing);
+
+      finishScan.complete(<Object?>[trackData]);
+      for (var frame = 0;
+          frame < 30 && find.text('Primera canción').evaluate().isEmpty;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Primera canción'), findsOneWidget);
+      expect(find.text('Buscando canciones…'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      if (!finishScan.isCompleted) finishScan.complete(<Object?>[]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_nativeChannel, null);
+    }
+  });
+
 }
