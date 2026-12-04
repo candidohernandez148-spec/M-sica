@@ -52,10 +52,11 @@ jobs:
       - name: Fetch official Media3 FFmpeg extension source
         run: |
           git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > media3/local.properties
           FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
           git clone --depth 1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_MODULE_PATH/jni/ffmpeg"
       - name: Build LGPL FFmpeg audio decoders for Android
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
           bash "$FFMPEG_MODULE_PATH/jni/build_ffmpeg.sh" \
