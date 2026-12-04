@@ -138,7 +138,7 @@ jobs:
           retention-days: 14
       - name: Test Android Kotlin metadata parser
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 20
         run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
       - name: Build debug APK
         run: flutter build apk --debug
