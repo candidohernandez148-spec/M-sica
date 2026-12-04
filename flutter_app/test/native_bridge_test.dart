@@ -72,6 +72,29 @@ void main() {
     expect(arguments['albums'], ['Álbum local']);
   });
 
+  test('la actualización de cola conserva posición y modo de reproducción', () async {
+    MethodCall? received;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      received = call;
+      return null;
+    });
+
+    await NativeBridge.updateQueue(const [
+      MusicTrack(uri: 'content://music/one', title: 'Una'),
+      MusicTrack(uri: 'content://music/two', title: 'Dos'),
+    ], 1, 42000, playWhenReady: true, shuffleEnabled: true, repeatMode: 2);
+
+    expect(received?.method, 'updateQueue');
+    final args = Map<Object?, Object?>.from(received!.arguments as Map);
+    expect(args['index'], 1);
+    expect(args['positionMs'], 42000);
+    expect(args['playWhenReady'], true);
+    expect(args['shuffleEnabled'], true);
+    expect(args['repeatMode'], 2);
+    expect(args['uris'], ['content://music/one', 'content://music/two']);
+  });
+
   test('un caché SAF vacío no se sustituye por canciones SQLite antiguas', () async {
     await LocalMusicDatabase.instance.saveLibrary(const [
       MusicTrack(uri: 'content://old-folder/track.flac', title: 'Canción antigua'),
