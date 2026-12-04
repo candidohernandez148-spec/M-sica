@@ -265,8 +265,7 @@ class _ShellState extends State<_Shell> {
     if (track.format.toLowerCase() == 'flac' && RustEngine.instance.available) {
       final metadata = await NativeBridge.readFlacMetadata(track.uri);
       if (metadata != null) {
-        lyrics = RustEngine.instance.extractFlacComment(metadata, 'LYRICS') ??
-            RustEngine.instance.extractFlacComment(metadata, 'UNSYNCEDLYRICS');
+        lyrics = RustEngine.instance.extractFlacLyrics(metadata);
       }
     }
     if (!mounted) return;
