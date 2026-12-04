@@ -968,7 +968,6 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     (track.albumArtist?.takeIf { it.isNotBlank() }
                         ?: track.artist.takeIf { it.isNotBlank() })?.let(::openArtist)
                 },
-                onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
                 onOpenSection = { target ->
                     pushNavigationState()
                     activeTab = "Biblioteca"
@@ -1075,7 +1074,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         if (activeTab == "Biblioteca" && selectedAlbum == null && selectedArtist == null &&
             selectedGenre == null && selectedComposer == null && selectedFolder == null) {
             MusicaLibraryFilterBar(
-                selectedSection = if (section == "Biblioteca") "Pistas" else section,
+                selectedSection = section,
                 onSelectSection = { target -> pushNavigationState(); section = target }
             )
         }
