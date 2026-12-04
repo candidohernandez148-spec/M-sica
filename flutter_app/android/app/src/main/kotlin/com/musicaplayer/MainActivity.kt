@@ -37,7 +37,10 @@ class MainActivity : FlutterActivity() {
                         startForegroundService(i); result.success(null)
                     }
                 }
-                "pause" -> { startService(Intent(this, MusicaPlaybackService::class.java).setAction(MusicaPlaybackService.PAUSE)); result.success(null) }
+                "pause", "resume" -> {
+                    val action = if (call.method == "pause") MusicaPlaybackService.PAUSE else MusicaPlaybackService.RESUME
+                    startService(Intent(this, MusicaPlaybackService::class.java).setAction(action)); result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
