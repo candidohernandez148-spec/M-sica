@@ -4,58 +4,61 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/local_music_database.dart';
 import '../models/track.dart';
+import 'diagnostics_service.dart';
 
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
-  static Future<bool> chooseFolder() async => await _channel.invokeMethod<bool>('chooseFolder') ?? false;
-  static Future<bool> hasFolder() async => await _channel.invokeMethod<bool>('hasFolder') ?? false;
-  static Future<bool> requestMediaPermission() async =>
-      await _channel.invokeMethod<bool>('requestMediaPermission') ?? false;
-  static Future<Map<Object?, Object?>?> playbackSnapshot() => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot');
+  static Future<bool> chooseFolder() => DiagnosticsService.instance.measure(
+    'chooseFolder', () async => await _channel.invokeMethod<bool>('chooseFolder') ?? false);
+  static Future<bool> hasFolder() => DiagnosticsService.instance.measure(
+    'hasFolder', () async => await _channel.invokeMethod<bool>('hasFolder') ?? false);
+  static Future<bool> requestMediaPermission() => DiagnosticsService.instance.measure(
+    'requestMediaPermission', () async => await _channel.invokeMethod<bool>('requestMediaPermission') ?? false);
+  static Future<Map<Object?, Object?>?> playbackSnapshot() => DiagnosticsService.instance.measure(
+    'playbackSnapshot', () => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot'));
 
-  static Future<List<MusicTrack>> cachedLibrary() async {
-    try {
-      final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
+  static Future<List<MusicTrack>> cachedLibrary() => DiagnosticsService.instance.measure(
+    'cachedLibrary', () async {
+      try {
+        final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
+        final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
+            .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
+        if (tracks.isNotEmpty) await LocalMusicDatabase.instance.saveLibrary(tracks);
+        return tracks;
+      } catch (_) {
+        return LocalMusicDatabase.instance.loadLibrary();
+      }
+    });
+
+  static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
+    'scanLibrary', () async {
+      final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
       final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
           .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
-      // An empty native snapshot is meaningful: the selected SAF folder may
-      // have been cleared or may need its first scan. Do not replace it with a
-      // potentially stale SQLite snapshot, which would make refresh() believe
-      // the folder is already indexed and skip that first scan.
-      if (tracks.isNotEmpty) {
-        await LocalMusicDatabase.instance.saveLibrary(tracks);
-      }
+      await LocalMusicDatabase.instance.saveLibrary(tracks);
       return tracks;
-    } catch (_) {
-      // SQLite remains a recovery fallback only when the native channel is
-      // temporarily unavailable, not when Android reports a valid empty cache.
-      return LocalMusicDatabase.instance.loadLibrary();
-    }
-  }
-
-  static Future<List<MusicTrack>> scan() async {
-    final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
-    final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
-        .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
-    await LocalMusicDatabase.instance.saveLibrary(tracks);
-    return tracks;
-  }
+    });
 
   static Future<void> playQueue(List<MusicTrack> tracks, int startIndex) =>
-      _channel.invokeMethod<void>('playQueue', {
+      DiagnosticsService.instance.measure('playQueue', () => _channel.invokeMethod<void>('playQueue', {
         'uris': tracks.map((t) => t.uri).toList(),
         'titles': tracks.map((t) => t.title).toList(),
         'artists': tracks.map((t) => t.artist).toList(),
         'index': startIndex,
-      });
+      }));
   static Future<String?> loadArtwork(String uri) =>
-      _channel.invokeMethod<String>('loadArtwork', {'uri': uri});
+      DiagnosticsService.instance.measure('loadArtwork', () =>
+        _channel.invokeMethod<String>('loadArtwork', {'uri': uri}));
   static Future<Uint8List?> readFlacMetadata(String uri) =>
-      _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri});
-  static Future<void> pause() => _channel.invokeMethod<void>('pause');
-  static Future<void> resume() => _channel.invokeMethod<void>('resume');
+      DiagnosticsService.instance.measure('readFlacMetadata', () =>
+        _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri}));
+  static Future<void> pause() => DiagnosticsService.instance.measure('pausePlayback',
+    () => _channel.invokeMethod<void>('pause'));
+  static Future<void> resume() => DiagnosticsService.instance.measure('resumePlayback',
+    () => _channel.invokeMethod<void>('resume'));
   static Future<void> seekTo(int positionMs) =>
-      _channel.invokeMethod<void>('seekTo', {'positionMs': positionMs});
+      DiagnosticsService.instance.measure('seekTo', () =>
+        _channel.invokeMethod<void>('seekTo', {'positionMs': positionMs}));
 
   static Future<Set<String>> loadFavorites() async {
     final saved = await LocalMusicDatabase.instance.loadFavorites();
