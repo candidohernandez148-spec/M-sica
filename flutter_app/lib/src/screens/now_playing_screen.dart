@@ -47,25 +47,33 @@ class NowPlayingScreen extends StatelessWidget {
         actions: [IconButton(tooltip: 'Letras incrustadas', onPressed: onLyrics, icon: const Icon(Icons.lyrics_outlined))],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
-          child: Column(
-            children: [
-              Expanded(
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: track.artworkPath == null
-                        ? Container(color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))
-                        : Image.file(File(track.artworkPath!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(
-                            color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 24.0;
+            final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
+                .clamp(0.0, constraints.maxHeight * 0.39)
+                .clamp(0.0, 340.0);
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 18),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight - 30),
+                child: Column(
+                  children: [
+                    Center(
+                      child: SizedBox(
+                        width: artworkSize,
+                        height: artworkSize,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: track.artworkPath == null
+                            ? Container(color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))
+                            : Image.file(File(track.artworkPath!), fit: BoxFit.cover, cacheWidth: 680, cacheHeight: 680,
+                                errorBuilder: (_, __, ___) => Container(
+                                  color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
+                    SizedBox(height: constraints.maxHeight < 650 ? 16 : 24),
               Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -106,9 +114,11 @@ class NowPlayingScreen extends StatelessWidget {
                 const Icon(Icons.queue_music, size: 18, color: Color(0xFFB6A0E8)),
                 const SizedBox(width: 8),
                 Text('Cola · ${queue.length} canciones', style: TextStyle(color: Colors.white.withValues(alpha: .65))),
-              ]),
-            ],
-          ),
+                  ]),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
