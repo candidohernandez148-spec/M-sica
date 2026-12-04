@@ -8,6 +8,7 @@ import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/now_playing_screen.dart';
 
 class MusicaApp extends StatelessWidget {
   const MusicaApp({super.key});
@@ -30,6 +31,8 @@ class _ShellState extends State<_Shell> {
   List<MusicTrack> currentQueue = <MusicTrack>[];
   bool playingPlaylist = false;
   Timer? playbackSyncTimer;
+  Timer? positionTimer;
+  int positionMs = 0;
   bool syncingPlayback = false;
   @override void initState() {
     super.initState();
@@ -37,10 +40,15 @@ class _ShellState extends State<_Shell> {
     loadPlaylists();
     loadRecent();
     refresh();
-    playbackSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) => syncPlaybackSnapshot());
+    playbackSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) => syncPlaybackSnapshot());
+    positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || paused || playing == null || playing!.durationMs <= 0) return;
+      setState(() => positionMs = (positionMs + 1000).clamp(0, playing!.durationMs));
+    });
   }
   @override void dispose() {
     playbackSyncTimer?.cancel();
+    positionTimer?.cancel();
     super.dispose();
   }
   Future<void> loadFavorites() async {
@@ -125,6 +133,10 @@ class _ShellState extends State<_Shell> {
           paused = nextPaused;
           currentQueue = queue;
           playingPlaylist = false;
+          if (!sameTrack || nextPaused) {
+            final rawPosition = snapshot['positionMs'];
+            positionMs = rawPosition is num ? rawPosition.toInt().clamp(0, selected.durationMs > 0 ? selected.durationMs : 1 << 30) : 0;
+          }
         });
       }
       if (!sameTrack && nextPlaying.artworkPath == null) {
@@ -158,7 +170,7 @@ class _ShellState extends State<_Shell> {
     final startIndex = index.clamp(0, queue.length - 1).toInt();
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
-    if (mounted) setState(() { playing = selected; paused = false; currentQueue = queue; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    if (mounted) setState(() { playing = selected; paused = false; positionMs = 0; currentQueue = queue; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
     await NativeBridge.saveRecentUris(recentUris);
     final artwork = await NativeBridge.loadArtwork(selected.uri);
     if (mounted && playing?.uri == selected.uri && artwork != null) {
@@ -207,6 +219,22 @@ class _ShellState extends State<_Shell> {
     if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
     if (mounted) setState(() => paused = !paused);
   }
+  Future<void> seekTo(int value) async {
+    final duration = playing?.durationMs ?? 0;
+    final target = value.clamp(0, duration > 0 ? duration : 0);
+    if (mounted) setState(() => positionMs = target);
+    await NativeBridge.seekTo(target);
+  }
+  void openNowPlaying() {
+    final track = playing;
+    if (track == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingScreen(
+      track: track, queue: currentQueue, positionMs: positionMs, isPaused: paused,
+      onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
+      onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(track.uri),
+      onFavorite: () => toggleFavorite(track),
+    )));
+  }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
       HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut),
@@ -219,6 +247,7 @@ class _ShellState extends State<_Shell> {
       body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         if (playing != null) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Card(child: ListTile(
+          onTap: openNowPlaying,
           leading: playing!.artworkPath == null
             ? const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34)
             : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(playing!.artworkPath!), width: 44, height: 44, fit: BoxFit.cover)),
