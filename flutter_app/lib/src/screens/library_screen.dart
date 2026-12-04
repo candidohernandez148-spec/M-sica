@@ -6,7 +6,7 @@ import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
-    required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder,
+    required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder, this.onAddToQueue,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
@@ -14,6 +14,7 @@ class LibraryScreen extends StatefulWidget {
   final Map<String, List<String>> playlists;
   final List<String> recentUris;
   final ValueChanged<MusicTrack> onPlay;
+  final ValueChanged<MusicTrack>? onAddToQueue;
   final VoidCallback onChooseFolder;
   final ValueChanged<MusicTrack> onFavorite;
   final ValueChanged<String> onCreatePlaylist;
@@ -258,6 +259,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         PopupMenuButton<String>(
           tooltip: 'Opciones de canción en lista',
           onSelected: (action) {
+            if (action == 'queue') widget.onAddToQueue?.call(track);
             if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
             if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
             if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
@@ -267,6 +269,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             final uris = widget.playlists[playlistName] ?? const <String>[];
             final position = uris.indexOf(track.uri);
             return [
+              if (widget.onAddToQueue != null) const PopupMenuItem(value: 'queue', child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola'))),
               if (position > 0) const PopupMenuItem(value: 'up', child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba'))),
               if (position >= 0 && position < uris.length - 1) const PopupMenuItem(value: 'down', child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo'))),
               const PopupMenuItem(value: 'remove', child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista'))),
@@ -276,10 +279,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
           },
           icon: const Icon(Icons.more_vert),
         )
-      else if (widget.playlists.isNotEmpty) PopupMenuButton<String>(
-        tooltip: 'Añadir a lista', onSelected: (name) => widget.onAddToPlaylist(name, track),
-        itemBuilder: (_) => widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text(name))).toList(),
-        icon: const Icon(Icons.playlist_add)),
+      else if (widget.playlists.isNotEmpty || widget.onAddToQueue != null) PopupMenuButton<String>(
+        tooltip: 'Más opciones de canción',
+        onSelected: (name) {
+          if (name == '__queue__') widget.onAddToQueue?.call(track);
+          else widget.onAddToPlaylist(name, track);
+        },
+        itemBuilder: (_) => [
+          if (widget.onAddToQueue != null) const PopupMenuItem(value: '__queue__', child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola'))),
+          ...widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text('Añadir a $name'))),
+        ],
+        icon: const Icon(Icons.more_vert)),
     ]),
     onTap: () => widget.onPlay(track),
   );
