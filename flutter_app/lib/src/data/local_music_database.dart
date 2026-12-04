@@ -111,11 +111,12 @@ class LocalMusicDatabase {
 
   /// Closes the connection. Also allows tests to isolate database state.
   Future<void> close() async {
-    final pending = _openingDatabase;
-    final current = _database ?? (pending == null ? null : await pending);
-    if (current == null) return;
-    if (identical(_database, current)) _database = null;
-    if (current.isOpen) await current.close();
+    // Do not wait for a pending open from a widget test's fake-async zone.
+    // Once the open completes it remains cached and can be closed normally;
+    // an already-open connection is always closed here.
+    final current = _database;
+    _database = null;
+    if (current != null && current.isOpen) await current.close();
   }
 
   /// Reconciles SQLite with one complete SAF snapshot. Removed files disappear
