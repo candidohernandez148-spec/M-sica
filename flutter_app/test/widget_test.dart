@@ -40,7 +40,7 @@ void main() {
     try {
       await tester.pumpWidget(const MusicaApp());
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('MÚSICA'), findsOneWidget);
+      expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
       expect(find.text('Biblioteca'), findsOneWidget);
     } finally {
@@ -70,6 +70,28 @@ void main() {
     await tester.tap(find.byTooltip('Reproducir lista'));
     expect(receivedQueue, hasLength(2));
     expect(receivedQueue!.map((track) => track.title), ['Primera', 'Segunda']);
+  });
+
+  testWidgets('Mover una canción cambia su posición en la lista local', (tester) async {
+    const first = MusicTrack(uri: 'content://track/first', title: 'Primera');
+    const second = MusicTrack(uri: 'content://track/second', title: 'Segunda');
+    String? movedUri;
+    int? offset;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: LibraryScreen(
+      tracks: const [first, second], favorites: <String>{}, initialFilter: 'Listas',
+      playlists: const {'Mi lista': ['content://track/first', 'content://track/second']},
+      onPlay: (_) {}, onChooseFolder: () {}, onFavorite: (_) {},
+      onCreatePlaylist: (_) {}, onAddToPlaylist: (_, __) {},
+      onPlayPlaylist: (_) {}, onLoadArtwork: (_) async => null,
+      onMoveInPlaylist: (_, track, direction) { movedUri = track.uri; offset = direction; },
+    ))));
+    await tester.tap(find.text('Mi lista'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Opciones de canción en lista').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mover abajo'));
+    expect(movedUri, 'content://track/first');
+    expect(offset, 1);
   });
 
   testWidgets('Quitar una canción de una lista no afecta la biblioteca', (tester) async {
