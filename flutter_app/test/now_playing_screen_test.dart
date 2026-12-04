@@ -26,8 +26,10 @@ void main() {
       onRepeat: (_) {},
       onPlayQueueItem: (index) => selectedIndex = index,
     )));
-    await tester.scrollUntilVisible(find.text('Segunda').last, 300);
-    await tester.tap(find.text('Segunda'));
+    final secondRow = find.byKey(const ValueKey('queue-track-content://track/2'));
+    await tester.ensureVisible(secondRow);
+    await tester.pumpAndSettle();
+    await tester.tap(secondRow);
     expect(selectedIndex, 1);
   });
 
@@ -59,15 +61,18 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    await tester.scrollUntilVisible(find.text('Segunda').last, 300);
-    await tester.tap(find.byTooltip('Opciones de cola').first);
+    final secondRow = find.byKey(const ValueKey('queue-track-content://track/b'));
+    await tester.ensureVisible(secondRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: secondRow, matching: find.byTooltip('Opciones de cola')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mover abajo'));
     expect(moveFrom, 1);
     expect(moveTo, 2);
 
-    await tester.scrollUntilVisible(find.text('Segunda').last, 300);
-    await tester.tap(find.byTooltip('Opciones de cola').first);
+    await tester.ensureVisible(secondRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: secondRow, matching: find.byTooltip('Opciones de cola')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar de la cola'));
     expect(removed, 1);

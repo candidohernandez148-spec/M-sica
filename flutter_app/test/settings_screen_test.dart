@@ -20,24 +20,30 @@ void main() {
       onRepeatChanged: (value) => repeat = value,
     ))));
 
-    expect(find.text('Ajustes'), findsOneWidget);
-    expect(find.text('Biblioteca'), findsOneWidget);
-    expect(find.text('Reproducción'), findsOneWidget);
-    expect(find.text('Formatos de audio'), findsOneWidget);
-    expect(find.text('Privacidad'), findsOneWidget);
-    expect(find.text('Diagnóstico'), findsOneWidget);
+    Future<void> reveal(Finder finder) async {
+      await tester.scrollUntilVisible(finder, 260);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+    }
 
-    await tester.scrollUntilVisible(find.text('Carpeta de música'), 280);
+    expect(find.text('Ajustes'), findsOneWidget);
+    for (final section in ['Biblioteca', 'Reproducción', 'Formatos de audio', 'Privacidad', 'Diagnóstico']) {
+      await reveal(find.text(section));
+      expect(find.text(section), findsOneWidget);
+    }
+
+    await reveal(find.text('Carpeta de música'));
     await tester.tap(find.text('Carpeta de música'));
     expect(folderRequests, 1);
-    await tester.scrollUntilVisible(find.text('Buscar canciones nuevas'), 280);
+    await reveal(find.text('Buscar canciones nuevas'));
     await tester.tap(find.text('Buscar canciones nuevas'));
     expect(rescans, 1);
 
-    await tester.scrollUntilVisible(find.byType(Switch).first, 280);
+    await reveal(find.byType(Switch).first);
     await tester.tap(find.byType(Switch).first);
     expect(shuffle, isTrue);
-    await tester.scrollUntilVisible(find.byTooltip('Cola'), 280);
+    await reveal(find.byTooltip('Cola'));
     await tester.tap(find.byTooltip('Cola'));
     expect(repeat, 2);
   });
@@ -56,7 +62,10 @@ void main() {
       onRepeatChanged: (_) {},
     ))));
 
-    await tester.scrollUntilVisible(find.text('Borrar historial de diagnóstico'), 280);
+    await tester.scrollUntilVisible(find.text('Borrar historial de diagnóstico'), 260);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Borrar historial de diagnóstico'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Borrar historial de diagnóstico'));
     await tester.pumpAndSettle();
     expect(cleared, 0);

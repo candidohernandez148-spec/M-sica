@@ -180,6 +180,7 @@ class _ExploreGrid extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
+                key: ValueKey('explore-category-${item.$1}'),
                 onTap: onExplore == null ? null : () => onExplore!(item.$1),
                 child: Padding(
                   padding: const EdgeInsets.all(14),

@@ -156,6 +156,7 @@ class NowPlayingScreen extends StatelessWidget {
                       final item = entry.value;
                       final active = item.uri == track.uri;
                       return ListTile(
+                        key: ValueKey('queue-track-${item.uri}'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: SizedBox(

@@ -46,8 +46,10 @@ void main() {
 
     expect(find.text('FLAC Lossless'), findsOneWidget);
     expect(find.text('MP3'), findsOneWidget);
-    await tester.ensureVisible(find.text('FLAC Lossless'));
-    await tester.tap(find.text('FLAC Lossless'));
+    final flacCard = find.byKey(const ValueKey('explore-category-FLAC Lossless'));
+    await tester.ensureVisible(flacCard);
+    await tester.pumpAndSettle();
+    await tester.tap(flacCard);
     expect(selected, 'FLAC Lossless');
   });
 
