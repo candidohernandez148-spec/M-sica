@@ -4,6 +4,41 @@ import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/now_playing_screen.dart';
 
 void main() {
+  testWidgets('el progreso se actualiza sin reconstruir la pantalla completa', (tester) async {
+    const track = MusicTrack(
+      uri: 'content://track/progress', title: 'Progreso', artist: 'Artista',
+      durationMs: 240000,
+    );
+    final position = ValueNotifier<int>(0);
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      positionListenable: position,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 0);
+    position.value = 65000;
+    await tester.pump();
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 65000);
+    expect(find.text('1:05'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    position.dispose();
+  });
+
   testWidgets('la cola muestra las pistas y permite seleccionar otra', (tester) async {
     const first = MusicTrack(uri: 'content://track/1', title: 'Primera', artist: 'Artista');
     const second = MusicTrack(uri: 'content://track/2', title: 'Segunda', artist: 'Artista');
