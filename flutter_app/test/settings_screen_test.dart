@@ -21,15 +21,18 @@ void main() {
     ))));
 
     Future<void> reveal(Finder finder) async {
-      expect(finder, findsOneWidget);
-      await tester.ensureVisible(finder);
+      await tester.scrollUntilVisible(
+        finder,
+        260,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
+      expect(finder, findsOneWidget);
     }
 
     expect(find.text('Ajustes'), findsOneWidget);
     for (final section in ['Biblioteca', 'Reproducción', 'Formatos de audio', 'Privacidad', 'Diagnóstico']) {
       await reveal(find.text(section));
-      expect(find.text(section), findsOneWidget);
     }
 
     await reveal(find.text('Carpeta de música'));
@@ -62,9 +65,13 @@ void main() {
     ))));
 
     final clearButton = find.text('Borrar historial de diagnóstico');
-    expect(clearButton, findsOneWidget);
-    await tester.ensureVisible(clearButton);
+    await tester.scrollUntilVisible(
+      clearButton,
+      260,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
+    expect(clearButton, findsOneWidget);
     await tester.tap(clearButton);
     await tester.pumpAndSettle();
     expect(cleared, 0);
