@@ -118,13 +118,8 @@ class _ShellState extends State<_Shell> {
     await NativeBridge.saveFavorites(next);
   }
   Future<void> initializeMediaAccess() async {
-    // Ask Android for audio-library access once the first screen is ready.
-    // The SAF folder picker remains available if the user declines.
-    try {
-      await NativeBridge.requestMediaPermission();
-    } catch (_) {
-      // Older Android builds or non-Android test environments may not expose it.
-    }
+    // No se solicita acceso global: la biblioteca usa exclusivamente el permiso
+    // persistente concedido por el usuario al elegir su carpeta mediante SAF.
     if (mounted) await refresh();
   }
 
