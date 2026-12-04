@@ -1,0 +1,13 @@
+import 'package:flutter/services.dart';
+import '../models/track.dart';
+class NativeBridge {
+  static const _channel = MethodChannel('com.musicaplayer/native');
+  static Future<bool> chooseFolder() async => await _channel.invokeMethod<bool>('chooseFolder') ?? false;
+  static Future<bool> hasFolder() async => await _channel.invokeMethod<bool>('hasFolder') ?? false;
+  static Future<List<MusicTrack>> scan() async {
+    final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
+    return (rows ?? const []).whereType<Map<Object?, Object?>>().map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
+  }
+  static Future<void> play(MusicTrack t) => _channel.invokeMethod<void>('play', {'uri': t.uri, 'title': t.title, 'artist': t.artist});
+  static Future<void> pause() => _channel.invokeMethod<void>('pause');
+}
