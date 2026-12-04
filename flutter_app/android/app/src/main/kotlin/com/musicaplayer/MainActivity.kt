@@ -290,9 +290,11 @@ class MainActivity : FlutterActivity() {
                     "album" to item.optString("album", "Álbum desconocido")
                 )
             }
+            val safeIndex = if (queue.isEmpty()) 0
+                else snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex)
             mapOf(
                 "queue" to queue,
-                "index" to snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex),
+                "index" to safeIndex,
                 "positionMs" to snapshot.optLong("positionMs", 0L).coerceAtLeast(0L),
                 "playWhenReady" to snapshot.optBoolean("playWhenReady", false),
                 "shuffleEnabled" to snapshot.optBoolean("shuffleEnabled", false),
