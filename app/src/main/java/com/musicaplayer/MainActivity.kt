@@ -176,6 +176,7 @@ private data class MusicNavigationSnapshot(
     val selectedComposer: String?,
     val selectedFolder: String?,
     val query: String,
+    val quickSearchFilter: String?,
     val showPlayer: Boolean
 )
 
@@ -291,6 +292,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
     var section by remember { mutableStateOf("Pistas") }
     var activeTab by remember { mutableStateOf("Inicio") }
     var query by remember { mutableStateOf("") }
+    var quickSearchFilter by remember { mutableStateOf<String?>(null) }
     val navigationHistory = remember { mutableStateListOf<MusicNavigationSnapshot>() }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
@@ -454,6 +456,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 selectedComposer = selectedComposer,
                 selectedFolder = selectedFolder,
                 query = query,
+                quickSearchFilter = quickSearchFilter,
                 showPlayer = showPlayer
             )
         )
@@ -504,6 +507,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             selectedComposer = previous.selectedComposer
             selectedFolder = previous.selectedFolder
             query = previous.query
+            quickSearchFilter = previous.quickSearchFilter
             showPlayer = previous.showPlayer
             showQueue = false
             return true
@@ -783,22 +787,24 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         )
     }
 
-    val visibleTracks = remember(tracks, query, activeTab, favoriteUris) {
+    val visibleTracks = remember(tracks, query, activeTab, favoriteUris, quickSearchFilter) {
         val normalizedQuery = if (activeTab == "Buscar") query.trim() else ""
         when {
             normalizedQuery.isBlank() -> tracks
-            normalizedQuery.equals("Favoritos", ignoreCase = true) ->
+            quickSearchFilter.equals("Favoritos", ignoreCase = true) ->
                 tracks.filter { it.uri.toString() in favoriteUris }
-            normalizedQuery.equals("FLAC", ignoreCase = true) ->
+            quickSearchFilter.equals("FLAC", ignoreCase = true) ->
                 tracks.filter { track ->
                     track.codec?.contains("flac", ignoreCase = true) == true ||
                         track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("flac", true)
                 }
-            normalizedQuery.equals("MP3", ignoreCase = true) ->
+            quickSearchFilter.equals("MP3", ignoreCase = true) ->
                 tracks.filter { track ->
                     track.codec?.contains("mp3", ignoreCase = true) == true ||
                         track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("mp3", true)
                 }
+            quickSearchFilter != null ->
+                tracks.filter { it.genre?.equals(quickSearchFilter, ignoreCase = true) == true }
             else -> tracks.asSequence()
                 .filter { track ->
                     listOfNotNull(track.title, track.artist, track.album, track.albumArtist,
@@ -922,7 +928,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             }
         }
         if (!showSettingsScreen && tracks.isNotEmpty() && activeTab == "Buscar") {
-            MusicaSearchField(query = query, onQueryChange = { query = it }, focusRequester = searchFocusRequester)
+            MusicaSearchField(query = query, onQueryChange = { query = it; quickSearchFilter = null }, focusRequester = searchFocusRequester)
             LaunchedEffect(Unit) {
                 searchFocusRequester.requestFocus()
                 keyboardController?.show()
@@ -1201,13 +1207,13 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     MusicaSearchResults(
                         tracks = visibleTracks,
                         query = query,
-                        onClearQuery = { query = "" },
+                        onClearQuery = { query = ""; quickSearchFilter = null },
                         favoriteUris = favoriteUris,
                         onFavorite = { track ->
                             toggleFavorite(track)
                         },
                         onPlay = { playTrack(it, visibleTracks) },
-                        onQuickFilter = { query = it },
+                        onQuickFilter = { query = it; quickSearchFilter = it },
                         modifier = Modifier.weight(1f)
                     )
                 } else {
