@@ -49,6 +49,22 @@ class NativeBridge {
         'albums': tracks.map((t) => t.album).toList(),
         'index': startIndex,
       }));
+
+  static Future<void> updateQueue(
+    List<MusicTrack> tracks, int startIndex, int positionMs, {
+    required bool playWhenReady, required bool shuffleEnabled, required int repeatMode,
+  }) => DiagnosticsService.instance.measure('updateQueue', () =>
+    _channel.invokeMethod<void>('updateQueue', {
+      'uris': tracks.map((t) => t.uri).toList(),
+      'titles': tracks.map((t) => t.title).toList(),
+      'artists': tracks.map((t) => t.artist).toList(),
+      'albums': tracks.map((t) => t.album).toList(),
+      'index': startIndex,
+      'positionMs': positionMs,
+      'playWhenReady': playWhenReady,
+      'shuffleEnabled': shuffleEnabled,
+      'repeatMode': repeatMode,
+    }));
   // Coalesce concurrent requests for the same track. Rebuilding Home, Search,
   // and the mini player must not trigger multiple native bitmap decodes at once.
   static final Map<String, Future<String?>> _artworkLoads = <String, Future<String?>>{};
