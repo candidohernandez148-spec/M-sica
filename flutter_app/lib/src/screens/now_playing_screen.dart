@@ -267,8 +267,8 @@ class NowPlayingScreen extends StatelessWidget {
                               : Image.file(
                                   File(track.artworkPath!),
                                   fit: BoxFit.cover,
-                                  cacheWidth: 720,
-                                  cacheHeight: 720,
+                                  cacheWidth: 512,
+                                  cacheHeight: 512,
                                   errorBuilder: (_, __, ___) => const ColoredBox(
                                     color: Color(0xFF292631),
                                     child: Icon(Icons.album_rounded, size: 110, color: _accent),
