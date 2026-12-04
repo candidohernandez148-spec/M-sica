@@ -9,6 +9,7 @@ class NowPlayingScreen extends StatelessWidget {
     required this.queue,
     this.currentQueueIndex = 0,
     required this.positionMs,
+    this.positionListenable,
     required this.isPaused,
     required this.onToggle,
     required this.onPrevious,
@@ -30,6 +31,7 @@ class NowPlayingScreen extends StatelessWidget {
   final List<MusicTrack> queue;
   final int currentQueueIndex;
   final int positionMs;
+  final ValueListenable<int>? positionListenable;
   final bool isPaused;
   final VoidCallback onToggle, onPrevious, onNext, onLyrics, onFavorite;
   final ValueChanged<int> onSeek;
@@ -48,10 +50,24 @@ class NowPlayingScreen extends StatelessWidget {
     return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  Widget _positionControls(int rawPosition, int duration) {
+    final position = rawPosition.clamp(0, duration > 0 ? duration : 1).toInt();
+    return Column(children: [
+      Slider(
+        value: position.toDouble(),
+        max: (duration > 0 ? duration : 1).toDouble(),
+        onChanged: duration > 0 ? (value) => onSeek(value.round()) : null,
+      ),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(_time(position), style: const TextStyle(fontSize: 12)),
+        Text(_time(duration), style: const TextStyle(fontSize: 12)),
+      ]),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final duration = track.durationMs > 0 ? track.durationMs : 1;
-    final position = positionMs.clamp(0, duration).toInt();
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
@@ -108,15 +124,14 @@ class NowPlayingScreen extends StatelessWidget {
                     color: isFavorite ? const Color(0xFFE58DA8) : Colors.white, size: 28)),
               ]),
               const SizedBox(height: 20),
-              Slider(
-                value: position.toDouble(),
-                max: duration.toDouble(),
-                onChanged: track.durationMs > 0 ? (value) => onSeek(value.round()) : null,
-              ),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(_time(position), style: const TextStyle(fontSize: 12)),
-                Text(_time(track.durationMs), style: const TextStyle(fontSize: 12)),
-              ]),
+              if (positionListenable == null)
+                _positionControls(positionMs, track.durationMs)
+              else
+                ValueListenableBuilder<int>(
+                  valueListenable: positionListenable!,
+                  builder: (context, livePosition, child) =>
+                      _positionControls(livePosition, track.durationMs),
+                ),
               const SizedBox(height: 10),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 IconButton(
