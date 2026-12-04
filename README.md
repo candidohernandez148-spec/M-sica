@@ -12,9 +12,9 @@ La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter
 
 ## Principios y alcance
 
-- Biblioteca local en carpeta elegida por el usuario, incluida tarjeta SD cuando Android permite el acceso SAF.
+- Biblioteca local limitada exclusivamente a la carpeta elegida por el usuario, incluida tarjeta SD cuando Android permite el acceso SAF; no se mezcla con otras ubicaciones.
 - Reproducción sin conexión; no se cargan archivos de audio a servidores.
-- Formatos detectados actualmente por el escáner: FLAC, MP3, WAV, OGG, OPUS, M4A, AAC y AIFF. La reproducción real depende del decodificador disponible en el dispositivo. La reproducción real depende del decodificador disponible en el dispositivo.
+- Formatos detectados actualmente por el escáner: FLAC, WAV, OGG, OPUS, M4A, AAC y AIFF. La reproducción efectiva depende del decodificador disponible en el dispositivo.
 - Sin cuentas, anuncios, streaming, descargas de música, listas M3U/M3U8 ni letras LRC externas.
 - Las letras se muestran únicamente cuando están incrustadas en los comentarios FLAC compatibles (`LYRICS` o `UNSYNCEDLYRICS`); no se consultan fuentes externas ni archivos LRC.
 - Internet se reservará para funciones complementarias opcionales, nunca como requisito para reproducir música local.
