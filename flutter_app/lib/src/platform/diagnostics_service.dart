@@ -11,6 +11,7 @@ class DiagnosticsService {
   static const int _maxEvents = 250;
   final List<Map<String, Object?>> _events = <Map<String, Object?>>[];
   bool _initialized = false;
+  Timer? _persistTimer;
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -65,7 +66,20 @@ class DiagnosticsService {
       if (details != null) 'details': details,
     });
     if (_events.length > _maxEvents) _events.removeRange(0, _events.length - _maxEvents);
-    unawaited(_persist());
+    // Diagnostics can emit many events in a short burst (for example, dozens
+    // of artwork loads). Coalesce preference writes instead of performing one
+    // asynchronous disk write for every start/completed event.
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 250), () {
+      _persistTimer = null;
+      unawaited(_persist());
+    });
+  }
+
+  Future<void> _flushPersist() async {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    await _persist();
   }
 
   Future<void> _persist() async {
@@ -77,6 +91,7 @@ class DiagnosticsService {
 
   Future<String> buildReport({Map<Object?, Object?>? nativeDiagnostics}) async {
     await initialize();
+    await _flushPersist();
     final durations = <String, List<int>>{};
     final errors = <Map<String, Object?>>[];
     for (final event in _events) {
@@ -127,6 +142,6 @@ class DiagnosticsService {
   Future<void> clear() async {
     _events.clear();
     record('diagnostics_cleared');
-    await _persist();
+    await _flushPersist();
   }
 }
