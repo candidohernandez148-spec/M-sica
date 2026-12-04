@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/track.dart';
+import '../data/local_music_database.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
     required this.onPlay, required this.onLibrary, required this.onShortcut});
   final List<MusicTrack> tracks;
@@ -10,18 +11,43 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onLibrary;
   final ValueChanged<String> onShortcut;
 
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late Future<List<LibraryCollection>> albumsFuture;
+  late Future<List<LibraryCollection>> artistsFuture;
+
+  List<MusicTrack> get tracks => widget.tracks;
+  List<MusicTrack> get recentTracks => widget.recentTracks;
+  ValueChanged<MusicTrack> get onPlay => widget.onPlay;
+  VoidCallback get onLibrary => widget.onLibrary;
+  ValueChanged<String> get onShortcut => widget.onShortcut;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCollections();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.tracks, widget.tracks)) _loadCollections();
+  }
+
+  void _loadCollections() {
+    albumsFuture = LocalMusicDatabase.instance.loadCollections('Álbumes');
+    artistsFuture = LocalMusicDatabase.instance.loadCollections('Artistas');
+  }
+
   String get greeting {
     final hour = DateTime.now().hour;
     return hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
   }
 
   @override Widget build(BuildContext context) {
-    final albums = <String, MusicTrack>{};
-    final artists = <String, MusicTrack>{};
-    for (final track in tracks) {
-      if (track.album.isNotEmpty && track.album != 'Álbum desconocido') albums.putIfAbsent(track.album, () => track);
-      if (track.artist.isNotEmpty && track.artist != 'Artista desconocido') artists.putIfAbsent(track.artist, () => track);
-    }
     final shortcuts = [
       ('Favoritos', Icons.favorite, const Color(0xFF382634)),
       ('Mixes locales', Icons.auto_awesome, const Color(0xFF292B43)),
@@ -68,31 +94,49 @@ class HomeScreen extends StatelessWidget {
         })),
       const SizedBox(height: 24),
       _sectionHeader(context, 'Tus álbumes'),
-      if (albums.isEmpty) const Text('Tus álbumes aparecerán aquí cuando la biblioteca tenga música etiquetada.')
-      else SizedBox(height: 158, child: ListView.separated(scrollDirection: Axis.horizontal,
-        itemCount: albums.length > 12 ? 12 : albums.length, separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, i) {
-          final entry = albums.entries.elementAt(i);
-          return SizedBox(width: 118, child: InkWell(onTap: () => onShortcut('Álbumes'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
-            const SizedBox(height: 8), Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(entry.value.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-          ])));
-        })),
+      FutureBuilder<List<LibraryCollection>>(
+        future: albumsFuture,
+        builder: (context, snapshot) {
+          final albums = snapshot.data ?? const <LibraryCollection>[];
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const SizedBox(height: 100, child: Center(child: CircularProgressIndicator()));
+          }
+          if (albums.isEmpty) return const Text('Tus álbumes aparecerán aquí cuando la biblioteca tenga música etiquetada.');
+          return SizedBox(height: 158, child: ListView.separated(scrollDirection: Axis.horizontal,
+            itemCount: albums.length > 12 ? 12 : albums.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final album = albums[i];
+              return SizedBox(width: 118, child: InkWell(onTap: () => onShortcut('Álbumes'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
+                const SizedBox(height: 8), Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(album.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              ])));
+            }));
+        }),
       const SizedBox(height: 24),
       _sectionHeader(context, 'Artistas que escuchas'),
-      if (artists.isEmpty) const Text('Los artistas de tu colección aparecerán aquí.')
-      else SizedBox(height: 136, child: ListView.separated(scrollDirection: Axis.horizontal,
-        itemCount: artists.length > 12 ? 12 : artists.length, separatorBuilder: (_, __) => const SizedBox(width: 14),
-        itemBuilder: (_, i) {
-          final entry = artists.entries.elementAt(i);
-          return SizedBox(width: 104, child: InkWell(onTap: () => onShortcut('Artistas'), child: Column(children: [
-            Container(width: 82, height: 82, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF302B3C)),
-              child: const Icon(Icons.person, size: 38, color: Color(0xFFD6C8F4))),
-            const SizedBox(height: 8), Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
-          ])));
-        })),
+      FutureBuilder<List<LibraryCollection>>(
+        future: artistsFuture,
+        builder: (context, snapshot) {
+          final artists = snapshot.data ?? const <LibraryCollection>[];
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const SizedBox(height: 90, child: Center(child: CircularProgressIndicator()));
+          }
+          if (artists.isEmpty) return const Text('Los artistas de tu colección aparecerán aquí.');
+          return SizedBox(height: 136, child: ListView.separated(scrollDirection: Axis.horizontal,
+            itemCount: artists.length > 12 ? 12 : artists.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (_, i) {
+              final artist = artists[i];
+              return SizedBox(width: 104, child: InkWell(onTap: () => onShortcut('Artistas'), child: Column(children: [
+                Container(width: 82, height: 82, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF302B3C)),
+                  child: const Icon(Icons.person, size: 38, color: Color(0xFFD6C8F4))),
+                const SizedBox(height: 8), Text(artist.title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+              ])));
+            }));
+        }),
       if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
         const Icon(Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
         const Text('Tu biblioteca está lista para comenzar'),
