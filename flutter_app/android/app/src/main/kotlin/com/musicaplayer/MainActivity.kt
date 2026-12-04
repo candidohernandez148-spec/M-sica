@@ -237,6 +237,7 @@ class MainActivity : FlutterActivity() {
         }
         return mapOf(
             "events" to rows,
+            "appVersion" to (packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"),
             "manufacturer" to Build.MANUFACTURER,
             "model" to Build.MODEL,
             "androidVersion" to Build.VERSION.RELEASE,
