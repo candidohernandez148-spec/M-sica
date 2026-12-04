@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
@@ -8,6 +9,23 @@ import 'diagnostics_service.dart';
 
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
+
+  // Cached rows must reach the UI before Dart's normalized catalog is written.
+  // Serialize the background cache write with full scans so an older snapshot
+  // can never finish after, and overwrite, a newer scan result.
+  static Future<void> _libraryWriteQueue = Future<void>.value();
+
+  static Future<void> _persistLibrarySnapshot(List<MusicTrack> tracks) {
+    final pending = _libraryWriteQueue.then(
+      (_) => LocalMusicDatabase.instance.saveLibrary(tracks),
+    );
+    _libraryWriteQueue = pending.catchError((Object error, StackTrace stack) {
+      DiagnosticsService.instance.captureError(
+        error, stack, source: 'persist_library_snapshot',
+      );
+    });
+    return _libraryWriteQueue;
+  }
   static Future<bool> chooseFolder() => DiagnosticsService.instance.measure(
     'chooseFolder', () async => await _channel.invokeMethod<bool>('chooseFolder') ?? false);
   static Future<bool> hasFolder() => DiagnosticsService.instance.measure(
@@ -27,7 +45,11 @@ class NativeBridge {
         final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
         final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
             .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
-        if (tracks.isNotEmpty) await LocalMusicDatabase.instance.saveLibrary(tracks);
+        if (tracks.isNotEmpty) {
+          // Do not block first paint on SQLite normalization. scan() queues
+          // its authoritative snapshot behind this cache write.
+          unawaited(_persistLibrarySnapshot(tracks));
+        }
         return tracks;
       } catch (_) {
         return LocalMusicDatabase.instance.loadLibrary();
@@ -39,7 +61,7 @@ class NativeBridge {
       final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
       final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
           .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
-      await LocalMusicDatabase.instance.saveLibrary(tracks);
+      await _persistLibrarySnapshot(tracks);
       return tracks;
     });
 
