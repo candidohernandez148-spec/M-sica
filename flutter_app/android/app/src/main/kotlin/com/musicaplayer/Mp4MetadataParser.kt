@@ -90,7 +90,17 @@ internal object Mp4MetadataParser {
                                 "TRACKNUMBER", "DISCNUMBER", "BPM" -> binaryNumber(bytes, valueStart, childEnd, key)
                                 else -> decodeText(bytes, valueStart, childEnd)
                             }
-                            if (!value.isNullOrBlank()) out.putIfAbsent(key, value)
+                            if (!value.isNullOrBlank()) {
+                                if (key == "TRACKNUMBER" || key == "DISCNUMBER") {
+                                    out.putIfAbsent(key, value.substringBefore('/'))
+                                    val total = value.substringAfter('/', "")
+                                    if (total.isNotBlank()) {
+                                        out.putIfAbsent(if (key == "TRACKNUMBER") "TRACKTOTAL" else "DISCTOTAL", total)
+                                    }
+                                } else {
+                                    out.putIfAbsent(key, value)
+                                }
+                            }
                         }
                     }
                 }
