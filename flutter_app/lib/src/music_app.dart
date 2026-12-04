@@ -39,6 +39,8 @@ class _ShellState extends State<_Shell> {
   int positionMs = 0;
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   bool syncingPlayback = false;
+  bool shuffleEnabled = false;
+  int repeatMode = 0;
   @override void initState() {
     super.initState();
     loadFavorites();
