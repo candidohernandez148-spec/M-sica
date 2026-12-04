@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class _ReleaseInfo {
   const _ReleaseInfo({
@@ -99,13 +100,17 @@ class _AppUpdatesPanelState extends State<AppUpdatesPanel> {
       }
       final tag = (json['tag_name'] as String? ?? '').trim();
       final assets = (json['assets'] as List<dynamic>? ?? const []);
-      final apk = assets.cast<Map<String, dynamic>?>().whereType<Map<String, dynamic>>()
-          .where((asset) {
-            final name = asset['name'] as String? ?? '';
-            final url = asset['browser_download_url'] as String? ?? '';
-            return name.toLowerCase().endsWith('.apk') &&
-                url.startsWith('https://github.com/candidohernandez148-spec/M-sica/releases/download/');
-          }).firstOrNull;
+      Map<String, dynamic>? apk;
+      for (final item in assets) {
+        if (item is! Map<String, dynamic>) continue;
+        final name = item['name'] as String? ?? '';
+        final url = item['browser_download_url'] as String? ?? '';
+        if (name.toLowerCase().endsWith('.apk') &&
+            url.startsWith('https://github.com/candidohernandez148-spec/M-sica/releases/download/')) {
+          apk = item;
+          break;
+        }
+      }
       if (tag.isEmpty || apk == null) {
         throw const FormatException('La publicación estable no contiene un APK oficial.');
       }
@@ -215,7 +220,7 @@ class _AppUpdatesPanelState extends State<AppUpdatesPanel> {
           title: const Text('Repositorio de música', style: TextStyle(fontWeight: FontWeight.w600)),
           subtitle: const Text(_repositoryUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: const Icon(Icons.open_in_new_rounded, color: Color(0xFFA6A4AD), size: 19),
-          onTap: () => OpenFilex.open(_repositoryUrl),
+          onTap: () => launchUrl(Uri.parse(_repositoryUrl), mode: LaunchMode.externalApplication),
         ),
         const Divider(height: 1, indent: 64, endIndent: 14, color: Color(0xFF292B31)),
         ListTile(
