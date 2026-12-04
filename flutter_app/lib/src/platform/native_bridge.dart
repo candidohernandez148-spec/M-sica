@@ -10,4 +10,5 @@ class NativeBridge {
   }
   static Future<void> play(MusicTrack t) => _channel.invokeMethod<void>('play', {'uri': t.uri, 'title': t.title, 'artist': t.artist});
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
+  static Future<void> resume() => _channel.invokeMethod<void>('resume');
 }
