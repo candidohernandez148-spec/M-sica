@@ -122,7 +122,7 @@ fun MusicaArtistDetailScreen(
 ) {
     Column(modifier.fillMaxSize()) {
         MusicaBackRow("Todos los artistas", onBack = onBack)
-        val representative = albums.firstOrNull()?.second?.firstOrNull()
+        val representative = albums.firstOrNull()?.second?.firstOrNull() ?: tracks.firstOrNull()
         MusicaGlassSurface(
             color = MusicaColors.surface,
             shape = RoundedCornerShape(22.dp),
@@ -143,7 +143,7 @@ fun MusicaArtistDetailScreen(
                 }
             }
         }
-        if (albums.isNotEmpty()) {
+        if (tracks.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onShuffle) {
                     Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
