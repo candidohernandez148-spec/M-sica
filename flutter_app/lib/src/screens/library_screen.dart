@@ -4,7 +4,7 @@ import '../models/track.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites,
     required this.playlists, required this.onPlay, required this.onChooseFolder,
-    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist});
+    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
   final Map<String, List<String>> playlists;
@@ -13,6 +13,7 @@ class LibraryScreen extends StatefulWidget {
   final ValueChanged<MusicTrack> onFavorite;
   final ValueChanged<String> onCreatePlaylist;
   final void Function(String, MusicTrack) onAddToPlaylist;
+  final ValueChanged<List<MusicTrack>> onPlayPlaylist;
   @override State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
