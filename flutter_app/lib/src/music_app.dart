@@ -24,10 +24,15 @@ class _ShellState extends State<_Shell> {
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
   Set<String> favorites = <String>{};
   Map<String, List<String>> playlists = <String, List<String>>{};
-  @override void initState() { super.initState(); loadFavorites(); loadPlaylists(); refresh(); }
+  List<String> recentUris = <String>[];
+  @override void initState() { super.initState(); loadFavorites(); loadPlaylists(); loadRecent(); refresh(); }
   Future<void> loadFavorites() async {
     final saved = await NativeBridge.loadFavorites();
     if (mounted) setState(() => favorites = saved);
+  }
+  Future<void> loadRecent() async {
+    final saved = await NativeBridge.loadRecentUris();
+    if (mounted) setState(() => recentUris = saved);
   }
   Future<void> loadPlaylists() async {
     final saved = await NativeBridge.loadPlaylists();
@@ -76,7 +81,8 @@ class _ShellState extends State<_Shell> {
     final startIndex = index.clamp(0, queue.length - 1).toInt();
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
-    if (mounted) setState(() { playing = selected; paused = false; });
+    if (mounted) setState(() { playing = selected; paused = false; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    await NativeBridge.saveRecentUris(recentUris);
     final artwork = await NativeBridge.loadArtwork(selected.uri);
     if (mounted && playing?.uri == selected.uri && artwork != null) {
       setState(() => playing = selected.copyWithArtwork(artwork));
@@ -120,7 +126,7 @@ class _ShellState extends State<_Shell> {
   }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, onPlay: play, onLibrary: () => setState(() => tab = 2)),
+      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2)),
       SearchScreen(tracks: tracks, onPlay: play),
       LibraryScreen(tracks: tracks, favorites: favorites, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist),
       SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: refresh),
