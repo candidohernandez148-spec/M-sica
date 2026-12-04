@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../platform/rust_engine.dart';
 
@@ -33,6 +34,38 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 380;
+    final repeatDescription = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Repetición', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 3),
+        Text(switch (repeatMode) {
+          1 => 'Repetir la canción actual',
+          2 => 'Repetir toda la cola',
+          _ => 'Desactivada',
+        }, style: const TextStyle(color: _muted, fontSize: 12)),
+      ],
+    );
+    final repeatSelector = SegmentedButton<int>(
+      showSelectedIcon: false,
+      style: const ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
+        textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11)),
+      ),
+      segments: const [
+        ButtonSegment(value: 0, icon: Icon(Icons.repeat, size: 16), tooltip: 'Desactivada'),
+        ButtonSegment(value: 1, icon: Icon(Icons.repeat_one, size: 16), tooltip: 'Canción'),
+        ButtonSegment(value: 2, icon: Icon(Icons.repeat_rounded, size: 16), tooltip: 'Cola'),
+      ],
+      selected: {repeatMode},
+      onSelectionChanged: (value) => onRepeatChanged(value.first),
+    );
+    final repeatLeading = Row(children: [
+      const _LeadingIcon(Icons.repeat_rounded),
+      const SizedBox(width: 13),
+      Expanded(child: repeatDescription),
+    ]);
     return ListView(
       padding: EdgeInsets.fromLTRB(compact ? 16 : 20, 18, compact ? 16 : 20, 30),
       children: [
@@ -75,34 +108,23 @@ class SettingsScreen extends StatelessWidget {
           const _Hairline(),
           Padding(
             padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-            child: Row(children: [
-              const _LeadingIcon(Icons.repeat_rounded),
-              const SizedBox(width: 13),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Repetición', style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 3),
-                Text(switch (repeatMode) {
-                  1 => 'Repetir la canción actual',
-                  2 => 'Repetir toda la cola',
-                  _ => 'Desactivada',
-                }, style: const TextStyle(color: _muted, fontSize: 12)),
-              ])),
-              SegmentedButton<int>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
-                  textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11)),
-                ),
-                segments: const [
-                  ButtonSegment(value: 0, icon: Icon(Icons.repeat, size: 16), tooltip: 'Desactivada'),
-                  ButtonSegment(value: 1, icon: Icon(Icons.repeat_one, size: 16), tooltip: 'Canción'),
-                  ButtonSegment(value: 2, icon: Icon(Icons.repeat_rounded, size: 16), tooltip: 'Cola'),
-                ],
-                selected: {repeatMode},
-                onSelectionChanged: (value) => onRepeatChanged(value.first),
-              ),
-            ]),
+            child: compact
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      repeatLeading,
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: repeatSelector,
+                      ),
+                    ],
+                  )
+                : Row(children: [
+                    Expanded(child: repeatLeading),
+                    const SizedBox(width: 12),
+                    repeatSelector,
+                  ]),
           ),
           const _Hairline(),
           const ListTile(
@@ -229,14 +251,21 @@ class SettingsScreen extends StatelessWidget {
     ]),
   );
 
-  Widget _group(List<Widget> children) => Material(
-    color: _surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(13),
-      side: const BorderSide(color: _border, width: .7),
+  Widget _group(List<Widget> children) => ClipRRect(
+    borderRadius: BorderRadius.circular(13),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _surface.withValues(alpha: .88),
+          borderRadius: BorderRadius.circular(13),
+          border: const Border.fromBorderSide(
+            BorderSide(color: _border, width: .7),
+          ),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      ),
     ),
-    clipBehavior: Clip.antiAlias,
-    child: Column(mainAxisSize: MainAxisSize.min, children: children),
   );
 
   Future<void> _confirmClearDiagnostics(BuildContext context) async {
