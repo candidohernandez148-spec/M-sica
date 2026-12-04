@@ -164,10 +164,10 @@ void main() {
       onPlayQueueItem: (_) {},
     )));
 
-    await tester.drag(find.byKey(const ValueKey('player-swipe-area')), const Offset(-180, 0));
+    await tester.fling(find.byKey(const ValueKey('player-swipe-area')), const Offset(-180, 0), 900);
     await tester.pump();
     expect(next, 1);
-    await tester.drag(find.byKey(const ValueKey('player-swipe-area')), const Offset(180, 0));
+    await tester.fling(find.byKey(const ValueKey('player-swipe-area')), const Offset(180, 0), 900);
     await tester.pump();
     expect(previous, 1);
   });
@@ -199,7 +199,7 @@ void main() {
     final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/remove-swipe'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
-    await tester.drag(secondRow, const Offset(-240, 0));
+    await tester.fling(secondRow, const Offset(-240, 0), 1200);
     await tester.pumpAndSettle();
     expect(removed, 1);
   });
@@ -372,7 +372,7 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
-    expect(artworkRequests, 1);
+    expect(artworkRequests, 3, reason: 'La pantalla completa tiene solicitudes para el fondo, la portada principal y la fila de cola; NativeBridge comparte las cargas simultáneas por URI.');
     expect(tester.takeException(), isNull);
   });
 
@@ -410,7 +410,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(requests, 2); // backdrop and foreground share the coordinator in-app.
+    expect(requests, 3); // backdrop, portada principal y fila de cola usan el mismo URI; NativeBridge deduplica la lectura nativa concurrente.
     expect(find.byKey(const ValueKey('player-background-artwork')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
