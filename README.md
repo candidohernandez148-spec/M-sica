@@ -20,7 +20,7 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 - Reproducción sin conexión; no se cargan archivos de audio a servidores.
 - Formatos detectados por el escáner: FLAC, MP3, ALAC, WAV, OGG, OPUS, M4A, AAC y AIFF/AIF. Media3 utiliza los extractores y decodificadores disponibles en Android para FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg, AAC y M4A con AAC. ALAC (también dentro de algunos M4A) y AIFF/AIF aún requieren integrar y validar un decodificador adicional; detección no significa reproducción garantizada.
 - Sin cuentas, anuncios, streaming, descargas de música, listas M3U/M3U8 ni letras LRC externas.
-- Las letras se leen únicamente desde etiquetas incrustadas: comentarios Vorbis de FLAC (`SYNCEDLYRICS`, `LYRICS`, `UNSYNCEDLYRICS`) y frames ID3 de MP3 (`SYLT` sincronizadas y `USLT` no sincronizadas). Se priorizan las sincronizadas cuando existen; no se consultan fuentes externas ni se escanean archivos LRC separados.
+- En la ruta Flutter/Kotlin actual, las letras se leen desde comentarios Vorbis incrustados en FLAC (`SYNCEDLYRICS`, `SYNCED LYRICS`, `LYRICS`, `UNSYNCEDLYRICS`). Se priorizan las sincronizadas y se resaltan conforme avanza la reproducción; no se consultan fuentes externas ni se escanean archivos LRC separados. La lectura ID3 de letras sincronizadas MP3 todavía debe integrarse en esta ruta antes de anunciarla como compatible.
 - Internet se reservará para funciones complementarias opcionales, nunca como requisito para reproducir música local.
 
 ## Arquitectura
