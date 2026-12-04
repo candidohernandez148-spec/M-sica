@@ -105,7 +105,7 @@ class SettingsScreen extends StatelessWidget {
       ])),
       const SizedBox(height: 18),
       const Text('Formatos de audio', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
-      const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('FLAC · MP3 · ALAC · WAV · OGG · OPUS · M4A · AAC · AIFF. La reproducción depende de la compatibilidad del decodificador del dispositivo.'))),
+      const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('FLAC · MP3 · ALAC · WAV · OGG · OPUS · M4A · AAC · AIFF/AIF. La reproducción depende de la compatibilidad del decodificador del dispositivo.'))),
       const SizedBox(height: 18),
       const Text('Privacidad', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
       const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Biblioteca y reproducción locales. Las funciones por Internet serán opcionales y no enviarán archivos de audio.'))),
