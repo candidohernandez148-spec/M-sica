@@ -35,7 +35,7 @@ class MusicaApp extends StatelessWidget {
       error: Color(0xFFFF8D9A),
     );
     return MaterialApp(
-      title: 'Música',
+      title: 'música',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
