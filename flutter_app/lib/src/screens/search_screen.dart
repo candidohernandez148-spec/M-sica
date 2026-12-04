@@ -30,7 +30,20 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   String query = '';
+  late final TextEditingController controller;
   Future<List<MusicTrack>>? searchFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 
   void _search(String value) {
     query = value;
@@ -60,10 +73,12 @@ class _SearchScreenState extends State<SearchScreen> {
       Padding(
         padding: EdgeInsets.all(compactWidth ? 14 : 16),
         child: TextField(
+          controller: controller,
           onChanged: (value) => setState(() => _search(value)),
           decoration: InputDecoration(
             hintText: '¿Qué quieres escuchar?',
             prefixIcon: const Icon(Icons.search),
+            suffixIcon: hasQuery ? IconButton(tooltip: 'Limpiar búsqueda', icon: const Icon(Icons.close_rounded), onPressed: () { controller.clear(); setState(() => _search('')); }) : null,
             filled: true,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(15),
