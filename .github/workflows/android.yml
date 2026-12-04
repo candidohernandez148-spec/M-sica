@@ -74,9 +74,8 @@ jobs:
         id: app-version
         shell: bash
         run: |
-          UPDATE_COUNT="$(git rev-list --count HEAD)"
-          VERSION_CODE="$((2000 + UPDATE_COUNT))"
-          VERSION_NAME="2.0.$UPDATE_COUNT"
+          VERSION_CODE="4000"
+          VERSION_NAME="0.4.0"
           echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
