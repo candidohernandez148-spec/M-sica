@@ -84,12 +84,14 @@ pub extern "C" fn musica_flac_find_comment(
         if header & 0x80 != 0 { return 0; }
     }
 }
-\n#[cfg(test)]
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test] fn extracts_embedded_lyrics_comment() {
         let value = b"line one\\nline two";
-        let entry = [b"LYRICS=".as_slice(), value].concat();
+        let mut entry = b"LYRICS=".to_vec();
+        entry.extend_from_slice(value);
         let mut block = Vec::new();
         block.extend_from_slice(&4u32.to_le_bytes());
         block.extend_from_slice(b"rust");
