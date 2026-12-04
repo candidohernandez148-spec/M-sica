@@ -31,6 +31,13 @@ class NativeBridge {
       return (prefs.getStringList('favorite_uris') ?? <String>[]).toSet();
     } catch (_) { return <String>{}; }
   }
+  static Future<List<String>> loadRecentUris() async {
+    try { final prefs = await SharedPreferences.getInstance(); return prefs.getStringList('recent_uris') ?? <String>[]; }
+    catch (_) { return <String>[]; }
+  }
+  static Future<void> saveRecentUris(List<String> uris) async {
+    try { final prefs = await SharedPreferences.getInstance(); await prefs.setStringList('recent_uris', uris); } catch (_) { }
+  }
   static Future<Map<String, List<String>>> loadPlaylists() async {
     try {
       final prefs = await SharedPreferences.getInstance();
