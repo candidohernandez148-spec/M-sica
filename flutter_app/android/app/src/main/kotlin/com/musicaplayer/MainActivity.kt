@@ -20,9 +20,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val requestFolder = 4107
-    private val requestMediaPermissionCode = 4109
     private var pending: MethodChannel.Result? = null
-    private var pendingMediaPermission: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
 
