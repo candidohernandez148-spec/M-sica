@@ -134,18 +134,26 @@ class _ShellState extends State<_Shell> {
       final sameTrack = playing?.uri == selected.uri;
       final nextPlaying = sameTrack ? playing! : selected;
       final nextPaused = !(snapshot['playWhenReady'] as bool? ?? false);
+      final rawPosition = snapshot['positionMs'];
+      final snapshotPosition = rawPosition is num
+          ? rawPosition.toInt().clamp(
+              0, selected.durationMs > 0 ? selected.durationMs : 1 << 30).toInt()
+          : null;
+      final positionDrifted = snapshotPosition != null &&
+          (nextPaused
+              ? snapshotPosition != positionMs
+              : (snapshotPosition - positionMs).abs() >= 3500);
       final queueChanged = currentQueue.length != queue.length ||
           currentQueue.asMap().entries.any((entry) =>
               entry.key >= queue.length || entry.value.uri != queue[entry.key].uri);
-      if (!sameTrack || paused != nextPaused || queueChanged) {
+      if (!sameTrack || paused != nextPaused || queueChanged || positionDrifted) {
         setState(() {
           playing = nextPlaying;
           paused = nextPaused;
           currentQueue = queue;
           playingPlaylist = false;
-          if (!sameTrack || nextPaused) {
-            final rawPosition = snapshot['positionMs'];
-            positionMs = rawPosition is num ? rawPosition.toInt().clamp(0, selected.durationMs > 0 ? selected.durationMs : 1 << 30).toInt() : 0;
+          if (!sameTrack || nextPaused || positionDrifted) {
+            positionMs = snapshotPosition ?? 0;
           }
         });
         playbackRevision.value++;
