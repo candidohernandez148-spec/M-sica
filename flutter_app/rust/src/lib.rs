@@ -1,5 +1,21 @@
 use std::ffi::{c_char, c_uchar};
-static VERSION: &[u8] = b"0.2.0\0";
+use std::collections::VecDeque;
+use std::sync::{Mutex, OnceLock};
+
+const LYRICS_CACHE_MAX_ENTRIES: usize = 64;
+const LYRICS_CACHE_MAX_BYTES: usize = 512 * 1024;
+static LYRICS_CACHE: OnceLock<Mutex<VecDeque<(u64, usize, Vec<u8>)>>> = OnceLock::new();
+
+fn lyrics_cache() -> &'static Mutex<VecDeque<(u64, usize, Vec<u8>)>> {
+    LYRICS_CACHE.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn metadata_hash(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for byte in bytes { hash = (hash ^ (*byte as u64)).wrapping_mul(0x100000001b3); }
+    hash
+}
+static VERSION: &[u8] = b"0.3.0\0";
 #[no_mangle]
 pub extern "C" fn musica_engine_version() -> *const c_char { VERSION.as_ptr() as *const c_char }
 
@@ -108,6 +124,19 @@ pub extern "C" fn musica_flac_find_lyrics(
     if data.is_null() || len < 8 { return 0; }
     let bytes = unsafe { std::slice::from_raw_parts(data, len) };
     if &bytes[0..4] != b"fLaC" { return 0; }
+    let hash = metadata_hash(bytes);
+    if let Ok(mut cache) = lyrics_cache().lock() {
+        if let Some(index) = cache.iter().position(|(key, size, _)| *key == hash && *size == len) {
+            if let Some(entry) = cache.remove(index) {
+                let required = entry.2.len();
+                if !output.is_null() && output_capacity >= required && required > 0 {
+                    unsafe { std::ptr::copy_nonoverlapping(entry.2.as_ptr(), output, required); }
+                }
+                cache.push_front(entry);
+                return required;
+            }
+        }
+    }
     let mut offset = 4usize;
     loop {
         if offset.checked_add(4).map_or(true, |end| end > bytes.len()) { return 0; }
@@ -158,10 +187,22 @@ pub extern "C" fn musica_flac_find_lyrics(
                 cursor = value_end;
             }
             if let Some((_, value)) = best {
-                if !output.is_null() && output_capacity >= value.len() {
-                    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), output, value.len()); }
+                let required = value.len();
+                if !output.is_null() && output_capacity >= required {
+                    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), output, required); }
                 }
-                return value.len();
+                if required > 0 && required <= 64 * 1024 {
+                    if let Ok(mut cache) = lyrics_cache().lock() {
+                        cache.push_front((hash, len, value.to_vec()));
+                        let mut cached_bytes: usize = cache.iter().map(|entry| entry.2.len()).sum();
+                        while cache.len() > LYRICS_CACHE_MAX_ENTRIES || cached_bytes > LYRICS_CACHE_MAX_BYTES {
+                            if let Some(removed) = cache.pop_back() {
+                                cached_bytes = cached_bytes.saturating_sub(removed.2.len());
+                            } else { break; }
+                        }
+                    }
+                }
+                return required;
             }
             return 0;
         }
