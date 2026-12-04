@@ -275,7 +275,7 @@ class _ShellState extends State<_Shell> {
   }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut),
+      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onLoadArtwork: NativeBridge.loadArtwork),
       SearchScreen(tracks: tracks, onPlay: play),
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork),
       SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: () => refresh(forceScan: true)),
