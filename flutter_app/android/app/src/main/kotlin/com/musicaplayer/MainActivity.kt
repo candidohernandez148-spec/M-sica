@@ -8,10 +8,12 @@ import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val requestFolder = 4107
     private var pending: MethodChannel.Result? = null
+    private val scanExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
@@ -20,7 +22,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
-                "scanLibrary" -> result.success(scanFolder())
+                "scanLibrary" -> scanExecutor.execute {\n                    val rows = scanFolder()\n                    runOnUiThread { result.success(rows) }\n                }
                 "play" -> {
                     val raw = call.argument<String>("uri")
                     if (raw.isNullOrBlank()) result.error("invalid_uri", "URI vacía", null)
@@ -57,7 +59,7 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) { callback?.error("permission_failed", e.message, null) }
     }
 
-    private fun scanFolder(): List<Map<String, Any>> {
+    override fun onDestroy() {\n        scanExecutor.shutdownNow()\n        super.onDestroy()\n    }\n\n    private fun scanFolder(): List<Map<String, Any>> {
         val raw = prefs.getString("tree_uri", null) ?: return emptyList()
         val root = DocumentFile.fromTreeUri(this, Uri.parse(raw)) ?: return emptyList()
         val found = mutableListOf<Map<String, Any>>()
