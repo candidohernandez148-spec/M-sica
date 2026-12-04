@@ -328,7 +328,10 @@ class _ShellState extends State<_Shell> {
           final report = await DiagnosticsService.instance.buildReport(nativeDiagnostics: native);
           await Clipboard.setData(ClipboardData(text: report));
         },
-        onClearDiagnostics: () { DiagnosticsService.instance.clear(); },
+        onClearDiagnostics: () {
+          DiagnosticsService.instance.clear();
+          NativeBridge.clearDiagnostics();
+        },
       ),
     ];
     return Scaffold(
