@@ -22,7 +22,10 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
-                "scanLibrary" -> scanExecutor.execute {\n                    val rows = scanFolder()\n                    runOnUiThread { result.success(rows) }\n                }
+                "scanLibrary" -> scanExecutor.execute {
+                    val rows = scanFolder()
+                    runOnUiThread { result.success(rows) }
+                }
                 "play" -> {
                     val raw = call.argument<String>("uri")
                     if (raw.isNullOrBlank()) result.error("invalid_uri", "URI vacía", null)
