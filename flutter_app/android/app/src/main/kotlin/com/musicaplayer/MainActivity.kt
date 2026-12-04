@@ -22,7 +22,9 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val requestFolder = 4107
+    private val requestMediaPermissionCode = 4109
     private var pending: MethodChannel.Result? = null
+    private var pendingMediaPermission: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
 
@@ -32,6 +34,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
+                "requestMediaPermission" -> requestMediaPermission(result)
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "readFlacMetadata" -> {
@@ -103,6 +106,41 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun requestMediaPermission(result: MethodChannel.Result) {
+        val permission = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (Build.VERSION.SDK_INT < 23 ||
+            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        if (pendingMediaPermission != null) {
+            result.error("permission_request_pending", "Ya hay una solicitud de permiso en curso", null)
+            return
+        }
+        pendingMediaPermission = result
+        requestPermissions(arrayOf(permission), requestMediaPermissionCode)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == requestMediaPermissionCode) {
+            val callback = pendingMediaPermission
+            pendingMediaPermission = null
+            callback?.success(
+                grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            )
         }
     }
 
