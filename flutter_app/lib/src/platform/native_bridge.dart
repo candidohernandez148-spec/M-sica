@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
@@ -94,22 +95,38 @@ class NativeBridge {
       'shuffleEnabled': shuffleEnabled,
       'repeatMode': repeatMode,
     }));
-  // Coalesce concurrent requests for the same track. Rebuilding Home, Search,
-  // and the mini player must not trigger multiple native bitmap decodes at once.
-  static final Map<String, Future<String?>> _artworkLoads = <String, Future<String?>>{};
+  // Keep a bounded per-process cache of resolved artwork paths (including
+  // missing artwork). The Android side also keeps revision-keyed files on disk;
+  // this layer prevents repeated MethodChannel/MediaMetadataRetriever work as
+  // Home, Search and the player are rebuilt during one listening session.
+  static const int _maxArtworkEntries = 256;
+  static final LinkedHashMap<String, Future<String?>> _artworkLoads =
+      LinkedHashMap<String, Future<String?>>();
 
   static Future<String?> loadArtwork(String uri) {
-    final inFlight = _artworkLoads[uri];
-    if (inFlight != null) return inFlight;
+    final cached = _artworkLoads.remove(uri);
+    if (cached != null) {
+      _artworkLoads[uri] = cached;
+      return cached;
+    }
 
     final request = DiagnosticsService.instance.measure(
       'loadArtwork',
       () => _channel.invokeMethod<String>('loadArtwork', {'uri': uri}),
     );
     _artworkLoads[uri] = request;
-    return request.whenComplete(() {
-      if (identical(_artworkLoads[uri], request)) _artworkLoads.remove(uri);
-    });
+    while (_artworkLoads.length > _maxArtworkEntries) {
+      _artworkLoads.remove(_artworkLoads.keys.first);
+    }
+    request.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        if (identical(_artworkLoads[uri], request)) {
+          _artworkLoads.remove(uri);
+        }
+      },
+    );
+    return request;
   }
   static Future<Uint8List?> readFlacMetadata(String uri) =>
       DiagnosticsService.instance.measure('readFlacMetadata', () =>
