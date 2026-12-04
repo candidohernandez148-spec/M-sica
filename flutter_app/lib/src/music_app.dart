@@ -42,7 +42,7 @@ class _ShellState extends State<_Shell> {
     loadFavorites();
     loadPlaylists();
     loadRecent();
-    refresh();
+    initializeMediaAccess();
     playbackSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || paused || playing == null || playing!.durationMs <= 0) return;
@@ -90,6 +90,17 @@ class _ShellState extends State<_Shell> {
     playbackRevision.value++;
     await NativeBridge.saveFavorites(next);
   }
+  Future<void> initializeMediaAccess() async {
+    // Ask Android for audio-library access once the first screen is ready.
+    // The SAF folder picker remains available if the user declines.
+    try {
+      await NativeBridge.requestMediaPermission();
+    } catch (_) {
+      // Older Android builds or non-Android test environments may not expose it.
+    }
+    if (mounted) await refresh();
+  }
+
   Future<void> refresh({bool forceScan = false}) async {
     try {
       final folder = await NativeBridge.hasFolder();
