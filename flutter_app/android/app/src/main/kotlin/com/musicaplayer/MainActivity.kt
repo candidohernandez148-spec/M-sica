@@ -32,8 +32,6 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
-                // Solo se usa el acceso persistente a la carpeta elegida mediante SAF.
-                "requestMediaPermission" -> result.success(true)
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
