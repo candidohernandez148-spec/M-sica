@@ -35,6 +35,36 @@ void main() {
     expect(laterSelection.items.last.uri, 'content://music/1299.flac');
   });
 
+  test('duplicate queue entries are removed while preserving the selected track', () {
+    final first = track(1);
+    final second = track(2);
+    final duplicate = track(1);
+    final result = deduplicatePlaybackQueue(
+      [first, second, duplicate, track(3)],
+      2,
+    );
+
+    expect(result.items.map((item) => item.uri).toList(), [
+      first.uri,
+      second.uri,
+      track(3).uri,
+    ]);
+    expect(result.index, 0);
+  });
+
+  test('empty and invalid-URI tracks do not enter the playback queue', () {
+    final result = deduplicatePlaybackQueue(
+      [track(1), const MusicTrack(uri: '', title: 'Invalid'), track(2)],
+      1,
+    );
+
+    expect(result.items.map((item) => item.uri).toList(), [
+      track(1).uri,
+      track(2).uri,
+    ]);
+    expect(result.index, 1);
+  });
+
   test('a track already in the queue is detected by its file URI', () {
     final queued = track(12);
     final queue = <MusicTrack>[track(1), queued, track(3)];
