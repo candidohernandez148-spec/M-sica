@@ -27,9 +27,83 @@ pub extern "C" fn musica_flac_comment_count(data: *const c_uchar, len: usize) ->
         if header & 0x80 != 0 { return 0; }
     }
 }
-#[cfg(test)]
+
+/// Copies the UTF-8 value of a Vorbis comment into caller-provided memory.
+/// Returns the required byte count, or zero when the key is absent/invalid.
+#[no_mangle]
+pub extern "C" fn musica_flac_find_comment(
+    data: *const c_uchar,
+    len: usize,
+    key: *const c_char,
+    output: *mut c_uchar,
+    output_capacity: usize,
+) -> usize {
+    if data.is_null() || key.is_null() || len < 8 { return 0; }
+    let key_bytes = unsafe { std::ffi::CStr::from_ptr(key) }.to_bytes();
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    if &bytes[0..4] != b"fLaC" { return 0; }
+    let mut offset = 4usize;
+    loop {
+        if offset + 4 > bytes.len() { return 0; }
+        let header = bytes[offset];
+        let kind = header & 0x7f;
+        let size = ((bytes[offset + 1] as usize) << 16)
+            | ((bytes[offset + 2] as usize) << 8)
+            | bytes[offset + 3] as usize;
+        offset += 4;
+        let Some(end) = offset.checked_add(size) else { return 0; };
+        if end > bytes.len() { return 0; }
+        if kind == 4 && size >= 8 {
+            let block = &bytes[offset..end];
+            let vendor_len = u32::from_le_bytes([block[0], block[1], block[2], block[3]]) as usize;
+            let Some(mut cursor) = 4usize.checked_add(vendor_len) else { return 0; };
+            if cursor + 4 > block.len() { return 0; }
+            let count = u32::from_le_bytes([block[cursor], block[cursor + 1], block[cursor + 2], block[cursor + 3]]);
+            cursor += 4;
+            for _ in 0..count {
+                if cursor + 4 > block.len() { return 0; }
+                let value_len = u32::from_le_bytes([block[cursor], block[cursor + 1], block[cursor + 2], block[cursor + 3]]) as usize;
+                cursor += 4;
+                let Some(value_end) = cursor.checked_add(value_len) else { return 0; };
+                if value_end > block.len() { return 0; }
+                let entry = &block[cursor..value_end];
+                if let Some(separator) = entry.iter().position(|byte| *byte == b'=') {
+                    if entry[..separator].eq_ignore_ascii_case(key_bytes) {
+                        let value = &entry[separator + 1..];
+                        if !output.is_null() && output_capacity >= value.len() {
+                            unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), output, value.len()); }
+                        }
+                        return value.len();
+                    }
+                }
+                cursor = value_end;
+            }
+            return 0;
+        }
+        offset = end;
+        if header & 0x80 != 0 { return 0; }
+    }
+}
+\n#[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn extracts_embedded_lyrics_comment() {
+        let value = b"line one\\nline two";
+        let entry = [b"LYRICS=".as_slice(), value].concat();
+        let mut block = Vec::new();
+        block.extend_from_slice(&4u32.to_le_bytes());
+        block.extend_from_slice(b"rust");
+        block.extend_from_slice(&1u32.to_le_bytes());
+        block.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+        block.extend_from_slice(&entry);
+        let mut flac = b"fLaC".to_vec();
+        flac.extend_from_slice(&[0x84, 0, 0, block.len() as u8]);
+        flac.extend_from_slice(&block);
+        let mut output = vec![0u8; 128];
+        let key = std::ffi::CString::new("lyrics").unwrap();
+        let length = musica_flac_find_comment(flac.as_ptr(), flac.len(), key.as_ptr(), output.as_mut_ptr(), output.len());
+        assert_eq!(&output[..length], value);
+    }
     #[test] fn rejects_invalid_header() { assert_eq!(musica_flac_comment_count(b"nope".as_ptr(), 4), 0); }
     #[test] fn reads_comment_count() {
         let mut b = b"fLaC".to_vec(); b.extend_from_slice(&[0x84, 0, 0, 12]);
