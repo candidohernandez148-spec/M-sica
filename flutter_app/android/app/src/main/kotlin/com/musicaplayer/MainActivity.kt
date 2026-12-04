@@ -246,7 +246,9 @@ class MainActivity : FlutterActivity() {
                 val modified = file.lastModified()
                 val size = file.length()
                 val old = cache[uri]
-                val metadata = if (old != null &&
+                // Some SAF document providers report 0 for size/lastModified.
+                // Those values cannot safely validate a cached entry, so re-read metadata.
+                val metadata = if (old != null && modified > 0L && size > 0L &&
                     old.optLong("modified") == modified && old.optLong("size") == size
                 ) old else readMetadata(file, extension, modified, size)
 
