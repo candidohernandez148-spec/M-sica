@@ -7,6 +7,7 @@ class NowPlayingScreen extends StatelessWidget {
     super.key,
     required this.track,
     required this.queue,
+    this.currentQueueIndex = 0,
     required this.positionMs,
     required this.isPaused,
     required this.onToggle,
@@ -27,6 +28,7 @@ class NowPlayingScreen extends StatelessWidget {
 
   final MusicTrack track;
   final List<MusicTrack> queue;
+  final int currentQueueIndex;
   final int positionMs;
   final bool isPaused;
   final VoidCallback onToggle, onPrevious, onNext, onLyrics, onFavorite;
@@ -154,9 +156,9 @@ class NowPlayingScreen extends StatelessWidget {
                     ...queue.asMap().entries.map((entry) {
                       final index = entry.key;
                       final item = entry.value;
-                      final active = item.uri == track.uri;
+                      final active = index == currentQueueIndex;
                       return ListTile(
-                        key: ValueKey('queue-track-${item.uri}'),
+                        key: ValueKey('queue-track-$index-${item.uri}'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: SizedBox(
