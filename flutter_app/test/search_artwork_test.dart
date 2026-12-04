@@ -31,6 +31,25 @@ void main() {
   }
 
 
+  testWidgets('Explorar muestra tarjetas FLAC Lossless y MP3 con filtros locales', (tester) async {
+    const flac = MusicTrack(uri: 'content://music/flac', title: 'Sin pérdida',
+      artist: 'Artista', format: 'flac');
+    const mp3 = MusicTrack(uri: 'content://music/mp3', title: 'Comprimida',
+      artist: 'Artista', format: 'mp3');
+    String? selected;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SearchScreen(
+      tracks: const [flac, mp3],
+      onPlay: (_) {},
+      onExplore: (value) => selected = value,
+      onLoadArtwork: (_) async => null,
+    ))));
+
+    expect(find.text('FLAC Lossless'), findsOneWidget);
+    expect(find.text('MP3'), findsOneWidget);
+    await tester.tap(find.text('FLAC Lossless'));
+    expect(selected, 'FLAC Lossless');
+  });
+
   testWidgets('los resultados de búsqueda pueden añadirse a la cola', (tester) async {
     const track = MusicTrack(uri: 'content://music/queue', title: 'Pista para cola',
       artist: 'Artista local');
