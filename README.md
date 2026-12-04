@@ -8,7 +8,7 @@ Música es un reproductor Android centrado en una biblioteca de audio local. La 
 
 ## Estado de la migración
 
-La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust incluye una rutina inicial para inspeccionar los bloques Vorbis Comments de FLAC. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
+La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
 
 ## Principios y alcance
 
@@ -16,7 +16,7 @@ La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter
 - Reproducción sin conexión; no se cargan archivos de audio a servidores.
 - Formatos detectados actualmente por el escáner: FLAC, MP3, WAV, OGG, OPUS, M4A, AAC y AIFF. La reproducción real depende del decodificador disponible en el dispositivo.
 - Sin cuentas, anuncios, streaming, descargas de música, listas M3U/M3U8 ni letras LRC externas.
-- Las letras deben proceder de metadatos incrustados; su lectura completa está pendiente de integrar en el nuevo flujo Rust/Kotlin.
+- Las letras se muestran únicamente cuando están incrustadas en los comentarios FLAC compatibles (`LYRICS` o `UNSYNCEDLYRICS`); no se consultan fuentes externas ni archivos LRC.
 - Internet se reservará para funciones complementarias opcionales, nunca como requisito para reproducir música local.
 
 ## Arquitectura
