@@ -309,10 +309,36 @@ class MainActivity : FlutterActivity() {
             checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun deduplicateTracks(tracks: List<Map<String, Any>>): List<Map<String, Any>> {
+        val seenUris = mutableSetOf<String>()
+        val seenFingerprints = mutableSetOf<String>()
+        return tracks.filter { track ->
+            val uri = track["uri"]?.toString().orEmpty()
+            if (uri.isBlank() || !seenUris.add(uri)) return@filter false
+
+            val title = track["title"]?.toString().orEmpty().trim().lowercase()
+            val artist = track["artist"]?.toString().orEmpty().trim().lowercase()
+            val album = track["album"]?.toString().orEmpty().trim().lowercase()
+            val format = track["format"]?.toString().orEmpty().trim().lowercase()
+            val duration = (track["durationMs"] as? Number)?.toLong() ?: 0L
+            val size = (track["size"] as? Number)?.toLong() ?: 0L
+
+            // A stable file fingerprint catches the same media exposed once by
+            // MediaStore and again by the selected SAF tree, despite different URIs.
+            val fingerprint = if (size > 0L && duration > 0L && title.isNotBlank()) {
+                listOf(title, artist, album, format, duration.toString(), size.toString())
+                    .joinToString("|")
+            } else {
+                uri
+            }
+            seenFingerprints.add(fingerprint)
+        }
+    }
+
     private fun scanLibrarySources(): List<Map<String, Any>> {
         val selectedFolderTracks = scanFolder()
         val deviceTracks = if (hasMediaAudioPermission()) scanMediaStoreAudio() else emptyList()
-        val combined = (deviceTracks + selectedFolderTracks).distinctBy { it["uri"]?.toString() }
+        val combined = deduplicateTracks(deviceTracks + selectedFolderTracks)
 
         if (hasMediaAudioPermission()) {
             val persisted = JSONArray()
@@ -349,7 +375,8 @@ class MainActivity : FlutterActivity() {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.YEAR,
-            MediaStore.Audio.Media.TRACK
+            MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.SIZE
         )
 
         volumes.forEach { volume ->
@@ -374,6 +401,7 @@ class MainActivity : FlutterActivity() {
                     val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
                     val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+                    val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                     while (cursor.moveToNext()) {
                         val displayName = cursor.getString(nameColumn) ?: continue
                         val extension = displayName.substringAfterLast('.', "").lowercase()
@@ -393,7 +421,8 @@ class MainActivity : FlutterActivity() {
                             "year" to cursor.getString(yearColumn).orEmpty(),
                             "genre" to "",
                             "albumArtist" to "",
-                            "trackNumber" to rawTrack.substringBefore('/').toIntOrNull() ?: 0
+                            "trackNumber" to rawTrack.substringBefore('/').toIntOrNull() ?: 0,
+                            "size" to cursor.getLong(sizeColumn).coerceAtLeast(0L)
                         )
                     }
                 }
@@ -417,10 +446,14 @@ class MainActivity : FlutterActivity() {
             if (uri.isNotBlank()) cache[uri] = item
         }
         val found = mutableListOf<Map<String, Any>>()
+        val visitedDirectories = mutableSetOf<String>()
+        val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
         val extensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aiff")
 
         fun walk(directory: DocumentFile) {
+            // SAF providers can expose the same directory through repeated document entries.
+            if (!visitedDirectories.add(directory.uri.normalizeScheme().toString())) return
             directory.listFiles().forEach { file ->
                 if (file.isDirectory) {
                     walk(file)
@@ -430,6 +463,7 @@ class MainActivity : FlutterActivity() {
                 if (!file.isFile || extension !in extensions) return@forEach
 
                 val uri = file.uri.toString()
+                if (!visitedFiles.add(file.uri.normalizeScheme().toString())) return@forEach
                 val modified = file.lastModified()
                 val size = file.length()
                 val old = cache[uri]
@@ -451,15 +485,17 @@ class MainActivity : FlutterActivity() {
                         "year" to metadata.optString("year", ""),
                         "genre" to metadata.optString("genre", ""),
                         "albumArtist" to metadata.optString("albumArtist", ""),
-                        "trackNumber" to metadata.optInt("trackNumber", 0)
+                        "trackNumber" to metadata.optInt("trackNumber", 0),
+                        "size" to size
                     )
                 }
             }
         }
 
         walk(root)
+        val uniqueTracks = deduplicateTracks(found)
         prefs.edit().putString("tracks_cache", persisted.toString()).apply()
-        return found
+        return uniqueTracks
     }
 
     private fun readMetadata(
