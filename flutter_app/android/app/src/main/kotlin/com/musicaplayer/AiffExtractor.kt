@@ -1,5 +1,6 @@
 package com.musicaplayer
 
+import android.os.Build
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -150,6 +151,11 @@ internal class AiffExtractor : Extractor {
                     ) {
                         throw ParserException.createForUnsupportedContainerFeature(
                             "Unsupported AIFF PCM layout: $channels channels, $sampleRate Hz, $bitsPerSample bits"
+                        )
+                    }
+                    if (bitsPerSample >= 24 && Build.VERSION.SDK_INT < 31) {
+                        throw ParserException.createForUnsupportedContainerFeature(
+                            "24/32-bit PCM output requires Android 12 or newer"
                         )
                     }
                     bytesPerFrame = channels * (bitsPerSample / 8)
