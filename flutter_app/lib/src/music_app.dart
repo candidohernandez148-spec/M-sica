@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'models/track.dart';
 import 'platform/native_bridge.dart';
@@ -51,6 +52,10 @@ class _ShellState extends State<_Shell> {
     if (queue.isEmpty) return;
     await NativeBridge.playQueue(queue, index);
     if (mounted) setState(() { playing = t; paused = false; });
+    final artwork = await NativeBridge.loadArtwork(t.uri);
+    if (mounted && playing?.uri == t.uri && artwork != null) {
+      setState(() => playing = t.copyWithArtwork(artwork));
+    }
   }
   Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
@@ -74,7 +79,9 @@ class _ShellState extends State<_Shell> {
       body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         if (playing != null) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Card(child: ListTile(
-          leading: const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34),
+          leading: playing!.artworkPath == null
+            ? const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34)
+            : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(playing!.artworkPath!), width: 44, height: 44, fit: BoxFit.cover)),
           title: Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
