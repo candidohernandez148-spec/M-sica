@@ -37,6 +37,7 @@ void main() {
           onPlay: (_) {},
           onLibrary: () {},
           onShortcut: (_) {},
+          onOpenCollection: (_, __) {},
           onLoadArtwork: (_) async {
             artworkLoads++;
             return null;
@@ -95,4 +96,93 @@ void main() {
     expect(find.text('Beta Song'), findsOneWidget);
     expect(artworkLoads, 2);
   });
+
+  testWidgets('Inicio abre directamente el detalle del álbum seleccionado',
+      (tester) async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(
+        uri: 'content://music/home-album',
+        title: 'Canción del álbum',
+        artist: 'Artista local',
+        albumArtist: 'Artista local',
+        album: 'Álbum desde Inicio',
+      ),
+    ]);
+
+    LibraryCollection? openedCollection;
+    var openedAsArtist = true;
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        tracks: const [
+          MusicTrack(
+            uri: 'content://music/home-album',
+            title: 'Canción del álbum',
+            artist: 'Artista local',
+            albumArtist: 'Artista local',
+            album: 'Álbum desde Inicio',
+          ),
+        ],
+        recentTracks: const [],
+        onPlay: (_) {},
+        onLibrary: () {},
+        onShortcut: (_) {},
+        onOpenCollection: (collection, isArtist) {
+          openedCollection = collection;
+          openedAsArtist = isArtist;
+        },
+        onLoadArtwork: (_) async => null,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Álbum desde Inicio'));
+    expect(openedCollection?.title, 'Álbum desde Inicio');
+    expect(openedAsArtist, isFalse);
+  });
+
+  testWidgets('Inicio abre directamente el detalle del artista seleccionado',
+      (tester) async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(
+        uri: 'content://music/home-artist',
+        title: 'Canción del artista',
+        artist: 'Artista directo',
+        albumArtist: 'Artista directo',
+        album: 'Disco del artista',
+      ),
+    ]);
+
+    LibraryCollection? openedCollection;
+    var openedAsArtist = false;
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        tracks: const [
+          MusicTrack(
+            uri: 'content://music/home-artist',
+            title: 'Canción del artista',
+            artist: 'Artista directo',
+            albumArtist: 'Artista directo',
+            album: 'Disco del artista',
+          ),
+        ],
+        recentTracks: const [],
+        onPlay: (_) {},
+        onLibrary: () {},
+        onShortcut: (_) {},
+        onOpenCollection: (collection, isArtist) {
+          openedCollection = collection;
+          openedAsArtist = isArtist;
+        },
+        onLoadArtwork: (_) async => null,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Artista directo'));
+    expect(openedCollection?.title, 'Artista directo');
+    expect(openedAsArtist, isTrue);
+  });
+
 }
