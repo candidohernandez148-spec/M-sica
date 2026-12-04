@@ -67,9 +67,28 @@ jobs:
         run: flutter pub get
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - name: Test Flutter
-        timeout-minutes: 9
-        run: timeout --foreground --signal=TERM --kill-after=20s 8m flutter test --concurrency=1 --reporter expanded --timeout 2m
+      # Each suite runs in its own process so a hang or failure is isolated.
+      # always() lets the remaining suites run and report independently.
+      - name: Test Flutter - navigation and library
+        if: always()
+        timeout-minutes: 3
+        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/widget_test.dart --concurrency=1 --reporter expanded --timeout 90s
+      - name: Test Flutter - Home artwork cache
+        if: always()
+        timeout-minutes: 3
+        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/home_artwork_test.dart --concurrency=1 --reporter expanded --timeout 90s
+      - name: Test Flutter - Search artwork cache
+        if: always()
+        timeout-minutes: 3
+        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/search_artwork_test.dart --concurrency=1 --reporter expanded --timeout 90s
+      - name: Test Flutter - Home album and artist navigation
+        if: always()
+        timeout-minutes: 3
+        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/home_collections_test.dart --concurrency=1 --reporter expanded --timeout 90s
+      - name: Test Flutter - loading animation
+        if: always()
+        timeout-minutes: 3
+        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/search_animation_test.dart --concurrency=1 --reporter expanded --timeout 90s
       - name: Build debug APK
         run: flutter build apk --debug
       - name: Upload debug APK
