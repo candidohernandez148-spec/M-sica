@@ -218,8 +218,8 @@ class _ShellState extends State<_Shell> {
   }
   void openLibraryShortcut(String shortcut) {
     final filter = switch (shortcut) {
-      'Favoritos' => 'Favoritos', 'Mixes locales' => 'Listas', 'Álbumes' => 'Álbumes',
-      'Artistas' => 'Artistas', _ => 'Todo',
+      'Favoritos' => 'Favoritos', 'Mixes locales' => 'Listas', 'Listas' => 'Listas',
+      'Álbumes' => 'Álbumes', 'Artistas' => 'Artistas', 'Géneros' => 'Géneros', _ => 'Todo',
     };
     setState(() { libraryFilter = filter; tab = 2; });
   }
@@ -316,7 +316,10 @@ class _ShellState extends State<_Shell> {
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
       HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
-      SearchScreen(tracks: tracks, onPlay: play, onLoadArtwork: NativeBridge.loadArtwork),
+      SearchScreen(
+        tracks: tracks, favoritesCount: favorites.length, onPlay: play,
+        onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
+      ),
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork),
       SettingsScreen(
         hasFolder: hasFolder,
