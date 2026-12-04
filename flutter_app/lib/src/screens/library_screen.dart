@@ -325,6 +325,8 @@ class _CollectionArtworkState extends State<_CollectionArtwork> {
               width: widget.size,
               height: widget.size,
               fit: BoxFit.cover,
+              cacheWidth: 128,
+              cacheHeight: 128,
               errorBuilder: (_, __, ___) => _placeholder(radius),
             ),
           );
