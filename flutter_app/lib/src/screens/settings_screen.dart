@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../platform/rust_engine.dart';
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.hasFolder, required this.onChooseFolder, required this.onRescan});
   final bool hasFolder; final VoidCallback onChooseFolder, onRescan;
@@ -11,6 +13,8 @@ class SettingsScreen extends StatelessWidget {
     ])),
     const SizedBox(height: 18), const Text('Privacidad y conexión', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
     const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Biblioteca y reproducción locales. Las funciones por Internet serán opcionales y no enviarán archivos de audio.'))),
+    const SizedBox(height: 18), const Text('Motor de procesamiento', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+    Card(child: ListTile(leading: const Icon(Icons.memory), title: const Text('Motor Rust'), subtitle: Text(RustEngine.instance.available ? 'Activo · ' + RustEngine.instance.version : 'No disponible en esta compilación'))),
     const SizedBox(height: 18), const Text('Sin cuentas, anuncios, streaming, descargas de música ni listas M3U.'),
   ]);
 }
