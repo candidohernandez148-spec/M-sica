@@ -28,9 +28,11 @@ void main() {
     expect(firstWindow.items.first.uri, 'content://music/0.flac');
 
     final laterSelection = limitPlaybackQueue(tracks, 1200);
-    expect(laterSelection.items, hasLength(100));
-    expect(laterSelection.index, 0);
-    expect(laterSelection.items.first.uri, 'content://music/1200.flac');
+    expect(laterSelection.items, hasLength(1000));
+    expect(laterSelection.index, 900);
+    expect(laterSelection.items.first.uri, 'content://music/300.flac');
+    expect(laterSelection.items[900].uri, 'content://music/1200.flac');
+    expect(laterSelection.items.last.uri, 'content://music/1299.flac');
   });
 
   test('empty playback queue remains empty', () {
