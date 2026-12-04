@@ -105,7 +105,7 @@ class _ShellState extends State<_Shell> {
 
       final rawIndex = snapshot['index'];
       final index = ((rawIndex is num ? rawIndex.toInt() : 0))
-          .clamp(0, savedQueue.length - 1);
+          .clamp(0, savedQueue.length - 1).toInt();
       final queue = savedQueue.map((saved) {
         for (final libraryTrack in tracks) {
           if (libraryTrack.uri == saved.uri) return libraryTrack;
