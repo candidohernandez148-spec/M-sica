@@ -1,6 +1,10 @@
 package com.musicaplayer
 
+import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
@@ -13,6 +17,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 class MusicaPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
@@ -41,7 +46,16 @@ class MusicaPlaybackService : MediaSessionService() {
             }
         })
         player = p
-        session = MediaSession.Builder(this, p).build()
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val sessionActivity = launchIntent?.let {
+            PendingIntent.getActivity(
+                this, 0, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+        val builder = MediaSession.Builder(this, p)
+        if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
+        session = builder.build()
         restorePlaybackState(p)
         handler.postDelayed(persistRunnable, PERSIST_INTERVAL_MS)
     }
@@ -51,8 +65,6 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             PLAY -> {
-                // Support both a queue and the single-track intent path.
-                // SAF content:// URIs are passed unchanged to Media3.
                 val uris = intent.getStringArrayListExtra("uris")
                     ?: intent.dataString?.let { arrayListOf(it) }
                     ?: emptyList<String>()
@@ -62,11 +74,11 @@ class MusicaPlaybackService : MediaSessionService() {
                     val artists = intent.getStringArrayListExtra("artists")
                         ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
                     val items = uris.mapIndexed { index, uri ->
-                        val metadata = MediaMetadata.Builder()
-                            .setTitle(titles.getOrNull(index) ?: "Música")
-                            .setArtist(artists.getOrNull(index) ?: "Artista desconocido")
-                            .build()
-                        MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+                        buildMediaItem(
+                            uri,
+                            titles.getOrNull(index) ?: "Música",
+                            artists.getOrNull(index) ?: "Artista desconocido"
+                        )
                     }
                     val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
                     player?.setMediaItems(items, startIndex, C.TIME_UNSET)
@@ -84,6 +96,47 @@ class MusicaPlaybackService : MediaSessionService() {
         return super.onStartCommand(intent, flags, startId)
     }
 
+    private fun buildMediaItem(uri: String, title: String, artist: String): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setDisplayTitle(title)
+            .setArtist(artist)
+            .setArtworkData(readNotificationArtwork(uri), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .build()
+        return MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+    }
+
+    /// Small, bounded artwork for the Android media notification and lock screen.
+    private fun readNotificationArtwork(rawUri: String): ByteArray? {
+        val retriever = MediaMetadataRetriever()
+        var bitmap: Bitmap? = null
+        return try {
+            retriever.setDataSource(this, android.net.Uri.parse(rawUri))
+            val bytes = retriever.embeddedPicture ?: return null
+            if (bytes.isEmpty() || bytes.size > MAX_SOURCE_ARTWORK_BYTES) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > MAX_ARTWORK_EDGE ||
+                bounds.outHeight / sample > MAX_ARTWORK_EDGE
+            ) sample *= 2
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+            val output = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)
+            output.toByteArray().takeIf { it.size <= MAX_NOTIFICATION_ARTWORK_BYTES }
+        } catch (_: Exception) {
+            null
+        } finally {
+            bitmap?.recycle()
+            try { retriever.release() } catch (_: Exception) { }
+        }
+    }
+
     private fun restorePlaybackState(target: ExoPlayer) {
         val raw = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getString(SESSION_KEY, null)
             ?: return
@@ -95,11 +148,11 @@ class MusicaPlaybackService : MediaSessionService() {
                 val row = queue.optJSONObject(index) ?: return@mapNotNull null
                 val uri = row.optString("uri")
                 if (uri.isBlank()) return@mapNotNull null
-                val metadata = MediaMetadata.Builder()
-                    .setTitle(row.optString("title", "Música"))
-                    .setArtist(row.optString("artist", "Artista desconocido"))
-                    .build()
-                MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+                buildMediaItem(
+                    uri,
+                    row.optString("title", "Música"),
+                    row.optString("artist", "Artista desconocido")
+                )
             }
             if (items.isEmpty()) return
             val index = saved.optInt("index", 0).coerceIn(0, items.lastIndex)
@@ -154,6 +207,9 @@ class MusicaPlaybackService : MediaSessionService() {
         private const val SESSION_PREFS = "musica_playback_session"
         private const val SESSION_KEY = "snapshot"
         private const val PERSIST_INTERVAL_MS = 2_000L
+        private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
+        private const val MAX_ARTWORK_EDGE = 320
+        private const val MAX_NOTIFICATION_ARTWORK_BYTES = 256 * 1024
         const val PLAY = "com.musicaplayer.PLAY"
         const val PAUSE = "com.musicaplayer.PAUSE"
         const val RESUME = "com.musicaplayer.RESUME"
