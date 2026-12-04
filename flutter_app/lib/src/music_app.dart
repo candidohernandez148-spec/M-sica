@@ -1,0 +1,57 @@
+import 'package:flutter/material.dart';
+import 'models/track.dart';
+import 'platform/native_bridge.dart';
+import 'screens/home_screen.dart';
+import 'screens/library_screen.dart';
+import 'screens/search_screen.dart';
+import 'screens/settings_screen.dart';
+
+class MusicaApp extends StatelessWidget {
+  const MusicaApp({super.key});
+  @override Widget build(BuildContext context) => MaterialApp(
+    title: 'Música', debugShowCheckedModeBanner: false,
+    theme: ThemeData(useMaterial3: true, brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF101114),
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFB6A0E8), brightness: Brightness.dark),
+      cardTheme: CardThemeData(color: const Color(0xFF1B1D22), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
+    home: const _Shell(),
+  );
+}
+class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
+class _ShellState extends State<_Shell> {
+  int tab = 0; bool loading = true, hasFolder = false;
+  List<MusicTrack> tracks = []; MusicTrack? playing;
+  @override void initState() { super.initState(); refresh(); }
+  Future<void> refresh() async {
+    try { final folder = await NativeBridge.hasFolder(); final rows = folder ? await NativeBridge.scan() : <MusicTrack>[];
+      if (mounted) setState(() { hasFolder = folder; tracks = rows; loading = false; });
+    } catch (_) { if (mounted) setState(() => loading = false); }
+  }
+  Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
+  Future<void> play(MusicTrack t) async { await NativeBridge.play(t); if (mounted) setState(() => playing = t); }
+  @override Widget build(BuildContext context) {
+    final pages = <Widget>[
+      HomeScreen(tracks: tracks, onPlay: play, onLibrary: () => setState(() => tab = 2)),
+      SearchScreen(tracks: tracks, onPlay: play),
+      LibraryScreen(tracks: tracks, onPlay: play, onChooseFolder: chooseFolder),
+      SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: refresh),
+    ];
+    return Scaffold(
+      appBar: tab == 0 ? AppBar(title: const Text('MÚSICA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))) : null,
+      body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
+      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (playing != null) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Card(child: ListTile(
+          leading: const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34),
+          title: Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: IconButton(onPressed: NativeBridge.pause, icon: const Icon(Icons.pause)),
+        ))),
+        NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v), destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+          NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Biblioteca'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Ajustes'),
+        ]),
+      ]),
+    );
+  }
+}
