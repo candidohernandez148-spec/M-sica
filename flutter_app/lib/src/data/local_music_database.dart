@@ -132,15 +132,59 @@ class LocalMusicDatabase {
         )
       ''');
       await txn.delete('scanned_track_uris');
+      // Load the current metadata once. Repeated app launches still traverse
+      // the SAF tree to discover additions/removals, but unchanged files no
+      // longer trigger per-track artist/album/genre queries and row rewrites.
+      final existingRows = await txn.query('tracks', columns: [
+        'uri', 'title', 'artist', 'album', 'duration_ms', 'format', 'year',
+        'genre', 'album_artist', 'track_number', 'artwork_path', 'isrc',
+        'composer', 'lyricist', 'lyrics', 'comment', 'publisher', 'copyright',
+        'track_total', 'disc_number', 'disc_total', 'bpm', 'label',
+        'catalog_number', 'barcode', 'tags_json',
+      ]);
+      final existingByUri = <String, Map<String, Object?>>{
+        for (final row in existingRows)
+          if (row['uri'] is String) row['uri'] as String: row,
+      };
       for (final track in tracks) {
         if (track.uri.isEmpty) continue;
+        await txn.insert('scanned_track_uris', {'uri': track.uri},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        final tagsJson = jsonEncode(track.tags);
+        final previous = existingByUri[track.uri];
+        final unchanged = previous != null &&
+            previous['title'] == track.title &&
+            previous['artist'] == track.artist &&
+            previous['album'] == track.album &&
+            previous['duration_ms'] == track.durationMs &&
+            previous['format'] == track.format &&
+            previous['year'] == track.year &&
+            previous['genre'] == track.genre &&
+            previous['album_artist'] == track.albumArtist &&
+            previous['track_number'] == track.trackNumber &&
+            previous['artwork_path'] == track.artworkPath &&
+            previous['isrc'] == track.isrc &&
+            previous['composer'] == track.composer &&
+            previous['lyricist'] == track.lyricist &&
+            previous['lyrics'] == track.lyrics &&
+            previous['comment'] == track.comment &&
+            previous['publisher'] == track.publisher &&
+            previous['copyright'] == track.copyright &&
+            previous['track_total'] == track.trackTotal &&
+            previous['disc_number'] == track.discNumber &&
+            previous['disc_total'] == track.discTotal &&
+            previous['bpm'] == track.bpm &&
+            previous['label'] == track.label &&
+            previous['catalog_number'] == track.catalogNumber &&
+            previous['barcode'] == track.barcode &&
+            previous['tags_json'] == tagsJson;
+        if (unchanged) continue;
+
         final artistId = await _ensureArtist(txn, track.artist);
         final albumArtistId = await _ensureArtist(txn,
             track.albumArtist.trim().isEmpty ? track.artist : track.albumArtist);
         final albumId = await _ensureAlbum(txn, track.album, albumArtistId, track.year);
         final genreId = await _ensureGenre(txn, track.genre);
-        await txn.insert('scanned_track_uris', {'uri': track.uri},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
         await txn.insert('tracks', {
           'uri': track.uri, 'title': track.title, 'artist': track.artist,
           'album': track.album, 'duration_ms': track.durationMs,
@@ -152,7 +196,7 @@ class LocalMusicDatabase {
           'copyright': track.copyright, 'track_total': track.trackTotal,
           'disc_number': track.discNumber, 'disc_total': track.discTotal, 'bpm': track.bpm,
           'label': track.label, 'catalog_number': track.catalogNumber, 'barcode': track.barcode,
-          'tags_json': jsonEncode(track.tags),
+          'tags_json': tagsJson,
           'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
