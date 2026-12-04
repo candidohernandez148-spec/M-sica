@@ -61,7 +61,6 @@ fun MusicaHomeScreen(
     onFavorite: (LocalMusicTrack) -> Unit,
     onPlayTrack: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
     onOpenArtist: (LocalMusicTrack) -> Unit,
-    onOpenAlbum: (Pair<String, String>) -> Unit,
     onOpenSection: (String) -> Unit,
     onPlayPlaylist: (List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
