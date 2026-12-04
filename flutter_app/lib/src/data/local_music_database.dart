@@ -9,12 +9,22 @@ class LocalMusicDatabase {
   LocalMusicDatabase._();
   static final LocalMusicDatabase instance = LocalMusicDatabase._();
   Database? _database;
+  Future<Database>? _openingDatabase;
 
-  Future<Database> get database async {
+  Future<Database> get database {
     final current = _database;
-    if (current != null) return current;
-    final root = await getDatabasesPath();
-    final db = await openDatabase(
+    if (current != null) return Future<Database>.value(current);
+    final pending = _openingDatabase;
+    if (pending != null) return pending;
+    final opening = _openDatabase();
+    _openingDatabase = opening;
+    return opening;
+  }
+
+  Future<Database> _openDatabase() async {
+    try {
+      final root = await getDatabasesPath();
+      final db = await openDatabase(
       p.join(root, 'musica_library.db'),
       version: 3,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -92,15 +102,20 @@ class LocalMusicDatabase {
         }
       },
     );
-    _database = db;
-    return db;
+      _database = db;
+      return db;
+    } finally {
+      _openingDatabase = null;
+    }
   }
 
   /// Closes the connection. Also allows tests to isolate database state.
   Future<void> close() async {
-    final current = _database;
-    _database = null;
-    if (current != null) await current.close();
+    final pending = _openingDatabase;
+    final current = _database ?? (pending == null ? null : await pending);
+    if (current == null) return;
+    if (identical(_database, current)) _database = null;
+    if (current.isOpen) await current.close();
   }
 
   /// Reconciles SQLite with one complete SAF snapshot. Removed files disappear
