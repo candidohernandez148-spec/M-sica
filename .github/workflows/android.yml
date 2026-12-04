@@ -108,6 +108,10 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación a álbumes y artistas" test/home_collections_test.dart
+      - name: Test Flutter - artist and genre collection details
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Discografía y géneros locales" test/collection_detail_test.dart
       - name: Test Flutter - player queue controls
         if: always()
         timeout-minutes: 3
