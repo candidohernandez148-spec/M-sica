@@ -1,6 +1,7 @@
 package com.musicaplayer.feature.library
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,15 +49,49 @@ fun MusicaAlbumDetailScreen(
     onBack: () -> Unit,
     onFavorite: (LocalMusicTrack) -> Unit,
     onPlay: (LocalMusicTrack) -> Unit,
+    onShuffle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coverTrack = tracks.firstOrNull()
     Column(modifier.fillMaxSize()) {
-        MusicaBackRow("Todos los álbumes", onBack = onBack)
-        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            Text(title, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-        }
+        MusicaBackRow("Álbumes", onBack = onBack)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (coverTrack != null) {
+                        MusicaTrackArtwork(
+                            coverTrack.uri.toString(),
+                            Modifier.size(208.dp).clip(RoundedCornerShape(16.dp)),
+                            RoundedCornerShape(16.dp),
+                            maxDecodeDimension = 640
+                        )
+                    }
+                    Text(title, color = MusicaColors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
+                    Text("$artist · ${tracks.size} canciones", color = MusicaColors.secondary, fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onShuffle, enabled = tracks.isNotEmpty(), modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Default.Shuffle, contentDescription = "Reproducir álbum aleatoriamente",
+                                tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
+                        }
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(MusicaColors.accent),
+                            contentAlignment = Alignment.Center) {
+                            IconButton(onClick = { tracks.firstOrNull()?.let(onPlay) }, enabled = tracks.isNotEmpty(),
+                                modifier = Modifier.fillMaxSize()) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir álbum",
+                                    tint = Color.White, modifier = Modifier.size(30.dp))
+                            }
+                        }
+                    }
+                }
+            }
             items(tracks, key = { it.uri.toString() }) { track ->
                 MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) {
                     onPlay(track)
