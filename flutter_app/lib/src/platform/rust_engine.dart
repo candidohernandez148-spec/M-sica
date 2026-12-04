@@ -48,7 +48,7 @@ class RustEngine {
   }
 
   String? extractFlacLyrics(Uint8List metadata) {
-    for (final key in const ['LYRICS', 'UNSYNCEDLYRICS', 'UNSYNCED_LYRICS']) {
+    for (final key in const ['SYNCEDLYRICS', 'SYNCED LYRICS', 'LYRICS', 'UNSYNCEDLYRICS', 'UNSYNCED LYRICS']) {
       final value = extractFlacComment(metadata, key)?.trim();
       if (value != null && value.isNotEmpty) return value;
     }
