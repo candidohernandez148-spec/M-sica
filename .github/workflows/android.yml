@@ -74,8 +74,16 @@ jobs:
         id: app-version
         shell: bash
         run: |
-          VERSION_CODE="1698"
-          VERSION_NAME="1.1.698"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # Build this PR against the currently published app version.
+            VERSION_CODE="1698"
+            VERSION_NAME="1.1.698"
+          else
+            # Preserve the repository's existing monotonic versioning for main releases.
+            UPDATE_COUNT="$(git rev-list --count HEAD)"
+            VERSION_CODE="$((1000 + UPDATE_COUNT))"
+            VERSION_NAME="1.1.${UPDATE_COUNT}"
+          fi
           echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
