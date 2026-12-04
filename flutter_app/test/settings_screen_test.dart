@@ -35,6 +35,8 @@ void main() {
       await scrollToVisible(tester, find.text(section));
     }
 
+    await tester.drag(find.byType(ListView), const Offset(0, 10000));
+    await tester.pumpAndSettle();
     await scrollToVisible(tester, find.text('Carpeta de música'));
     await tester.tap(find.text('Carpeta de música'));
     expect(folderRequests, 1);
