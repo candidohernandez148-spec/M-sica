@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/track.dart';
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
@@ -15,4 +16,12 @@ class NativeBridge {
   static Future<void> play(MusicTrack t) => _channel.invokeMethod<void>('play', {'uri': t.uri, 'title': t.title, 'artist': t.artist});
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
   static Future<void> resume() => _channel.invokeMethod<void>('resume');
+  static Future<Set<String>> loadFavorites() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList('favorite_uris') ?? <String>[]).toSet();
+  }
+  static Future<void> saveFavorites(Set<String> favorites) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('favorite_uris', favorites.toList());
+  }
 }
