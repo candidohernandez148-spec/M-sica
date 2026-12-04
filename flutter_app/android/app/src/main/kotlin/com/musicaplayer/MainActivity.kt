@@ -632,7 +632,7 @@ class MainActivity : FlutterActivity() {
             put("title", tag("TITLE") ?: file.name?.substringBeforeLast('.') ?: "Sin título")
             put("artist", tag("ARTIST") ?: "Artista desconocido")
             put("album", tag("ALBUM") ?: "Álbum desconocido")
-            put("durationMs", 0)
+            put("durationMs", tag("DURATIONMS")?.toIntOrNull() ?: 0)
             put("format", extension)
             put("year", tag("DATE", "YEAR", "ORIGINALDATE") ?: "")
             put("genre", tag("GENRE") ?: "")
