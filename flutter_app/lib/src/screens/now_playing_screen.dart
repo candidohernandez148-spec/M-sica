@@ -57,7 +57,7 @@ class NowPlayingScreen extends StatelessWidget {
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 18),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight - 30),
+                constraints: BoxConstraints(minHeight: (constraints.maxHeight - 30).clamp(0.0, constraints.maxHeight).toDouble()),
                 child: Column(
                   children: [
                     Center(
