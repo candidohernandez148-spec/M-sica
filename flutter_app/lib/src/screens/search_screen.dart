@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../data/local_music_database.dart';
@@ -34,6 +35,8 @@ class _SearchScreenState extends State<SearchScreen> {
   String query = '';
   late final TextEditingController controller;
   Future<List<MusicTrack>>? searchFuture;
+  Timer? searchDebounce;
+  bool searchPending = false;
 
   @override
   void initState() {
@@ -43,20 +46,32 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    searchDebounce?.cancel();
     controller.dispose();
     super.dispose();
   }
 
   void _search(String value) {
     query = value;
+    searchDebounce?.cancel();
     final clean = value.trim();
     if (clean.isEmpty) {
       searchFuture = null;
+      searchPending = false;
       return;
     }
-    final searchTracks =
-        widget.onSearchTracks ?? LocalMusicDatabase.instance.searchTracks;
-    searchFuture = searchTracks(clean);
+
+    // Show immediate feedback, but defer SQLite work until typing pauses.
+    searchPending = true;
+    searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      final searchTracks =
+          widget.onSearchTracks ?? LocalMusicDatabase.instance.searchTracks;
+      setState(() {
+        searchFuture = searchTracks(clean);
+        searchPending = false;
+      });
+    });
   }
 
   @override
@@ -92,7 +107,9 @@ class _SearchScreenState extends State<SearchScreen> {
       Expanded(
         child: !hasQuery
             ? _ExploreGrid(tracks: widget.tracks, favoritesCount: widget.favoritesCount, onExplore: widget.onExplore)
-            : FutureBuilder<List<MusicTrack>>(
+            : searchPending
+                ? const Center(child: CircularProgressIndicator())
+                : FutureBuilder<List<MusicTrack>>(
                 future: searchFuture,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
