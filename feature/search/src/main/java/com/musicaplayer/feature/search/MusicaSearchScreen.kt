@@ -47,9 +47,9 @@ import com.musicaplayer.MusicaColors
 import com.musicaplayer.MusicaEmptyState
 import com.musicaplayer.feature.components.MusicaTrackRow
 
-private const val QUICK_FAVORITES_FILTER = "__MUSICA_FAVORITES__"
-private const val QUICK_FLAC_FILTER = "__MUSICA_FORMAT_FLAC__"
-private const val QUICK_MP3_FILTER = "__MUSICA_FORMAT_MP3__"
+private const val QUICK_FAVORITES_FILTER = "Favoritos"
+private const val QUICK_FLAC_FILTER = "FLAC"
+private const val QUICK_MP3_FILTER = "MP3"
 
 @Composable
 fun MusicaSearchField(
