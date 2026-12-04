@@ -29,23 +29,17 @@ List<MusicTrack> restoreQueueWithLibrary(
 
 ({List<MusicTrack> items, int index}) buildQueueForTrack(
   List<MusicTrack> library,
-  MusicTrack selected, {
-  int maxItems = 100,
-  int contextBefore = 50,
-}) {
+  MusicTrack selected,
+) {
   final start = library.indexWhere((item) => item.uri == selected.uri);
   if (start < 0) {
     final items = <MusicTrack>[
       selected,
       ...library.where((item) => item.uri != selected.uri),
-    ].take(maxItems).toList();
+    ];
     return (items: items, index: 0);
   }
-  final offset = start > contextBefore ? start - contextBefore : 0;
-  return (
-    items: library.skip(offset).take(maxItems).toList(),
-    index: start - offset,
-  );
+  return (items: List<MusicTrack>.unmodifiable(library), index: start);
 }
 
 class MusicaApp extends StatelessWidget {
@@ -470,7 +464,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final selection = buildQueueForTrack(tracks, t);
     await playItems(selection.items, selection.index);
   }
-  Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection.take(100).toList(), 0, playlist: true);
+  Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection, 0, playlist: true);
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
     if (queue.isEmpty) return;
     final diagnosticsWatch = Stopwatch()..start();
@@ -562,7 +556,6 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       await play(track);
       return;
     }
-    if (currentQueue.length >= 100) return;
     await NativeBridge.addToQueue(track);
     if (!mounted) return;
     setState(() => currentQueue = [...currentQueue, track]);
