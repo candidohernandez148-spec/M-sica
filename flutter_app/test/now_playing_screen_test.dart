@@ -375,4 +375,37 @@ void main() {
     expect(artworkRequests, 1);
     expect(tester.takeException(), isNull);
   });
+
+
+  testWidgets('usa la portada de la canción como fondo desenfocado del reproductor', (tester) async {
+    const track = MusicTrack(
+      uri: 'content://track/background-art',
+      title: 'Fondo con portada',
+      artist: 'Artista',
+      artworkPath: '/tmp/musica-test-cover.jpg',
+    );
+
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('player-background-artwork')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
