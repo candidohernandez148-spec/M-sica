@@ -128,7 +128,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             final collection = collections[index];
             final collectionTracks = collection.tracks;
             return ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               leading: _CollectionArtwork(
                 uri: collectionTracks.first.uri,
                 isArtist: isArtist,
@@ -233,7 +233,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget _trackTile(MusicTrack track, {String? playlistName}) => ListTile(
-    leading: const Icon(Icons.music_note, color: Color(0xFFB6A0E8)),
+    leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
       .join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
