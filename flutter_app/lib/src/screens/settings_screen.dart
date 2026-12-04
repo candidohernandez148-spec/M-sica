@@ -28,14 +28,14 @@ class SettingsScreen extends StatelessWidget {
     return ListView(padding: EdgeInsets.all(compactWidth ? 16 : 18), children: [
       const Text('Ajustes', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
       const SizedBox(height: 18),
-      const Text('Biblioteca local', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+      const Text('Tu música', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
       Card(child: Column(children: [
         ListTile(leading: const Icon(Icons.folder_open), title: const Text('Carpeta de música'), subtitle: Text(hasFolder ? 'Carpeta guardada' : 'Selecciona una carpeta'), onTap: onChooseFolder),
         const Divider(height: 1),
         ListTile(leading: const Icon(Icons.sync), title: const Text('Buscar canciones nuevas'), onTap: onRescan),
       ])),
       const SizedBox(height: 18),
-      const Text('Reproducción', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+      const Text('Reproducción', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
       Card(child: Column(children: [
         SwitchListTile(
           secondary: const Icon(Icons.shuffle_rounded),
@@ -64,11 +64,11 @@ class SettingsScreen extends StatelessWidget {
         const ListTile(
           leading: Icon(Icons.all_inclusive_rounded),
           title: Text('Reproducción sin pausas'),
-          subtitle: Text('Media3 conserva la reproducción continua entre pistas compatibles.'),
+          subtitle: Text('Transición continua entre pistas cuando el formato y el decodificador lo permiten.'),
         ),
       ])),
       const SizedBox(height: 18),
-      const Text('Diagnóstico de pruebas', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+      const Text('Diagnóstico', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
       Card(child: Column(children: [
         const ListTile(
           leading: Icon(Icons.bug_report_outlined),
@@ -104,10 +104,13 @@ class SettingsScreen extends StatelessWidget {
         ),
       ])),
       const SizedBox(height: 18),
-      const Text('Privacidad y conexión', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+      const Text('Formatos de audio', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
+      const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('FLAC · MP3 · ALAC · WAV · OGG · OPUS · M4A · AAC · AIFF. La reproducción depende de la compatibilidad del decodificador del dispositivo.'))),
+      const SizedBox(height: 18),
+      const Text('Privacidad', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
       const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Biblioteca y reproducción locales. Las funciones por Internet serán opcionales y no enviarán archivos de audio.'))),
       const SizedBox(height: 18),
-      const Text('Motor de procesamiento', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+      const Text('Información técnica', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17, fontWeight: FontWeight.w700)),
       Card(child: ListTile(leading: const Icon(Icons.memory), title: const Text('Motor Rust'),
         subtitle: Text(RustEngine.instance.available ? 'Biblioteca nativa activa · ' + RustEngine.instance.version : 'Biblioteca nativa no disponible'))),
       const SizedBox(height: 18),
