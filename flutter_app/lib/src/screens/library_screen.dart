@@ -6,7 +6,7 @@ import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
-    required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder, this.onAddToQueue,
+    required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder, this.onAddToQueue, this.onFilterChanged,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
@@ -15,6 +15,7 @@ class LibraryScreen extends StatefulWidget {
   final List<String> recentUris;
   final ValueChanged<MusicTrack> onPlay;
   final ValueChanged<MusicTrack>? onAddToQueue;
+  final ValueChanged<String>? onFilterChanged;
   final VoidCallback onChooseFolder;
   final ValueChanged<MusicTrack> onFavorite;
   final ValueChanged<String> onCreatePlaylist;
@@ -57,6 +58,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _selectFilter(String value) {
     setState(() => filter = value);
+    widget.onFilterChanged?.call(value);
     _updateCollectionFuture(value);
   }
   final filters = const ['Todo', 'Favoritos', 'Recientes', 'Listas', 'Álbumes', 'Artistas', 'Géneros', 'FLAC', 'MP3'];
@@ -180,8 +182,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
       const Text('Crea tus listas locales'), const Text('Organiza canciones sin subirlas a Internet.'),
       FilledButton.icon(onPressed: _createPlaylist, icon: const Icon(Icons.add), label: const Text('Nueva lista')),
     ]));
+    final tracksByUri = <String, MusicTrack>{
+      for (final track in widget.tracks) track.uri: track,
+    };
     return ListView(children: widget.playlists.entries.map((entry) {
-      final tracks = widget.tracks.where((track) => entry.value.contains(track.uri)).toList();
+      // Playlist order is user-defined and must not be replaced by the
+      // alphabetical order of the library snapshot.
+      final tracks = entry.value
+          .map((uri) => tracksByUri[uri])
+          .whereType<MusicTrack>()
+          .toList(growable: false);
       return ExpansionTile(
         leading: tracks.isEmpty
             ? const SizedBox(width: 52, height: 52, child: ColoredBox(color: Color(0xFF292B34), child: Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8))))
