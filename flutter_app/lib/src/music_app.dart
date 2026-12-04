@@ -206,7 +206,16 @@ class _ShellState extends State<_Shell> {
       final folder = await NativeBridge.hasFolder();
       final folderDetails = folder ? await NativeBridge.folderInfo() : null;
       final selectedFolderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
-      if (!folder) { if (mounted) setState(() { hasFolder = false; folderName = 'Sin carpeta seleccionada'; tracks = []; loading = false; }); return; }
+      if (!folder) {
+        if (mounted) setState(() {
+          hasFolder = false;
+          folderName = 'Sin carpeta seleccionada';
+          tracks = [];
+          loading = false;
+        });
+        await syncPlaybackSnapshot();
+        return;
+      }
       final cached = await NativeBridge.cachedLibrary();
       if (mounted) setState(() { hasFolder = true; folderName = selectedFolderName; tracks = cached; loading = false; });
       // Render the saved snapshot immediately, then reconcile the selected
