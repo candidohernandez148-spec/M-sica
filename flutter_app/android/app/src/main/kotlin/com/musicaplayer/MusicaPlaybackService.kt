@@ -28,10 +28,16 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             PLAY -> {
+                // Support both a queue and the single-track intent path.
+                // SAF content:// URIs are passed unchanged to Media3.
                 val uris = intent.getStringArrayListExtra("uris")
-                if (!uris.isNullOrEmpty()) {
-                    val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
-                    val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
+                    ?: intent.dataString?.let { arrayListOf(it) }
+                    ?: emptyList<String>()
+                if (uris.isNotEmpty()) {
+                    val titles = intent.getStringArrayListExtra("titles")
+                        ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
+                    val artists = intent.getStringArrayListExtra("artists")
+                        ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
                     val items = uris.mapIndexed { index, uri ->
                         val metadata = MediaMetadata.Builder()
                             .setTitle(titles.getOrNull(index) ?: "Música")
