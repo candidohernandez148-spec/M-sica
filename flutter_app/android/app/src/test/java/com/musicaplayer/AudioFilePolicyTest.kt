@@ -16,8 +16,11 @@ class AudioFilePolicyTest {
 
     @Test
     fun rejectsImagesVideoDocumentsAndUnknownExtensions() {
-        listOf("cover.jpg", "cover.png", "cover.webp", "clip.mp4", "book.pdf",
-            "archive.zip", "song.alac", "README").forEach {
+        listOf(
+            "cover.jpg", "cover.png", "cover.webp", "cover.gif", "cover.bmp",
+            "clip.mp4", "clip.mkv", "book.pdf", "document.docx", "archive.zip",
+            "song.lrc", "song.txt", "album.cue", "song.alac", "README"
+        ).forEach {
             assertFalse("$it must not enter the audio library",
                 AudioFilePolicy.isSupportedAudioName(it))
         }
