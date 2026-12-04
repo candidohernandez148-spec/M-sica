@@ -40,6 +40,7 @@ import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.components.MusicaTrackArtwork
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.ui.theme.bouncePress
+import java.util.Calendar
 
 @Composable
 fun MusicaHomeScreen(
@@ -88,11 +89,16 @@ fun MusicaHomeScreen(
             }
         }
     } else {
+        val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Buenos días"
+            in 12..18 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
         val highlights = tracks.take(15)
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
-                    Text("HOLA, BIENVENIDO", color = MusicaColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Text(greeting.uppercase(), color = MusicaColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                     Text("Tu música,\na tu manera.", color = MusicaColors.text, fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     Text("${tracks.size} canciones en tu biblioteca", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
