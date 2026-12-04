@@ -174,6 +174,11 @@ void main() {
   });
 
   testWidgets('el minirreproductor aparece antes de que termine la orden nativa', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final playStarted = Completer<void>();
     final finishPlay = Completer<void>();
     const trackData = <String, Object?>{
@@ -237,6 +242,8 @@ void main() {
       // must already expose the selected track and its playback controls.
       expect(find.byTooltip('Pausar'), findsOneWidget);
       expect(find.text('Canción de prueba'), findsWidgets);
+      expect(tester.takeException(), isNull,
+          reason: 'El minirreproductor debe caber en una pantalla compacta.');
 
       // Let the mini player's AnimatedSize entrance finish before testing
       // its tap target; its height starts at zero when playback is selected.
@@ -260,6 +267,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(find.text('REPRODUCIENDO DESDE'), findsOneWidget);
+      expect(tester.takeException(), isNull,
+          reason: 'El reproductor completo no debe desbordar la pantalla compacta.');
       expect(
         find.byWidgetPredicate(
           (widget) => widget is Hero && widget.tag == artworkTag,
