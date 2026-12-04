@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +54,7 @@ fun MusicaAlbumDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val coverTrack = tracks.firstOrNull()
+    val albumYear = tracks.firstNotNullOfOrNull { it.year?.takeIf(String::isNotBlank) }
     Column(modifier.fillMaxSize()) {
         MusicaBackRow("Álbumes", onBack = onBack)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -69,12 +71,16 @@ fun MusicaAlbumDetailScreen(
                             maxDecodeDimension = 640
                         )
                     }
+                    Text("ÁLBUM", color = MusicaColors.accent, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp), textAlign = TextAlign.Center)
                     Text(title, color = MusicaColors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
-                    Text("$artist · ${tracks.size} canciones", color = MusicaColors.secondary, fontSize = 13.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
+                    Text(listOfNotNull(artist, albumYear, "${tracks.size} canciones").joinToString(" · "),
+                        color = MusicaColors.secondary, fontSize = 13.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onShuffle, enabled = tracks.isNotEmpty(), modifier = Modifier.size(52.dp)) {
