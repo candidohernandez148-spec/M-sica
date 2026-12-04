@@ -3,18 +3,37 @@ import '../models/track.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites,
-    required this.onPlay, required this.onChooseFolder, required this.onFavorite});
+    required this.playlists, required this.onPlay, required this.onChooseFolder,
+    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
+  final Map<String, List<String>> playlists;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onChooseFolder;
   final ValueChanged<MusicTrack> onFavorite;
+  final ValueChanged<String> onCreatePlaylist;
+  final void Function(String, MusicTrack) onAddToPlaylist;
   @override State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
   String filter = 'Todo';
-  final filters = const ['Todo', 'Favoritos', 'Álbumes', 'Artistas', 'Carpetas'];
+  final filters = const ['Todo', 'Favoritos', 'Listas', 'Álbumes', 'Artistas', 'Géneros'];
+
+  Future<void> _createPlaylist() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Nueva lista'), content: TextField(controller: controller, autofocus: true,
+        decoration: const InputDecoration(hintText: 'Nombre de la lista'), textCapitalization: TextCapitalization.sentences),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Crear')),
+      ],
+    ));
+    controller.dispose();
+    if (name != null && name.trim().isNotEmpty) widget.onCreatePlaylist(name);
+  }
+
   @override Widget build(BuildContext context) {
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
     final visible = filter == 'Favoritos' ? favoriteTracks : widget.tracks;
@@ -29,6 +48,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(18, 18, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
+        if (filter == 'Listas') IconButton(tooltip: 'Crear lista', onPressed: _createPlaylist, icon: const Icon(Icons.add)),
         IconButton(onPressed: widget.onChooseFolder, icon: const Icon(Icons.create_new_folder_outlined)),
       ])),
       SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -36,34 +56,75 @@ class _LibraryScreenState extends State<LibraryScreen> {
         itemBuilder: (_, i) => ChoiceChip(label: Text(filters[i]), selected: filter == filters[i],
           onSelected: (_) => setState(() => filter = filters[i])))),
       Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : '${widget.tracks.length} canciones · Local',
+        child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : filter == 'Listas'
+          ? '${widget.playlists.length} listas locales' : '${widget.tracks.length} canciones · Local',
           style: Theme.of(context).textTheme.labelLarge))),
       Expanded(child: widget.tracks.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.folder_open, size: 44), const SizedBox(height: 12), const Text('No hay canciones todavía'),
         const Text('Elige la carpeta de música o tarjeta SD.', textAlign: TextAlign.center),
         FilledButton.icon(onPressed: widget.onChooseFolder, icon: const Icon(Icons.folder), label: const Text('Elegir carpeta')),
-      ])) : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
-        ? ListView(children: grouped.entries.map((entry) => ExpansionTile(
-            leading: Icon(filter == 'Álbumes' ? Icons.album : filter == 'Artistas' ? Icons.person : Icons.library_music, color: const Color(0xFFB6A0E8)),
-            title: Text(entry.key.isEmpty ? 'Sin clasificar' : entry.key),
-            subtitle: Text('${entry.value.length} canciones'),
-            children: entry.value.map((t) => _trackTile(t)).toList(),
-          )).toList())
-        : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : 'No hay canciones'))
-        : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) => _trackTile(visible[i]))),
+      ])) : filter == 'Listas' ? _playlistList()
+        : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
+          ? ListView(children: grouped.entries.map((entry) => ExpansionTile(
+              leading: Icon(filter == 'Álbumes' ? Icons.album : filter == 'Artistas' ? Icons.person : Icons.library_music,
+                color: const Color(0xFFB6A0E8)),
+              title: Text(entry.key.isEmpty ? 'Sin clasificar' : entry.key),
+              subtitle: Text('${entry.value.length} canciones'),
+              children: entry.value.map(_trackTile).toList(),
+            )).toList())
+          : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : 'No hay canciones'))
+          : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) => _trackTile(visible[i]))),
     ]);
+  }
+
+  Widget _playlistList() {
+    if (widget.playlists.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.queue_music, size: 44), const SizedBox(height: 10),
+      const Text('Crea tus listas locales'), const Text('Organiza canciones sin subirlas a Internet.'),
+      FilledButton.icon(onPressed: _createPlaylist, icon: const Icon(Icons.add), label: const Text('Nueva lista')),
+    ]));
+    return ListView(children: widget.playlists.entries.map((entry) {
+      final tracks = widget.tracks.where((track) => entry.value.contains(track.uri)).toList();
+      return ExpansionTile(
+        leading: const Icon(Icons.queue_music, color: Color(0xFFB6A0E8)),
+        title: Text(entry.key), subtitle: Text('${tracks.length} canciones'),
+        trailing: IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
+          onPressed: tracks.isEmpty ? null : () => widget.onPlay(tracks.first)),
+        children: [
+          ...tracks.map(_trackTile),
+          if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
+            onPressed: () => _chooseTrackForPlaylist(entry.key), icon: const Icon(Icons.add), label: const Text('Añadir canciones'))),
+        ],
+      );
+    }).toList());
+  }
+
+  Future<void> _chooseTrackForPlaylist(String playlist) async {
+    final selected = await showModalBottomSheet<MusicTrack>(context: context, isScrollControlled: true,
+      builder: (context) => SafeArea(child: SizedBox(height: MediaQuery.sizeOf(context).height * .7,
+        child: ListView(padding: const EdgeInsets.all(12), children: [
+          const ListTile(title: Text('Añadir canción', style: TextStyle(fontWeight: FontWeight.bold))),
+          ...widget.tracks.where((t) => !(widget.playlists[playlist] ?? []).contains(t.uri))
+            .map((t) => ListTile(title: Text(t.title), subtitle: Text(t.artist),
+              leading: const Icon(Icons.music_note), onTap: () => Navigator.pop(context, t))),
+        ]))));
+    if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
   Widget _trackTile(MusicTrack track) => ListTile(
     leading: const Icon(Icons.music_note, color: Color(0xFFB6A0E8)),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
+      .join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-      Text(track.format.toUpperCase()),
       IconButton(tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
         onPressed: () => widget.onFavorite(track),
         icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
           color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
+      if (widget.playlists.isNotEmpty) PopupMenuButton<String>(
+        tooltip: 'Añadir a lista', onSelected: (name) => widget.onAddToPlaylist(name, track),
+        itemBuilder: (_) => widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text(name))).toList(),
+        icon: const Icon(Icons.playlist_add)),
     ]),
     onTap: () => widget.onPlay(track),
   );
