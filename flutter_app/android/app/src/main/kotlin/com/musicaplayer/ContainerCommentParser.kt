@@ -158,7 +158,7 @@ internal object ContainerCommentParser {
         }
         val payload = block.toByteArray()
         if (payload.size > 0xFFFFFF) return null
-        return byteArrayOf(0x66, 0x4c, 0x61, 0x43, 0x84,
+        return byteArrayOf(0x66, 0x4c, 0x61, 0x43, 0x84.toByte(),
             ((payload.size shr 16) and 0xff).toByte(),
             ((payload.size shr 8) and 0xff).toByte(),
             (payload.size and 0xff).toByte()) + payload
