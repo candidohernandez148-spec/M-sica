@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.media.MediaMetadataRetriever
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.FileOutputStream
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -25,6 +28,14 @@ class MainActivity : FlutterActivity() {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
                 "cachedLibrary" -> result.success(readCachedLibrary())
+                "loadArtwork" -> {
+                    val uri = call.argument<String>("uri")
+                    if (uri.isNullOrBlank()) result.success(null)
+                    else scanExecutor.execute {
+                        val path = loadArtwork(uri)
+                        runOnUiThread { result.success(path) }
+                    }
+                }
                 "scanLibrary" -> scanExecutor.execute {
                     try {
                         val rows = scanFolder()
@@ -122,6 +133,34 @@ class MainActivity : FlutterActivity() {
             }
             row["durationMs"] = item.optInt("durationMs", 0)
             row
+        }
+    }
+
+    private fun loadArtwork(rawUri: String): String? {
+        val directory = File(cacheDir, "embedded_artwork")
+        if (!directory.exists()) directory.mkdirs()
+        val target = File(directory, rawUri.hashCode().toUInt().toString() + ".jpg")
+        if (target.isFile && target.length() > 0) return target.absolutePath
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, Uri.parse(rawUri))
+            val bytes = retriever.embeddedPicture ?: return null
+            if (bytes.size > 8 * 1024 * 1024) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+            try {
+                FileOutputStream(target).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+            } finally { bitmap.recycle() }
+            if (target.isFile && target.length() > 0) target.absolutePath else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) { }
         }
     }
 
