@@ -15,6 +15,38 @@ Future<void> scrollToVisible(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('Los ajustes se adaptan a una pantalla compacta sin desbordarse',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SettingsScreen(
+      hasFolder: true,
+      folderLabel: 'Tarjeta SD',
+      onChooseFolder: () {},
+      onRescan: () {},
+      onCopyDiagnostics: () async {},
+      onClearDiagnostics: () {},
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffleChanged: (_) {},
+      onRepeatChanged: (_) {},
+    ))));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SegmentedButton<int>), findsOneWidget);
+    expect(find.text('Repetición'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.byTooltip('Cola'));
+    await tester.pumpAndSettle();
+    final selectorBounds = tester.getRect(find.byType(SegmentedButton<int>));
+    expect(selectorBounds.left, greaterThanOrEqualTo(0));
+    expect(selectorBounds.right, lessThanOrEqualTo(360));
+  });
+
   testWidgets('Ajustes muestra categorías y conecta los controles de reproducción', (tester) async {
     var folderRequests = 0;
     var rescans = 0;
