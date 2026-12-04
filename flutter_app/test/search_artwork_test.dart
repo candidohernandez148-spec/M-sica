@@ -70,6 +70,29 @@ void main() {
     expect(queued?.uri, track.uri);
   });
 
+  testWidgets('deslizar un resultado a la derecha lo añade a la cola', (tester) async {
+    const track = MusicTrack(
+      uri: 'content://music/swipe-queue',
+      title: 'Deslizar a la cola',
+      artist: 'Artista local',
+    );
+    MusicTrack? queued;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SearchScreen(
+      tracks: const [],
+      onPlay: (_) {},
+      onAddToQueue: (value) => queued = value,
+      onSearchTracks: (_) async => [track],
+      onLoadArtwork: (_) async => null,
+    ))));
+    await tester.enterText(find.byType(TextField), 'Deslizar');
+    await pumpUntilFound(tester, find.text(track.title));
+    await tester.drag(find.text(track.title), const Offset(420, 0));
+    await tester.pumpAndSettle();
+
+    expect(queued?.uri, track.uri);
+    expect(find.text(track.title), findsOneWidget);
+  });
+
   testWidgets('Búsqueda reutiliza la carátula y la actualiza al cambiar de pista',
       (tester) async {
     const alpha = MusicTrack(uri: 'content://music/alpha', title: 'Alpha Song',
