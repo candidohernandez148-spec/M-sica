@@ -43,7 +43,7 @@ class _ShellState extends State<_Shell> {
     playbackSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || paused || playing == null || playing!.durationMs <= 0) return;
-      setState(() => positionMs = (positionMs + 1000).clamp(0, playing!.durationMs));
+      setState(() => positionMs = (positionMs + 1000).clamp(0, playing!.durationMs).toInt());
     });
   }
   @override void dispose() {
@@ -135,7 +135,7 @@ class _ShellState extends State<_Shell> {
           playingPlaylist = false;
           if (!sameTrack || nextPaused) {
             final rawPosition = snapshot['positionMs'];
-            positionMs = rawPosition is num ? rawPosition.toInt().clamp(0, selected.durationMs > 0 ? selected.durationMs : 1 << 30) : 0;
+            positionMs = rawPosition is num ? rawPosition.toInt().clamp(0, selected.durationMs > 0 ? selected.durationMs : 1 << 30).toInt() : 0;
           }
         });
       }
@@ -221,7 +221,7 @@ class _ShellState extends State<_Shell> {
   }
   Future<void> seekTo(int value) async {
     final duration = playing?.durationMs ?? 0;
-    final target = value.clamp(0, duration > 0 ? duration : 0);
+    final target = value.clamp(0, duration > 0 ? duration : 0).toInt();
     if (mounted) setState(() => positionMs = target);
     await NativeBridge.seekTo(target);
   }
