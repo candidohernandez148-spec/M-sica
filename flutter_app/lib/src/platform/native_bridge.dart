@@ -12,8 +12,6 @@ class NativeBridge {
     'chooseFolder', () async => await _channel.invokeMethod<bool>('chooseFolder') ?? false);
   static Future<bool> hasFolder() => DiagnosticsService.instance.measure(
     'hasFolder', () async => await _channel.invokeMethod<bool>('hasFolder') ?? false);
-  static Future<bool> requestMediaPermission() => DiagnosticsService.instance.measure(
-    'requestMediaPermission', () async => await _channel.invokeMethod<bool>('requestMediaPermission') ?? false);
   static Future<Map<Object?, Object?>?> playbackSnapshot() => DiagnosticsService.instance.measure(
     'playbackSnapshot', () => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot'));
   static Future<Map<Object?, Object?>?> diagnosticsSnapshot() =>
