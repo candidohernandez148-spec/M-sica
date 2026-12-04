@@ -269,7 +269,7 @@ class MainActivity : FlutterActivity() {
         }
         val found = mutableListOf<Map<String, Any>>()
         val persisted = JSONArray()
-        val extensions = setOf("flac", "wav", "ogg", "opus", "m4a", "aac", "aiff")
+        val extensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aiff")
 
         fun walk(directory: DocumentFile) {
             directory.listFiles().forEach { file ->
