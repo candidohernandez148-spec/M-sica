@@ -123,7 +123,10 @@ class NativeBridge {
 
       final tracks = rawRows.map(MusicTrack.fromMap)
           .where((track) => track.uri.isNotEmpty).toList();
-      await _persistLibrarySnapshot(tracks);
+      // Android's SAF snapshot is already durable. Publish the completed
+      // scan to the UI immediately; serialize the normalized SQLite write in
+      // the background so a large first scan cannot hold the library screen.
+      unawaited(_persistLibrarySnapshot(tracks));
       return tracks;
     });
 
