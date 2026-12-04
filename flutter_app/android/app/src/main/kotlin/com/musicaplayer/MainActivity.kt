@@ -501,7 +501,7 @@ class MainActivity : FlutterActivity() {
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
         val pendingDirectories = java.util.ArrayDeque<DocumentFile>()
-        val extensions = setOf("flac", "mp3", "alac", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
+        val extensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
         pendingDirectories.addLast(root)
 
         // Iterative breadth-first traversal avoids stack overflows on deeply nested
