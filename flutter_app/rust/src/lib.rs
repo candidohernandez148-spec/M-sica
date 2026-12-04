@@ -114,6 +114,26 @@ mod tests {
         let length = musica_flac_find_comment(flac.as_ptr(), flac.len(), key.as_ptr(), output.as_mut_ptr(), output.len());
         assert_eq!(&output[..length], value);
     }
+    #[test] fn extracts_language_variant_and_skips_empty_lyrics_value() {
+        let entries: [&[u8]; 2] = [b"LYRICS=", b"LYRICS[eng]=first line\\nsecond line"];
+        let mut block = Vec::new();
+        block.extend_from_slice(&4u32.to_le_bytes());
+        block.extend_from_slice(b"rust");
+        block.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for entry in entries {
+            block.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+            block.extend_from_slice(entry);
+        }
+        let mut flac = b"fLaC".to_vec();
+        flac.extend_from_slice(&[0x84, 0, 0, block.len() as u8]);
+        flac.extend_from_slice(&block);
+        let mut output = vec![0u8; 128];
+        let key = std::ffi::CString::new("LYRICS").unwrap();
+        let length = musica_flac_find_comment(
+            flac.as_ptr(), flac.len(), key.as_ptr(), output.as_mut_ptr(), output.len()
+        );
+        assert_eq!(&output[..length], b"first line\\nsecond line");
+    }
     #[test] fn rejects_invalid_header() { assert_eq!(musica_flac_comment_count(b"nope".as_ptr(), 4), 0); }
     #[test] fn reads_comment_count() {
         let mut b = b"fLaC".to_vec(); b.extend_from_slice(&[0x84, 0, 0, 12]);
