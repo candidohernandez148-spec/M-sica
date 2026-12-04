@@ -61,6 +61,7 @@ fun MusicaHomeScreen(
     onFavorite: (LocalMusicTrack) -> Unit,
     onPlayTrack: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
     onOpenArtist: (LocalMusicTrack) -> Unit,
+    onOpenAlbum: (Pair<String, String>) -> Unit,
     onOpenSection: (String) -> Unit,
     onPlayPlaylist: (List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
@@ -288,7 +289,7 @@ fun MusicaHomeScreen(
                             val first = album.value.first()
                             Column(
                                 Modifier.width(144.dp).clip(RoundedCornerShape(14.dp))
-                                    .clickable(role = Role.Button) { onPlayPlaylist(album.value) }
+                                    .clickable(role = Role.Button) { onOpenAlbum(album.key) }
                             ) {
                                 MusicaTrackArtwork(first.uri.toString(), Modifier.size(144.dp),
                                     RoundedCornerShape(12.dp), maxDecodeDimension = 384)
