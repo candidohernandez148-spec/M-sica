@@ -50,4 +50,30 @@ void main() {
 
     expect(await database.loadLibrary(), isEmpty);
   });
+  test('normaliza artistas, álbumes y géneros compartidos', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/a', title: 'Pista A',
+          artist: 'Radiohead', album: 'OK Computer',
+          albumArtist: 'Radiohead', genre: 'Alternative', year: '1997'),
+      MusicTrack(uri: 'content://music/b', title: 'Pista B',
+          artist: 'Radiohead', album: 'OK Computer',
+          albumArtist: 'Radiohead', genre: 'Alternative', year: '1997'),
+    ]);
+
+    final db = await database.database;
+    final artists = await db.rawQuery('SELECT COUNT(*) AS total FROM artists');
+    final albums = await db.rawQuery('SELECT COUNT(*) AS total FROM albums');
+    final genres = await db.rawQuery('SELECT COUNT(*) AS total FROM genres');
+    final links = await db.rawQuery(
+        'SELECT artist_id, album_id, genre_id FROM tracks ORDER BY uri');
+
+    expect(artists.single['total'], 1);
+    expect(albums.single['total'], 1);
+    expect(genres.single['total'], 1);
+    expect(links[0]['artist_id'], links[1]['artist_id']);
+    expect(links[0]['album_id'], links[1]['album_id']);
+    expect(links[0]['genre_id'], links[1]['genre_id']);
+  });
+
 }
