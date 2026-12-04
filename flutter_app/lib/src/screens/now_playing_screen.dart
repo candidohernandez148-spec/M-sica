@@ -52,7 +52,8 @@ class NowPlayingScreen extends StatelessWidget {
             final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 24.0;
             final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
                 .clamp(0.0, constraints.maxHeight * 0.39)
-                .clamp(0.0, 340.0);
+                .clamp(0.0, 340.0)
+                .toDouble();
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 18),
               child: ConstrainedBox(
