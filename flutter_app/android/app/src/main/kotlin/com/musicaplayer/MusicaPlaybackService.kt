@@ -80,6 +80,11 @@ class MusicaPlaybackService : MediaSessionService() {
                 writePlaybackStatus("error", error.message ?: error.errorCodeName)
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) writePlaybackStatus("ready", null)
+                if (playbackState == Player.STATE_ENDED) writePlaybackStatus("ended", null)
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) writePlaybackStatus("playing", null)
             }
