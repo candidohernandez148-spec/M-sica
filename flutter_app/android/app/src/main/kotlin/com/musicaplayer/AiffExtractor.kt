@@ -12,6 +12,7 @@ import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.TrackOutput
 import java.io.EOFException
 import java.math.BigInteger
@@ -30,6 +31,8 @@ internal class AiffExtractor : Extractor {
     private var initialized = false
     private var dataStart = 0L
     private var dataRemaining = 0L
+    private var dataEnd = 0L
+    private var totalFrames = 0L
     private var frameCount = 0L
     private var sampleRate = 0
     private var channels = 0
@@ -51,6 +54,26 @@ internal class AiffExtractor : Extractor {
             input.resetPeekPosition()
             false
         }
+
+private class AiffSeekMap(
+    private val dataStart: Long,
+    private val totalFrames: Long,
+    private val bytesPerFrame: Int,
+    private val sampleRate: Int,
+) : SeekMap {
+    override fun isSeekable(): Boolean = totalFrames > 0 && bytesPerFrame > 0 && sampleRate > 0
+    override fun getDurationUs(): Long =
+        Util.scaleLargeTimestamp(totalFrames, C.MICROS_PER_SECOND, sampleRate.toLong())
+
+    override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints {
+        if (!isSeekable()) return SeekMap.SeekPoints(SeekPoint.START)
+        val requestedFrame = Util.scaleLargeTimestamp(timeUs.coerceAtLeast(0L), sampleRate.toLong(), C.MICROS_PER_SECOND)
+            .coerceIn(0L, (totalFrames - 1).coerceAtLeast(0L))
+        val position = dataStart + requestedFrame * bytesPerFrame
+        val actualTime = Util.scaleLargeTimestamp(requestedFrame, C.MICROS_PER_SECOND, sampleRate.toLong())
+        return SeekMap.SeekPoints(SeekPoint(actualTime, position))
+    }
+}
     }
 
     override fun init(output: ExtractorOutput) {
@@ -91,8 +114,10 @@ internal class AiffExtractor : Extractor {
             initialized = false
             frameCount = 0
             dataRemaining = 0
-        } else if (bytesPerFrame > 0) {
-            frameCount = ((position - dataStart).coerceAtLeast(0L) / bytesPerFrame)
+        } else if (bytesPerFrame > 0 && position >= dataStart) {
+            val aligned = dataStart + ((position - dataStart) / bytesPerFrame) * bytesPerFrame
+            frameCount = (aligned - dataStart) / bytesPerFrame
+            dataRemaining = (dataEnd - aligned).coerceAtLeast(0L)
         }
     }
 
@@ -130,6 +155,7 @@ internal class AiffExtractor : Extractor {
                     input.readFully(common, 0, bytesToRead)
                     channels = unsignedShort(common, 0)
                     val declaredFrames = unsignedInt(common, 2)
+                    totalFrames = declaredFrames
                     bitsPerSample = unsignedShort(common, 6)
                     sampleRate = extended80ToInt(common, 8)
                     val compression = if (formType == "AIFC" && common.size >= 22) {
@@ -182,8 +208,9 @@ internal class AiffExtractor : Extractor {
                     if (offset > 0L) input.skipFully(offset)
                     dataStart = input.position
                     dataRemaining = chunkSize - 8L - offset
+                    dataEnd = dataStart + dataRemaining
                     targetSampleBytes = maxOf(bytesPerFrame, sampleRate * bytesPerFrame / 10)
-                    output?.seekMap(SeekMap.Unseekable(durationUs, dataStart))
+                    output?.seekMap(AiffSeekMap(dataStart, totalFrames, bytesPerFrame, sampleRate))
                     initialized = true
                     return
                 }
