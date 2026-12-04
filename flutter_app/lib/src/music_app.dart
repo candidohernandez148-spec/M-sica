@@ -122,7 +122,7 @@ class MusicaApp extends StatelessWidget {
   }
 }
 class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
-class _ShellState extends State<_Shell> {
+class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   int tab = 0; bool loading = true, hasFolder = false;
   String folderName = 'Sin carpeta seleccionada';
   String libraryFilter = 'Todo';
@@ -144,6 +144,7 @@ class _ShellState extends State<_Shell> {
   int repeatMode = 0;
   @override void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     loadFavorites();
     loadPlaylists();
     loadRecent();
@@ -159,7 +160,17 @@ class _ShellState extends State<_Shell> {
       playbackRevision.value++;
     });
   }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Notification/headset controls may change playback while this screen
+      // is backgrounded. Refresh immediately instead of waiting for polling.
+      unawaited(syncPlaybackSnapshot());
+    }
+  }
+
   @override void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     playbackSyncTimer?.cancel();
     positionTimer?.cancel();
     playbackRevision.dispose();
@@ -285,6 +296,7 @@ class _ShellState extends State<_Shell> {
       return;
     }
     scanningLibrary = true;
+    if (mounted) setState(() {});
     try {
       do {
         scanRequestedAgain = false;
@@ -306,6 +318,7 @@ class _ShellState extends State<_Shell> {
       } while (scanRequestedAgain && mounted);
     } finally {
       scanningLibrary = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -690,7 +703,19 @@ class _ShellState extends State<_Shell> {
     ];
     return Scaffold(
       appBar: null,
-      body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
+      body: SafeArea(
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(children: [
+                if (scanningLibrary)
+                  const LinearProgressIndicator(
+                    minHeight: 2,
+                    backgroundColor: Color(0xFF292B31),
+                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
+                  ),
+                Expanded(child: IndexedStack(index: tab, children: pages)),
+              ]),
+      ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         AnimatedSize(
           duration: const Duration(milliseconds: 180),
