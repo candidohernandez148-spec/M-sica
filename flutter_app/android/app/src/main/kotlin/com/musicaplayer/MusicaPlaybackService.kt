@@ -27,19 +27,33 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            PLAY -> intent.data?.let { uri ->
-                val metadata = MediaMetadata.Builder().setTitle(intent.getStringExtra("title") ?: "Música")
-                    .setArtist(intent.getStringExtra("artist") ?: "Artista desconocido").build()
-                player?.setMediaItem(MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build())
-                player?.prepare(); player?.play()
+            PLAY -> {
+                val uris = intent.getStringArrayListExtra("uris")
+                if (!uris.isNullOrEmpty()) {
+                    val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
+                    val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
+                    val items = uris.mapIndexed { index, uri ->
+                        val metadata = MediaMetadata.Builder()
+                            .setTitle(titles.getOrNull(index) ?: "Música")
+                            .setArtist(artists.getOrNull(index) ?: "Artista desconocido")
+                            .build()
+                        MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+                    }
+                    val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
+                    player?.setMediaItems(items, startIndex, C.TIME_UNSET)
+                    player?.prepare()
+                    player?.play()
+                }
             }
             PAUSE -> player?.pause()
             RESUME -> player?.play()
+            NEXT -> player?.seekToNextMediaItem()
+            PREVIOUS -> player?.seekToPreviousMediaItem()
         }
         return super.onStartCommand(intent, flags, startId)
     }
     override fun onDestroy() {
         session?.release(); session = null; player?.release(); player = null; super.onDestroy()
     }
-    companion object { const val PLAY = "com.musicaplayer.PLAY"; const val PAUSE = "com.musicaplayer.PAUSE"; const val RESUME = "com.musicaplayer.RESUME" }
+    companion object { const val PLAY = "com.musicaplayer.PLAY"; const val PAUSE = "com.musicaplayer.PAUSE"; const val RESUME = "com.musicaplayer.RESUME"; const val NEXT = "com.musicaplayer.NEXT"; const val PREVIOUS = "com.musicaplayer.PREVIOUS" }
 }
