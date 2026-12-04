@@ -36,6 +36,7 @@ void main() {
           onCreatePlaylist: (_) {},
           onAddToPlaylist: (_, __) {},
           onPlayPlaylist: (queue) => receivedQueue = queue,
+          onLoadArtwork: (_) async => null,
         ),
       ),
     ));
