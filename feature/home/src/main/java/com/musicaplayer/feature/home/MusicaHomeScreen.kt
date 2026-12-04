@@ -104,7 +104,11 @@ fun MusicaHomeScreen(
         }
         val highlights = tracks.take(15)
         val favoriteTracks = tracks.filter { it.uri.toString() in favoriteUris }
-        val quickAlbums = tracks.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }.keys.toList()
+        val albumGroups = tracks.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
+            .entries.sortedBy { it.key.first.lowercase() }
+        val quickAlbums = albumGroups.map { it.key }
+        val artistGroups = tracks.groupBy { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist }
+            .filterKeys { it.isNotBlank() }.entries.sortedBy { it.key.lowercase() }
         var selectedHomeFilter by remember { mutableStateOf("Todo") }
         val homeFilters = listOf("Todo", "Mixes diarios", "Recientes")
         val shortcuts = listOf("Favoritos", "Mixes diarios", "Recientes", "Álbumes", "Artistas", "Canciones")
@@ -263,6 +267,75 @@ fun MusicaHomeScreen(
                 }
             }
             }
+            }
+            if (selectedHomeFilter == "Todo" && albumGroups.isNotEmpty()) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Tus álbumes", color = MusicaColors.text, fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("VER TODO", color = MusicaColors.accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(role = Role.Button) { onOpenSection("Álbumes") }
+                                .padding(8.dp))
+                    }
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(albumGroups.take(12), key = { "${it.key.first}-${it.key.second}" }) { album ->
+                            val first = album.value.first()
+                            Column(
+                                Modifier.width(144.dp).clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.Button) { onPlayPlaylist(album.value) }
+                            ) {
+                                MusicaTrackArtwork(first.uri.toString(), Modifier.size(144.dp),
+                                    RoundedCornerShape(12.dp), maxDecodeDimension = 384)
+                                Text(album.key.first, color = MusicaColors.text, fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+                                Text(album.key.second, color = MusicaColors.secondary, fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedHomeFilter == "Todo" && artistGroups.isNotEmpty()) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Artistas que escuchas", color = MusicaColors.text, fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("VER TODO", color = MusicaColors.accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(role = Role.Button) { onOpenSection("Artistas") }
+                                .padding(8.dp))
+                    }
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(artistGroups.take(12), key = { it.key }) { artist ->
+                            val first = artist.value.first()
+                            Column(
+                                Modifier.width(112.dp).clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.Button) { onOpenArtist(first) },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                MusicaTrackArtwork(first.uri.toString(), Modifier.size(104.dp),
+                                    RoundedCornerShape(52.dp), maxDecodeDimension = 320)
+                                Text(artist.key, color = MusicaColors.text, fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
+                            }
+                        }
+                    }
+                }
             }
             if (selectedHomeFilter == "Todo") {
             item {
