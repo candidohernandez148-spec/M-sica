@@ -14,6 +14,27 @@ import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/now_playing_screen.dart';
 
+({List<MusicTrack> items, int index}) buildQueueForTrack(
+  List<MusicTrack> library,
+  MusicTrack selected, {
+  int maxItems = 100,
+  int contextBefore = 50,
+}) {
+  final start = library.indexWhere((item) => item.uri == selected.uri);
+  if (start < 0) {
+    final items = <MusicTrack>[
+      selected,
+      ...library.where((item) => item.uri != selected.uri),
+    ].take(maxItems).toList();
+    return (items: items, index: 0);
+  }
+  final offset = start > contextBefore ? start - contextBefore : 0;
+  return (
+    items: library.skip(offset).take(maxItems).toList(),
+    index: start - offset,
+  );
+}
+
 class MusicaApp extends StatelessWidget {
   const MusicaApp({super.key});
   @override Widget build(BuildContext context) {
@@ -376,9 +397,8 @@ class _ShellState extends State<_Shell> {
     setState(() { libraryFilter = filter; tab = 2; });
   }
   Future<void> play(MusicTrack t) async {
-    final start = tracks.indexOf(t);
-    final offset = start > 50 ? start - 50 : 0;
-    await playItems(tracks.skip(offset).take(100).toList(), start >= 0 ? start - offset : 0);
+    final selection = buildQueueForTrack(tracks, t);
+    await playItems(selection.items, selection.index);
   }
   Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection.take(100).toList(), 0, playlist: true);
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
