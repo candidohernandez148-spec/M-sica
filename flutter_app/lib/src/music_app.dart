@@ -430,7 +430,9 @@ class _ShellState extends State<_Shell> {
     }
     if (!mounted) return;
     final text = (lyrics ?? track.lyrics).trim();
-    showModalBottomSheet<void>(context: context, isScrollControlled: true,
+    final lyricsScrollController = ScrollController();
+    var lastAutoScrollIndex = -1;
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true,
       builder: (context) => SafeArea(child: FractionallySizedBox(heightFactor: 0.78,
         child: Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 24), child: Column(children: [
           Row(children: [const Expanded(child: Text('Letras incrustadas', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),),
@@ -470,20 +472,35 @@ class _ShellState extends State<_Shell> {
                     final time = rows[index].timeMs;
                     if (time != null && time <= positionMs) active = index;
                   }
+                  if (active >= 0 && active != lastAutoScrollIndex) {
+                    lastAutoScrollIndex = active;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!lyricsScrollController.hasClients) return;
+                      final target = (active * 58.0 -
+                          lyricsScrollController.position.viewportDimension / 2 + 29)
+                          .clamp(0.0, lyricsScrollController.position.maxScrollExtent);
+                      lyricsScrollController.animateTo(target,
+                        duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+                    });
+                  }
                   return ListView.builder(
+                    controller: lyricsScrollController,
+                    itemExtent: 58,
                     itemCount: rows.length,
                     itemBuilder: (context, index) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-                      child: Text(rows[index].text, textAlign: TextAlign.center,
+                      child: Center(child: Text(rows[index].text, maxLines: 2,
+                        overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
                         style: TextStyle(fontSize: index == active ? 19 : 16,
-                          height: 1.5, fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
-                          color: index == active ? const Color(0xFFB6A0E8) : Colors.white.withValues(alpha: .62))),
+                          height: 1.35, fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
+                          color: index == active ? const Color(0xFFB6A0E8) : Colors.white.withValues(alpha: .62)))),
                     ),
                   );
                 },
               )),
         ])))),
     );
+    lyricsScrollController.dispose();
   }
   Future<void> togglePlayback() async {
     if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
