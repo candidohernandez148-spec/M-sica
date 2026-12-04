@@ -31,6 +31,18 @@ import java.util.concurrent.Executors
 class MusicaPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
+    private var activePlaybackRequestId: String? = null
+
+    private fun writePlaybackStatus(state: String, error: String?) {
+        val requestId = activePlaybackRequestId ?: return
+        getSharedPreferences(PLAYBACK_STATUS_PREFS, MODE_PRIVATE).edit()
+            .putString("request_id", requestId)
+            .putString("state", state)
+            .putString("error", error)
+            .putString("details", error)
+            .putLong("updated_at", System.currentTimeMillis())
+            .apply()
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val persistRunnable = object : Runnable {
@@ -65,6 +77,11 @@ class MusicaPlaybackService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 recordPlaybackDiagnostic("Media3", error)
+                writePlaybackStatus("error", error.message ?: error.errorCodeName)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) writePlaybackStatus("playing", null)
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -115,6 +132,8 @@ class MusicaPlaybackService : MediaSessionService() {
                     ?: intent.dataString?.let { arrayListOf(it) }
                     ?: emptyList<String>()).take(MAX_QUEUE_TRACKS)
                 if (uris.isNotEmpty()) {
+                    activePlaybackRequestId = intent.getStringExtra(EXTRA_REQUEST_ID)
+                    writePlaybackStatus("buffering", null)
                     val titles = intent.getStringArrayListExtra("titles")
                         ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
                     val artists = intent.getStringArrayListExtra("artists")
@@ -349,6 +368,8 @@ class MusicaPlaybackService : MediaSessionService() {
     companion object {
         private const val SESSION_PREFS = "musica_playback_session"
         private const val SESSION_KEY = "snapshot"
+        private const val PLAYBACK_STATUS_PREFS = "musica_playback_status"
+        const val EXTRA_REQUEST_ID = "playback_request_id"
         private const val PERSIST_INTERVAL_MS = 2_000L
         private const val MAX_QUEUE_TRACKS = 1000
         private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
