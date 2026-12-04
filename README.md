@@ -1,6 +1,6 @@
 # Música
 
-Música es un reproductor Android centrado en una biblioteca de audio local. La nueva arquitectura integra tres tecnologías:
+Música es un reproductor Android centrado en una biblioteca de audio local, con una experiencia visual inspirada en los patrones de navegación y reproducción de Spotify y adaptada íntegramente a archivos del usuario. La nueva arquitectura integra tres tecnologías:
 
 - **Flutter / Dart:** interfaz, navegación, Inicio, Buscar, Biblioteca, Ajustes y mini reproductor.
 - **Kotlin / Android:** acceso a carpetas mediante Storage Access Framework (SAF), lectura local de pistas y reproducción Media3/ExoPlayer mediante un servicio Android.
@@ -9,6 +9,10 @@ Música es un reproductor Android centrado en una biblioteca de audio local. La 
 ## Estado de la migración
 
 La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
+
+## Experiencia de usuario
+
+La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con acceso persistente al minirreproductor y una vista de reproducción ampliada. El lenguaje visual usa una base oscura, tarjetas compactas, carátulas, colecciones horizontales, accesos rápidos y controles de reproducción consistentes. La identidad, el nombre y los recursos gráficos pertenecen a Música; no se utilizan logotipos ni activos de Spotify.
 
 ## Principios y alcance
 
