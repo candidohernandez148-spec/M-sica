@@ -94,4 +94,32 @@ void main() {
   });
 
 
+  test('las colecciones se consultan desde relaciones normalizadas', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/one', title: 'Uno',
+          artist: 'Voz A', album: 'Disco A',
+          albumArtist: 'Artista del álbum', genre: 'Rock'),
+      MusicTrack(uri: 'content://music/two', title: 'Dos',
+          artist: 'Voz B', album: 'Disco A',
+          albumArtist: 'Artista del álbum', genre: 'Rock'),
+      MusicTrack(uri: 'content://music/three', title: 'Tres',
+          artist: 'Voz C', album: 'Disco B',
+          albumArtist: 'Otro artista', genre: 'Jazz'),
+    ]);
+
+    final albums = await database.loadCollections('Álbumes');
+    final artists = await database.loadCollections('Artistas');
+    final genres = await database.loadCollections('Géneros');
+
+    expect(albums.map((item) => item.title).toSet(), {'Disco A', 'Disco B'});
+    expect(albums.singleWhere((item) => item.title == 'Disco A').tracks, hasLength(2));
+    expect(albums.singleWhere((item) => item.title == 'Disco A').artist, 'Artista del álbum');
+    expect(artists.map((item) => item.title).toSet(), {'Artista del álbum', 'Otro artista'});
+    expect(artists.singleWhere((item) => item.title == 'Artista del álbum').tracks, hasLength(2));
+    expect(genres.map((item) => item.title).toSet(), {'Rock', 'Jazz'});
+    expect(genres.singleWhere((item) => item.title == 'Rock').tracks, hasLength(2));
+  });
+
+
 }
