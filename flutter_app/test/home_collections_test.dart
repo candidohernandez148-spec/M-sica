@@ -45,6 +45,8 @@ void main() {
       ))),
     ));
 
+    await tester.pumpAndSettle();
+    expect(find.text('Álbum desde Inicio'), findsOneWidget);
     await tester.ensureVisible(find.text('Álbum desde Inicio'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Álbum desde Inicio'));
@@ -55,6 +57,11 @@ void main() {
 
   testWidgets('Inicio abre directamente el detalle del artista seleccionado',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     const track = MusicTrack(
       uri: 'content://music/home-artist',
       title: 'Canción del artista',
@@ -88,6 +95,8 @@ void main() {
       ))),
     ));
 
+    await tester.pumpAndSettle();
+    expect(find.text('Artista directo'), findsOneWidget);
     await tester.ensureVisible(find.text('Artista directo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Artista directo'));
