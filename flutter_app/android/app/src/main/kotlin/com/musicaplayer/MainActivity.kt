@@ -604,10 +604,10 @@ class MainActivity : FlutterActivity() {
                 val old = cache[uri]
                 // Some SAF providers report 0 for size/lastModified. Those values
                 // cannot validate a cache entry, so metadata is read again.
-                val metadata = if (old != null && modified > 0L && size > 0L &&
-                    old.optLong("modified") == modified && old.optLong("size") == size
-                ) {
-                    old
+                val metadataNeedsRefresh = !(old != null && modified > 0L && size > 0L &&
+                    old.optLong("modified") == modified && old.optLong("size") == size)
+                val metadata = if (!metadataNeedsRefresh) {
+                    old!!
                 } else {
                     // Keep the previous usable catalog entry if Android's
                     // metadata retriever cannot parse a damaged or uncommon file.
@@ -650,7 +650,10 @@ class MainActivity : FlutterActivity() {
                         "tags" to metadata.optJSONObject("tags")?.let { tags ->
                             tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
                         }.orEmpty(),
-                        "size" to size
+                        "size" to size,
+                        // Rust reparses only new/changed FLAC files. Cached entries
+                        // already contain the previously normalized tag map.
+                        "metadataNeedsRust" to (extension == "flac" && metadataNeedsRefresh)
                     )
                 }
             }
