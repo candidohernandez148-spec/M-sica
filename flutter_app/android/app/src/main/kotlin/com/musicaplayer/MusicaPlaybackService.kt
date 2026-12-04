@@ -136,7 +136,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 if (uris.isEmpty()) {
                     active.pause()
                     active.clearMediaItems()
-                    getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().remove(SESSION_KEY).apply()
+                    persistPlaybackState()
                 } else {
                     val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
                     val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
@@ -252,6 +252,9 @@ class MusicaPlaybackService : MediaSessionService() {
             ?: return
         try {
             val saved = JSONObject(raw)
+            target.shuffleModeEnabled = saved.optBoolean("shuffleEnabled", false)
+            target.repeatMode = saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
+                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
             val queue = saved.optJSONArray("queue") ?: return
             if (queue.length() == 0) return
             val items = (0 until queue.length()).mapNotNull { index ->
@@ -269,9 +272,6 @@ class MusicaPlaybackService : MediaSessionService() {
             val index = saved.optInt("index", 0).coerceIn(0, items.lastIndex)
             val position = saved.optLong("positionMs", 0L).coerceAtLeast(0L)
             val resume = saved.optBoolean("playWhenReady", false)
-            target.shuffleModeEnabled = saved.optBoolean("shuffleEnabled", false)
-            target.repeatMode = saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
-                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
             target.setMediaItems(items, index, position)
             target.prepare()
             if (resume) {
@@ -285,7 +285,6 @@ class MusicaPlaybackService : MediaSessionService() {
 
     private fun persistPlaybackState() {
         val p = player ?: return
-        if (p.mediaItemCount == 0) return
         try {
             val queue = JSONArray()
             for (index in 0 until p.mediaItemCount) {
