@@ -164,6 +164,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
                   tracks: collectionTracks,
                   isArtist: isArtist,
+                  isGenre: filter == 'Géneros',
                   onPlay: widget.onPlayPlaylist,
                   onPlayTrack: widget.onPlay,
                   onLoadArtwork: widget.onLoadArtwork,
