@@ -117,6 +117,19 @@ class MusicaPlaybackService : MediaSessionService() {
                     persistPlaybackState()
                 }
             }
+            ADD_TO_QUEUE -> {
+                val active = player ?: return super.onStartCommand(intent, flags, startId)
+                val uri = intent.getStringExtra("uri")
+                if (!uri.isNullOrBlank()) {
+                    active.addMediaItem(buildMediaItem(
+                        uri,
+                        intent.getStringExtra("title") ?: "Música",
+                        intent.getStringExtra("artist") ?: "Artista desconocido",
+                        intent.getStringExtra("album") ?: "Álbum desconocido"
+                    ))
+                    persistPlaybackState()
+                }
+            }
             UPDATE_QUEUE -> {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val uris = intent.getStringArrayListExtra("uris") ?: arrayListOf()
@@ -320,6 +333,7 @@ class MusicaPlaybackService : MediaSessionService() {
         private const val MAX_NOTIFICATION_ARTWORK_BYTES = 256 * 1024
         const val PLAY = "com.musicaplayer.PLAY"
         const val UPDATE_QUEUE = "com.musicaplayer.UPDATE_QUEUE"
+        const val ADD_TO_QUEUE = "com.musicaplayer.ADD_TO_QUEUE"
         const val PAUSE = "com.musicaplayer.PAUSE"
         const val RESUME = "com.musicaplayer.RESUME"
         const val NEXT = "com.musicaplayer.NEXT"
