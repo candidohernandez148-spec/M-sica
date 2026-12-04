@@ -19,11 +19,13 @@ import androidx.media3.session.MediaSessionService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
 class MusicaPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val persistRunnable = object : Runnable {
         override fun run() {
             persistPlaybackState()
@@ -48,6 +50,10 @@ class MusicaPlaybackService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 recordPlaybackDiagnostic("Media3", error)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                scheduleCurrentArtwork()
             }
         })
         player = p
@@ -90,6 +96,7 @@ class MusicaPlaybackService : MediaSessionService() {
                     player?.setMediaItems(items, startIndex, C.TIME_UNSET)
                     player?.prepare()
                     player?.play()
+                    scheduleCurrentArtwork()
                     persistPlaybackState()
                 }
             }
@@ -125,12 +132,30 @@ class MusicaPlaybackService : MediaSessionService() {
             .setTitle(title)
             .setDisplayTitle(title)
             .setArtist(artist)
-            .setArtworkData(readNotificationArtwork(uri), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             .build()
         return MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
     }
 
-    /// Small, bounded artwork for the Android media notification and lock screen.
+    private fun scheduleCurrentArtwork() {
+        val snapshot = player?.currentMediaItem ?: return
+        val uri = snapshot.localConfiguration?.uri?.toString() ?: return
+        if (snapshot.mediaMetadata.artworkData != null) return
+        artworkExecutor.execute {
+            val artwork = readNotificationArtwork(uri) ?: return@execute
+            handler.post {
+                val activePlayer = player ?: return@post
+                val index = activePlayer.currentMediaItemIndex
+                val current = activePlayer.currentMediaItem ?: return@post
+                if (index < 0 || current.localConfiguration?.uri?.toString() != uri) return@post
+                val metadata = current.mediaMetadata.buildUpon()
+                    .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build()
+                activePlayer.replaceMediaItem(index, current.buildUpon().setMediaMetadata(metadata).build())
+            }
+        }
+    }
+
+    // Small, bounded artwork for the Android media notification and lock screen.
     private fun readNotificationArtwork(rawUri: String): ByteArray? {
         val retriever = MediaMetadataRetriever()
         var bitmap: Bitmap? = null
@@ -184,7 +209,10 @@ class MusicaPlaybackService : MediaSessionService() {
             val resume = saved.optBoolean("playWhenReady", false)
             target.setMediaItems(items, index, position)
             target.prepare()
-            if (resume) target.play()
+            if (resume) {
+                target.play()
+                scheduleCurrentArtwork()
+            }
         } catch (_: Exception) {
             // A malformed or outdated snapshot must never prevent the player from starting.
         }
@@ -220,6 +248,7 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         persistPlaybackState()
         handler.removeCallbacks(persistRunnable)
+        artworkExecutor.shutdown()
         session?.release()
         session = null
         player?.release()
