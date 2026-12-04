@@ -25,6 +25,9 @@ import androidx.media3.session.MediaSessionService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 @OptIn(UnstableApi::class)
@@ -32,6 +35,9 @@ class MusicaPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
     private var activePlaybackRequestId: String? = null
+    private val fallbackAttempts = mutableSetOf<String>()
+    private val fallbackOriginalUris = mutableMapOf<String, String>()
+    private val playbackFallbackExecutor = Executors.newSingleThreadExecutor()
 
     private fun writePlaybackStatus(state: String, error: String?) {
         val requestId = activePlaybackRequestId ?: return
@@ -77,7 +83,9 @@ class MusicaPlaybackService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 recordPlaybackDiagnostic("Media3", error)
-                writePlaybackStatus("error", error.message ?: error.errorCodeName)
+                if (!scheduleSafPlaybackFallback(player, error)) {
+                    writePlaybackStatus("error", error.message ?: error.errorCodeName)
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -231,6 +239,75 @@ class MusicaPlaybackService : MediaSessionService() {
         } catch (_: Exception) { }
     }
 
+    /**
+     * Some SD-card DocumentProviders expose readable content URIs but do not
+     * provide the seek behavior Media3 needs. Retry only the failed current
+     * track from a bounded, app-private temporary file; never copy the library
+     * during scanning and never send audio outside the device.
+     */
+    private fun scheduleSafPlaybackFallback(
+        activePlayer: ExoPlayer?,
+        error: PlaybackException
+    ): Boolean {
+        val targetPlayer = activePlayer ?: return false
+        val item = targetPlayer.currentMediaItem ?: return false
+        val sourceUri = item.localConfiguration?.uri?.toString() ?: return false
+        if (!sourceUri.startsWith("content://") || !fallbackAttempts.add(sourceUri)) return false
+
+        val index = targetPlayer.currentMediaItemIndex
+        val title = item.mediaMetadata.title?.toString() ?: "Música"
+        val artist = item.mediaMetadata.artist?.toString() ?: "Artista desconocido"
+        val album = item.mediaMetadata.albumTitle?.toString() ?: "Álbum desconocido"
+        writePlaybackStatus("fallback", error.message ?: error.errorCodeName)
+
+        playbackFallbackExecutor.execute {
+            try {
+                val directory = File(cacheDir, "playback-fallback").apply { mkdirs() }
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(sourceUri.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                val extension = android.net.Uri.parse(sourceUri).lastPathSegment
+                    ?.substringAfterLast('.', "audio")
+                    ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "audio"
+                val cachedFile = File(directory, "$digest.$extension")
+                if (!cachedFile.isFile || cachedFile.length() == 0L) {
+                    val input = contentResolver.openInputStream(android.net.Uri.parse(sourceUri))
+                        ?: throw IllegalStateException("El proveedor SAF no pudo abrir el archivo")
+                    input.use { stream ->
+                        FileOutputStream(cachedFile).use { output ->
+                            stream.copyTo(output, 64 * 1024)
+                            output.fd.sync()
+                        }
+                    }
+                }
+                if (!cachedFile.isFile || cachedFile.length() == 0L) {
+                    throw IllegalStateException("La copia temporal quedó vacía")
+                }
+                handler.post {
+                    val current = player ?: return@post
+                    if (current.currentMediaItemIndex != index ||
+                        current.currentMediaItem?.localConfiguration?.uri?.toString() != sourceUri
+                    ) return@post
+                    val fallbackUri = android.net.Uri.fromFile(cachedFile).toString()
+                    fallbackOriginalUris[fallbackUri] = sourceUri
+                    current.replaceMediaItem(index, buildMediaItem(fallbackUri, title, artist, album))
+                    current.prepare()
+                    current.play()
+                }
+            } catch (fallbackError: Exception) {
+                handler.post {
+                    writePlaybackStatus(
+                        "error",
+                        "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
+                            (fallbackError.message ?: fallbackError.toString())
+                    )
+                    recordPlaybackDiagnostic("safPlaybackFallback", fallbackError)
+                }
+            }
+        }
+        return true
+    }
+
     private fun buildMediaItem(uri: String, title: String, artist: String, album: String = "Álbum desconocido"): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
@@ -337,7 +414,8 @@ class MusicaPlaybackService : MediaSessionService() {
             for (index in 0 until minOf(p.mediaItemCount, MAX_QUEUE_TRACKS)) {
                 val item = p.getMediaItemAt(index)
                 queue.put(JSONObject().apply {
-                    put("uri", item.localConfiguration?.uri?.toString() ?: "")
+                    val storedUri = item.localConfiguration?.uri?.toString() ?: ""
+                    put("uri", fallbackOriginalUris[storedUri] ?: storedUri)
                     put("title", item.mediaMetadata.title?.toString() ?: "Música")
                     put("artist", item.mediaMetadata.artist?.toString() ?: "Artista desconocido")
                     put("album", item.mediaMetadata.albumTitle?.toString() ?: "Álbum desconocido")
@@ -363,6 +441,7 @@ class MusicaPlaybackService : MediaSessionService() {
         persistPlaybackState()
         handler.removeCallbacks(persistRunnable)
         artworkExecutor.shutdown()
+        playbackFallbackExecutor.shutdown()
         session?.release()
         session = null
         player?.release()
