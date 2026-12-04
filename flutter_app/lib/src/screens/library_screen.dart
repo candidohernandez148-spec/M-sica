@@ -70,15 +70,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   @override Widget build(BuildContext context) {
+    final compactWidth = MediaQuery.sizeOf(context).width < 380;
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
     final visible = filter == 'Favoritos' ? favoriteTracks : widget.tracks;
     return Column(children: [
-      Padding(padding: const EdgeInsets.fromLTRB(18, 18, 12, 8), child: Row(children: [
+      Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
         if (filter == 'Listas') IconButton(tooltip: 'Crear lista', onPressed: _createPlaylist, icon: const Icon(Icons.add)),
         IconButton(onPressed: widget.onChooseFolder, icon: const Icon(Icons.create_new_folder_outlined)),
       ])),
-      SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16),
+      SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: compactWidth ? 14 : 16),
         itemCount: filters.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) => ChoiceChip(label: Text(filters[i]), selected: filter == filters[i],
           onSelected: (_) => _selectFilter(filters[i])))),
