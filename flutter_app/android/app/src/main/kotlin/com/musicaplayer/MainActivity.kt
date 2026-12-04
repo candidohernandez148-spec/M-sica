@@ -22,10 +22,30 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private data class ScanCandidate(
+        val file: DocumentFile,
+        val extension: String,
+        val uri: String,
+        val cached: JSONObject?
+    )
+
+    private data class ScanCandidateResult(
+        val metadata: JSONObject?,
+        val size: Long,
+        val metadataNeedsRefresh: Boolean,
+        val cacheHit: Boolean,
+        val fileStatMs: Long,
+        val metadataReadMs: Long,
+        val metadataFailed: Boolean
+    )
+
     private val requestFolder = 4107
     private val requestNotifications = 4108
     private var pending: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
+    // SAF document providers can be slow. Process a small bounded batch of
+    // file stats/metadata reads in parallel, without competing with artwork.
+    private val scanMetadataExecutor = Executors.newFixedThreadPool(4)
     // Keep artwork work isolated from SAF scanning, with two bounded workers
     // so a burst of visible covers does not serialize every decode behind one
     // slow document provider. Each decode is downsampled before it is written.
@@ -271,6 +291,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         scanExecutor.shutdownNow()
+        scanMetadataExecutor.shutdownNow()
         artworkExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -305,7 +326,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         val lastScan = try {
-            JSONObject(diagnosticPrefs.getString("last_scan_stats", "{}") ?: "{}")
+            JSONObject(prefs.getString("last_scan_stats", "{}") ?: "{}")
                 .let { stats ->
                     if (stats.length() == 0) null
                     else stats.keys().asSequence().associateWith { key -> stats.opt(key) }
@@ -656,10 +677,12 @@ class MainActivity : FlutterActivity() {
         var directoryListingMs = 0L
         var fileStatMs = 0L
         var metadataReadMs = 0L
+        var metadataBatchWallMs = 0L
         val found = mutableListOf<Map<String, Any>>()
         val visitedDirectories = mutableSetOf<String>()
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
+        val candidates = mutableListOf<ScanCandidate>()
         val pendingDirectories = java.util.ArrayDeque<DocumentFile>()
         pendingDirectories.addLast(root)
 
@@ -690,85 +713,116 @@ class MainActivity : FlutterActivity() {
                     error
                 )
             }
-
             directoryListingMs += android.os.SystemClock.elapsedRealtime() - listingStartedAt
+
             for (file in children) {
                 if (file.isDirectory) {
                     pendingDirectories.addLast(file)
                     continue
                 }
-
                 val extension = AudioFilePolicy.extensionOf(file.name) ?: continue
                 if (!file.isFile || !AudioFilePolicy.isSupportedExtension(extension)) continue
-
                 val uri = file.uri.toString()
                 if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
                 audioFilesVisited++
-                val fileStatStartedAt = android.os.SystemClock.elapsedRealtime()
-                val modified = file.lastModified()
-                val size = file.length()
-                fileStatMs += android.os.SystemClock.elapsedRealtime() - fileStatStartedAt
-                val old = cache[uri]
-                // Some SAF providers report 0 for size/lastModified. Those values
-                // cannot validate a cache entry, so metadata is read again.
-                val metadataNeedsRefresh = !(old != null && modified > 0L && size > 0L &&
-                    old.optLong("modified") == modified && old.optLong("size") == size)
-                val metadata = if (!metadataNeedsRefresh) {
-                    cacheHits++
-                    old!!
-                } else {
-                    // Keep the previous usable catalog entry if Android's
-                    // metadata retriever cannot parse a damaged or uncommon file.
-                    // The file remains visible and can still be tried by Media3.
-                    metadataReads++
-                    val metadataStartedAt = android.os.SystemClock.elapsedRealtime()
-                    val parsed = readMetadata(file, extension, modified, size)
-                    metadataReadMs += android.os.SystemClock.elapsedRealtime() - metadataStartedAt
-                    if (parsed == null && old == null) metadataFailures++
-                    parsed ?: old?.let { cached ->
-                        JSONObject(cached.toString()).apply {
-                            put("modified", modified)
-                            put("size", size)
+                candidates += ScanCandidate(file, extension, uri, cache[uri])
+            }
+        }
+
+        // SAF stats and metadata reads are the expensive per-file portion on
+        // removable storage. Process only 12 candidates at a time with four
+        // workers: this follows Mornye's bounded-worker approach without an
+        // unbounded queue or concurrent writes to the persisted snapshot.
+        for (batch in candidates.chunked(12)) {
+            val batchStartedAt = android.os.SystemClock.elapsedRealtime()
+            val tasks = batch.map { candidate ->
+                java.util.concurrent.Callable {
+                    val statStartedAt = android.os.SystemClock.elapsedRealtime()
+                    val modified = candidate.file.lastModified()
+                    val size = candidate.file.length()
+                    val statDuration = android.os.SystemClock.elapsedRealtime() - statStartedAt
+                    val old = candidate.cached
+                    // Some SAF providers report 0 for size/lastModified. Those values
+                    // cannot validate a cache entry, so metadata is read again.
+                    val needsRefresh = !(old != null && modified > 0L && size > 0L &&
+                        old.optLong("modified") == modified && old.optLong("size") == size)
+                    if (!needsRefresh) {
+                        ScanCandidateResult(old, size, false, true, statDuration, 0L, false)
+                    } else {
+                        // Keep the previous usable catalog entry if Android's
+                        // metadata retriever cannot parse a damaged or uncommon file.
+                        val metadataStartedAt = android.os.SystemClock.elapsedRealtime()
+                        val parsed = readMetadata(candidate.file, candidate.extension, modified, size)
+                        val readDuration = android.os.SystemClock.elapsedRealtime() - metadataStartedAt
+                        val metadata = parsed ?: old?.let { cached ->
+                            JSONObject(cached.toString()).apply {
+                                put("modified", modified)
+                                put("size", size)
+                            }
                         }
+                        ScanCandidateResult(
+                            metadata, size, true, false, statDuration, readDuration,
+                            parsed == null && old == null
+                        )
                     }
                 }
-
-                if (metadata != null) {
-                    persisted.put(metadata)
-                    found += mapOf(
-                        "uri" to uri,
-                        "title" to metadata.optString("title", "Sin título"),
-                        "artist" to metadata.optString("artist", "Artista desconocido"),
-                        "album" to metadata.optString("album", "Álbum desconocido"),
-                        "durationMs" to metadata.optInt("durationMs", 0),
-                        "format" to extension,
-                        "year" to metadata.optString("year", ""),
-                        "genre" to metadata.optString("genre", ""),
-                        "albumArtist" to metadata.optString("albumArtist", ""),
-                        "trackNumber" to metadata.optInt("trackNumber", 0),
-                        "isrc" to metadata.optString("isrc", ""),
-                        "composer" to metadata.optString("composer", ""),
-                        "lyricist" to metadata.optString("lyricist", ""),
-                        "lyrics" to metadata.optString("lyrics", ""),
-                        "comment" to metadata.optString("comment", ""),
-                        "publisher" to metadata.optString("publisher", ""),
-                        "copyright" to metadata.optString("copyright", ""),
-                        "trackTotal" to metadata.optString("trackTotal", ""),
-                        "discNumber" to metadata.optString("discNumber", ""),
-                        "discTotal" to metadata.optString("discTotal", ""),
-                        "bpm" to metadata.optString("bpm", ""),
-                        "label" to metadata.optString("label", ""),
-                        "catalogNumber" to metadata.optString("catalogNumber", ""),
-                        "barcode" to metadata.optString("barcode", ""),
-                        "tags" to metadata.optJSONObject("tags")?.let { tags ->
-                            tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
-                        }.orEmpty(),
-                        "size" to size,
-                        // Rust reparses only new/changed FLAC files. Cached entries
-                        // already contain the previously normalized tag map.
-                        "metadataNeedsRust" to (extension in setOf("flac", "ogg", "opus", "wav") && metadataNeedsRefresh)
+            }
+            val results = scanMetadataExecutor.invokeAll(tasks)
+            metadataBatchWallMs += android.os.SystemClock.elapsedRealtime() - batchStartedAt
+            results.forEachIndexed { index, future ->
+                val candidate = batch[index]
+                val outcome = try {
+                    future.get()
+                } catch (error: Exception) {
+                    recordNativeDiagnostic("scanCandidate", error)
+                    throw IllegalStateException(
+                        "No se pudo inspeccionar un archivo de la biblioteca; se conservó la biblioteca anterior",
+                        error
                     )
                 }
+                fileStatMs += outcome.fileStatMs
+                metadataReadMs += outcome.metadataReadMs
+                if (outcome.cacheHit) cacheHits++
+                if (outcome.metadataNeedsRefresh) metadataReads++
+                if (outcome.metadataFailed) metadataFailures++
+
+                val metadata = outcome.metadata ?: continue
+                persisted.put(metadata)
+                found += mapOf(
+                    "uri" to candidate.uri,
+                    "title" to metadata.optString("title", "Sin título"),
+                    "artist" to metadata.optString("artist", "Artista desconocido"),
+                    "album" to metadata.optString("album", "Álbum desconocido"),
+                    "durationMs" to metadata.optInt("durationMs", 0),
+                    "format" to candidate.extension,
+                    "year" to metadata.optString("year", ""),
+                    "genre" to metadata.optString("genre", ""),
+                    "albumArtist" to metadata.optString("albumArtist", ""),
+                    "trackNumber" to metadata.optInt("trackNumber", 0),
+                    "isrc" to metadata.optString("isrc", ""),
+                    "composer" to metadata.optString("composer", ""),
+                    "lyricist" to metadata.optString("lyricist", ""),
+                    "lyrics" to metadata.optString("lyrics", ""),
+                    "comment" to metadata.optString("comment", ""),
+                    "publisher" to metadata.optString("publisher", ""),
+                    "copyright" to metadata.optString("copyright", ""),
+                    "trackTotal" to metadata.optString("trackTotal", ""),
+                    "discNumber" to metadata.optString("discNumber", ""),
+                    "discTotal" to metadata.optString("discTotal", ""),
+                    "bpm" to metadata.optString("bpm", ""),
+                    "label" to metadata.optString("label", ""),
+                    "catalogNumber" to metadata.optString("catalogNumber", ""),
+                    "barcode" to metadata.optString("barcode", ""),
+                    "tags" to metadata.optJSONObject("tags")?.let { tags ->
+                        tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
+                    }.orEmpty(),
+                    "size" to outcome.size,
+                    // Rust reparses only new/changed supported comment containers.
+                    "metadataNeedsRust" to (
+                        candidate.extension in setOf("flac", "ogg", "opus", "wav") &&
+                            outcome.metadataNeedsRefresh
+                    )
+                )
             }
         }
 
@@ -779,7 +833,7 @@ class MainActivity : FlutterActivity() {
             val item = persisted.optJSONObject(index) ?: continue
             if (item.optString("uri") in uniqueUris) uniqueCache.put(item)
         }
-        // Commit only after every directory was listed successfully.
+        // Commit only after every directory and bounded metadata batch completed.
         prefs.edit().putString("tracks_cache", uniqueCache.toString()).apply()
         val scanStats = JSONObject().apply {
             put("completedAt", System.currentTimeMillis())
@@ -789,9 +843,12 @@ class MainActivity : FlutterActivity() {
             put("cacheHits", cacheHits)
             put("metadataReads", metadataReads)
             put("metadataFailures", metadataFailures)
+            put("metadataWorkers", 4)
+            put("metadataBatchSize", 12)
             put("directoryListingMs", directoryListingMs)
             put("fileStatMs", fileStatMs)
             put("metadataReadMs", metadataReadMs)
+            put("metadataBatchWallMs", metadataBatchWallMs)
             put("returnedTracks", uniqueTracks.size)
         }
         prefs.edit().putString("last_scan_stats", scanStats.toString()).apply()
