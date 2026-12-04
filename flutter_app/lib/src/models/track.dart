@@ -1,12 +1,19 @@
 class MusicTrack {
-  const MusicTrack({required this.uri, required this.title, this.artist = 'Artista desconocido', this.album = 'Álbum desconocido', this.durationMs = 0, this.format = '', this.artworkPath});
-  final String uri, title, artist, album, format;
-  final int durationMs;
+  const MusicTrack({required this.uri, required this.title, this.artist = 'Artista desconocido',
+    this.album = 'Álbum desconocido', this.durationMs = 0, this.format = '',
+    this.year = '', this.genre = '', this.albumArtist = '', this.trackNumber = 0, this.artworkPath});
+  final String uri, title, artist, album, format, year, genre, albumArtist;
+  final int durationMs, trackNumber;
   final String? artworkPath;
-  MusicTrack copyWithArtwork(String? path) => MusicTrack(uri: uri, title: title, artist: artist, album: album, durationMs: durationMs, format: format, artworkPath: path);
+  MusicTrack copyWithArtwork(String? path) => MusicTrack(uri: uri, title: title, artist: artist,
+    album: album, durationMs: durationMs, format: format, year: year, genre: genre,
+    albumArtist: albumArtist, trackNumber: trackNumber, artworkPath: path);
   factory MusicTrack.fromMap(Map<Object?, Object?> m) => MusicTrack(
     uri: m['uri'] as String? ?? '', title: m['title'] as String? ?? 'Sin título',
-    artist: m['artist'] as String? ?? 'Artista desconocido', album: m['album'] as String? ?? 'Álbum desconocido',
+    artist: m['artist'] as String? ?? 'Artista desconocido',
+    album: m['album'] as String? ?? 'Álbum desconocido',
     durationMs: m['durationMs'] as int? ?? 0, format: m['format'] as String? ?? '',
+    year: m['year'] as String? ?? '', genre: m['genre'] as String? ?? '',
+    albumArtist: m['albumArtist'] as String? ?? '', trackNumber: m['trackNumber'] as int? ?? 0,
   );
 }
