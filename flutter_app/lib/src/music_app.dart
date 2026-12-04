@@ -97,6 +97,14 @@ class _ShellState extends State<_Shell> {
     setState(() => playlists = next);
     await NativeBridge.savePlaylists(next);
   }
+  Future<void> removeFromPlaylist(String name, MusicTrack track) async {
+    final next = Map<String, List<String>>.from(playlists);
+    final items = List<String>.from(next[name] ?? <String>[]);
+    items.remove(track.uri);
+    next[name] = items;
+    setState(() => playlists = next);
+    await NativeBridge.savePlaylists(next);
+  }
   Future<void> deletePlaylist(String name) async {
     final next = Map<String, List<String>>.from(playlists)..remove(name);
     setState(() => playlists = next);
@@ -357,7 +365,7 @@ class _ShellState extends State<_Shell> {
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist),
       SettingsScreen(
         hasFolder: hasFolder,
         onChooseFolder: chooseFolder,
