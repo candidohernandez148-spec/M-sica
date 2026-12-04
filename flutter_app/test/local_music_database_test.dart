@@ -122,4 +122,27 @@ void main() {
   });
 
 
+  test('busca canciones localmente por metadatos', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/a', title: 'Everything In Its Right Place',
+          artist: 'Radiohead', album: 'Kid A', genre: 'Electronic',
+          format: 'FLAC', year: '2000'),
+      MusicTrack(uri: 'content://music/b', title: 'Teardrop',
+          artist: 'Massive Attack', album: 'Mezzanine', genre: 'Trip Hop',
+          format: 'FLAC', year: '1998'),
+    ]);
+
+    expect((await database.searchTracks('radiohead')).single.uri,
+        'content://music/a');
+    expect((await database.searchTracks('KID A')).single.title,
+        'Everything In Its Right Place');
+    expect((await database.searchTracks('trip hop')).single.uri,
+        'content://music/b');
+    expect((await database.searchTracks('flac')), hasLength(2));
+    expect(await database.searchTracks('no existe'), isEmpty);
+    expect(await database.searchTracks('   '), isEmpty);
+  });
+
+
 }
