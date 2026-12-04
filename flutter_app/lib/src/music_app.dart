@@ -90,6 +90,7 @@ class MusicaApp extends StatelessWidget {
 class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
 class _ShellState extends State<_Shell> {
   int tab = 0; bool loading = true, hasFolder = false;
+  String folderName = 'Sin carpeta seleccionada';
   String libraryFilter = 'Todo';
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
   Set<String> favorites = <String>{};
@@ -203,9 +204,11 @@ class _ShellState extends State<_Shell> {
     final diagnosticsWatch = Stopwatch()..start();
     try {
       final folder = await NativeBridge.hasFolder();
-      if (!folder) { if (mounted) setState(() { hasFolder = false; tracks = []; loading = false; }); return; }
+      final folderDetails = folder ? await NativeBridge.folderInfo() : null;
+      final selectedFolderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
+      if (!folder) { if (mounted) setState(() { hasFolder = false; folderName = 'Sin carpeta seleccionada'; tracks = []; loading = false; }); return; }
       final cached = await NativeBridge.cachedLibrary();
-      if (mounted) setState(() { hasFolder = true; tracks = cached; loading = false; });
+      if (mounted) setState(() { hasFolder = true; folderName = selectedFolderName; tracks = cached; loading = false; });
       // Render the saved snapshot immediately, then reconcile the selected
       // SAF tree in the background so newly added/changed tracks appear without
       // making every app launch wait for metadata extraction.
@@ -234,6 +237,7 @@ class _ShellState extends State<_Shell> {
         setState(() {
           tracks = latest;
           hasFolder = true;
+          folderName = selectedFolderName;
           loading = false;
         });
       }
@@ -562,6 +566,7 @@ class _ShellState extends State<_Shell> {
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist),
       SettingsScreen(
         hasFolder: hasFolder,
+        folderLabel: folderName,
         onChooseFolder: chooseFolder,
         shuffleEnabled: shuffleEnabled,
         repeatMode: repeatMode,
