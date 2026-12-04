@@ -363,6 +363,9 @@ void main() {
       if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(null);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+      // syncPlaybackSnapshot records a debounced diagnostics event. Advance
+      // fake time after disposal so its coalesced persistence timer can fire.
+      await tester.pump(const Duration(milliseconds: 300));
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
     }
