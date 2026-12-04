@@ -135,20 +135,20 @@ void main() {
     ));
 
     await tester.pumpAndSettle();
+    // Find the outer vertical Home list explicitly. The horizontal album and
+    // artist carousels contain their own Scrollables and must not be scrolled.
+    final homeScroll = find.byWidgetPredicate(
+      (widget) => widget is Scrollable &&
+          widget.axisDirection == AxisDirection.down,
+    ).first;
+
     final albumsButton = find.byKey(const ValueKey('home-view-all-albums'));
-    await tester.ensureVisible(albumsButton);
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(albumsButton, 240, scrollable: homeScroll);
     await tester.tap(albumsButton);
     expect(selectedShortcut, 'Álbumes');
 
     final artistsButton = find.byKey(const ValueKey('home-view-all-artists'));
-    // The artist section is outside the sliver's built range until we scroll.
-    await tester.scrollUntilVisible(
-      artistsButton,
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(artistsButton, 240, scrollable: homeScroll);
     await tester.tap(artistsButton);
     expect(selectedShortcut, 'Artistas');
   });
