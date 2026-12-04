@@ -49,13 +49,16 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: buildScreen()),
     ));
-    await tester.pumpAndSettle();
+    // Only the artwork Future needs to complete here. HomeScreen also loads
+    // collections asynchronously and may show indeterminate progress
+    // indicators, so pump a bounded frame instead of waiting for global settle.
+    await tester.pump(const Duration(milliseconds: 100));
     expect(artworkLoads, 1);
 
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: buildScreen()),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(artworkLoads, 1);
   });
 
