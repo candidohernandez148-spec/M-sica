@@ -85,11 +85,14 @@ class MusicaPlaybackService : MediaSessionService() {
                         ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
                     val artists = intent.getStringArrayListExtra("artists")
                         ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
+                    val albums = intent.getStringArrayListExtra("albums")
+                        ?: arrayListOf(intent.getStringExtra("album") ?: "Álbum desconocido")
                     val items = uris.mapIndexed { index, uri ->
                         buildMediaItem(
                             uri,
                             titles.getOrNull(index) ?: "Música",
-                            artists.getOrNull(index) ?: "Artista desconocido"
+                            artists.getOrNull(index) ?: "Artista desconocido",
+                            albums.getOrNull(index) ?: "Álbum desconocido"
                         )
                     }
                     val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
@@ -129,11 +132,12 @@ class MusicaPlaybackService : MediaSessionService() {
         } catch (_: Exception) { }
     }
 
-    private fun buildMediaItem(uri: String, title: String, artist: String): MediaItem {
+    private fun buildMediaItem(uri: String, title: String, artist: String, album: String = "Álbum desconocido"): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setDisplayTitle(title)
             .setArtist(artist)
+            .setAlbumTitle(album)
             .build()
         return MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
     }
@@ -202,7 +206,8 @@ class MusicaPlaybackService : MediaSessionService() {
                 buildMediaItem(
                     uri,
                     row.optString("title", "Música"),
-                    row.optString("artist", "Artista desconocido")
+                    row.optString("artist", "Artista desconocido"),
+                    row.optString("album", "Álbum desconocido")
                 )
             }
             if (items.isEmpty()) return
@@ -234,6 +239,7 @@ class MusicaPlaybackService : MediaSessionService() {
                     put("uri", item.localConfiguration?.uri?.toString() ?: "")
                     put("title", item.mediaMetadata.title?.toString() ?: "Música")
                     put("artist", item.mediaMetadata.artist?.toString() ?: "Artista desconocido")
+                    put("album", item.mediaMetadata.albumTitle?.toString() ?: "Álbum desconocido")
                 })
             }
             val snapshot = JSONObject().apply {
