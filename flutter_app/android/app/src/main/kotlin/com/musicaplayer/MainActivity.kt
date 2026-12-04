@@ -1,6 +1,8 @@
 package com.musicaplayer
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -20,11 +22,28 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val requestFolder = 4107
+    private val requestNotifications = 4108
     private var pending: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
     // Artwork decoding is isolated so a library scan never waits behind image work.
     private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
+
+    /**
+     * Android 13+ requires a runtime notification permission. Playback may still
+     * start when permission is denied, but the user is asked before the first
+     * foreground playback session so media controls can appear in the shade.
+     */
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                requestNotifications
+            )
+        }
+    }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
