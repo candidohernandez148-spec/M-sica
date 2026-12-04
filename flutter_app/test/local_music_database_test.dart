@@ -122,6 +122,38 @@ void main() {
   });
 
 
+  test('persiste ISRC, letras y etiquetas extendidas en SQLite', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(
+        uri: 'content://music/metadata.flac',
+        title: 'Pista etiquetada',
+        artist: 'Artista',
+        album: 'Álbum',
+        isrc: 'USRC17607839',
+        composer: 'Compositor',
+        lyricist: 'Letrista',
+        lyrics: '[00:01.00]Primera línea',
+        publisher: 'Sello local',
+        bpm: '124',
+        catalogNumber: 'CAT-001',
+        barcode: '1234567890123',
+        tags: {'ISRC': 'USRC17607839', 'CUSTOM_TAG': 'Valor'},
+      ),
+    ]);
+
+    final saved = (await database.loadLibrary()).single;
+    expect(saved.isrc, 'USRC17607839');
+    expect(saved.composer, 'Compositor');
+    expect(saved.lyricist, 'Letrista');
+    expect(saved.lyrics, '[00:01.00]Primera línea');
+    expect(saved.publisher, 'Sello local');
+    expect(saved.bpm, '124');
+    expect(saved.catalogNumber, 'CAT-001');
+    expect(saved.barcode, '1234567890123');
+    expect(saved.tags['CUSTOM_TAG'], 'Valor');
+  });
+
   test('busca canciones localmente por metadatos', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
