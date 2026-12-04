@@ -18,8 +18,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.musicaplayer"
         minSdk = 27
         targetSdk = flutter.targetSdkVersion
-        versionCode = (System.getenv("APP_VERSION_CODE") ?: "2000").toInt()
-        versionName = System.getenv("APP_VERSION_NAME") ?: "2.0.0"
+        versionCode = (System.getenv("APP_VERSION_CODE") ?: "4000").toInt()
+        versionName = System.getenv("APP_VERSION_NAME") ?: "0.4.0"
     }
 
     if (keystorePath != null) {
