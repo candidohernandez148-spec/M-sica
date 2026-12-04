@@ -410,6 +410,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(scanStarted.isCompleted, isTrue);
+      // The mocked native call can start at the end of the previous pump;
+      // render the setState scheduled by scanLibraryIncrementally before
+      // asserting that the loading indicator is visible.
+      await tester.pump();
       expect(find.text('Buscando tu música'), findsOneWidget);
 
       await tester.tap(find.text('Biblioteca').first);
