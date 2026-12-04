@@ -182,7 +182,7 @@ class MainActivity : FlutterActivity() {
                     stream.readFully(block)
                     output.write(header)
                     output.write(block)
-                    finished = (header[0].toInt() and 0x80) != 0
+                    finished = ((header[0].toInt() and 0x80) != 0) || ((header[0].toInt() and 0x7f) == 4)
                 }
                 output.toByteArray()
             }
