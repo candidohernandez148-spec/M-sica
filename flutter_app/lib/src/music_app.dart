@@ -125,6 +125,7 @@ class _ShellState extends State<_Shell> {
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   bool syncingPlayback = false;
   bool scanningLibrary = false;
+  bool scanRequestedAgain = false;
   bool shuffleEnabled = false;
   int repeatMode = 0;
   @override void initState() {
@@ -259,22 +260,32 @@ class _ShellState extends State<_Shell> {
   }
 
   Future<void> scanLibraryIncrementally() async {
-    if (scanningLibrary) return;
+    if (scanningLibrary) {
+      // A folder can be changed while a background scan is still running.
+      // Queue one more pass so the new SAF tree is never silently skipped.
+      scanRequestedAgain = true;
+      return;
+    }
     scanningLibrary = true;
     try {
-      final latest = await NativeBridge.scan();
-      if (mounted) {
-        setState(() {
-          tracks = latest;
-          hasFolder = true;
-          loading = false;
-        });
-      }
-    } catch (error, stack) {
-      DiagnosticsService.instance.captureError(
-        error, stack, source: 'incremental_library_scan',
-      );
-      // Keep the last complete SQLite/SAF snapshot visible on scan failures.
+      do {
+        scanRequestedAgain = false;
+        try {
+          final latest = await NativeBridge.scan();
+          if (mounted) {
+            setState(() {
+              tracks = latest;
+              hasFolder = true;
+              loading = false;
+            });
+          }
+        } catch (error, stack) {
+          DiagnosticsService.instance.captureError(
+            error, stack, source: 'incremental_library_scan',
+          );
+          // Keep the last complete SQLite/SAF snapshot visible on scan failures.
+        }
+      } while (scanRequestedAgain && mounted);
     } finally {
       scanningLibrary = false;
     }
