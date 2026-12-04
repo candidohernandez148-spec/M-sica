@@ -194,6 +194,34 @@ class LocalMusicDatabase {
     return grouped.values.toList(growable: false);
   }
 
+  /// Searches the local catalog with SQLite so results remain fast for
+  /// large SD-card libraries and do not depend on widget-side filtering.
+  Future<List<MusicTrack>> searchTracks(String rawQuery, {int limit = 200}) async {
+    final query = rawQuery.trim().toLowerCase();
+    if (query.isEmpty) return const <MusicTrack>[];
+    final db = await database;
+    final pattern = '%$query%';
+    final rows = await db.rawQuery('''
+      SELECT tracks.* FROM tracks
+      LEFT JOIN artists ON artists.id = tracks.artist_id
+      LEFT JOIN albums ON albums.id = tracks.album_id
+      LEFT JOIN genres ON genres.id = tracks.genre_id
+      WHERE LOWER(tracks.title) LIKE ?
+         OR LOWER(tracks.artist) LIKE ?
+         OR LOWER(tracks.album) LIKE ?
+         OR LOWER(tracks.format) LIKE ?
+         OR LOWER(tracks.year) LIKE ?
+         OR LOWER(tracks.genre) LIKE ?
+         OR LOWER(COALESCE(artists.name, '')) LIKE ?
+         OR LOWER(COALESCE(albums.title, '')) LIKE ?
+         OR LOWER(COALESCE(genres.name, '')) LIKE ?
+      ORDER BY tracks.title COLLATE NOCASE
+      LIMIT ?
+    ''', [pattern, pattern, pattern, pattern, pattern, pattern,
+      pattern, pattern, pattern, limit.clamp(1, 1000)]);
+    return rows.map(MusicTrack.fromMap).toList(growable: false);
+  }
+
   Future<List<MusicTrack>> loadLibrary() async {
     final db = await database;
     final rows = await db.query('tracks', orderBy: 'title COLLATE NOCASE');
