@@ -1,6 +1,6 @@
-# Música
+# música
 
-Música es un reproductor Android centrado en una biblioteca de audio local, con una experiencia visual inspirada en los patrones de navegación y reproducción de Spotify y adaptada íntegramente a archivos del usuario. La nueva arquitectura integra tres tecnologías:
+música es un reproductor Android centrado en una biblioteca de audio local, con una experiencia visual inspirada en los patrones de navegación y reproducción de Spotify y adaptada íntegramente a archivos del usuario. La nueva arquitectura integra tres tecnologías:
 
 - **Flutter / Dart:** interfaz, navegación, Inicio, Buscar, Biblioteca, Ajustes y mini reproductor.
 - **Kotlin / Android:** acceso a carpetas mediante Storage Access Framework (SAF), lectura local de pistas y reproducción Media3/ExoPlayer mediante un servicio Android.
