@@ -8,7 +8,7 @@ música es un reproductor Android centrado en una biblioteca de audio local, con
 
 ## Estado de la migración
 
-La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. Kotlin combina los tags FLAC con los metadatos de Android y ahora incluye un parser ID3v2 acotado para MP3 (v2.2, v2.3 y v2.4), con lectura de USLT y SYLT para letras incrustadas no sincronizadas y sincronizadas. También conserva ISRC, letras incrustadas sincronizadas/no sincronizadas, compositor, letrista, editorial, sello, copyright, comentarios, número y total de pista/disco, BPM, catálogo, código de barras y el mapa de etiquetas originales. Estos datos se persisten en SQLite junto con la biblioteca. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
+La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. Kotlin combina los tags FLAC con los metadatos de Android y ahora incluye un parser ID3v2 acotado para MP3 (v2.2, v2.3 y v2.4), con lectura de USLT y SYLT para letras incrustadas no sincronizadas y sincronizadas. También conserva ISRC, letras incrustadas sincronizadas/no sincronizadas, compositor, letrista, editorial, sello, copyright, comentarios, número y total de pista/disco, BPM, catálogo, código de barras y el mapa de etiquetas originales. Estos datos se persisten en SQLite junto con la biblioteca. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración de la experiencia local se está completando en esta rama; el estado final de cada formato y función depende de las pruebas de CI y de dispositivo descritas más abajo.
 
 ## Experiencia de usuario
 
@@ -34,6 +34,7 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 Se requiere Flutter estable, JDK 17, Android SDK/NDK, CMake, Rust con targets Android y FFmpeg 6.0. Para compilar el decodificador Media3 FFmpeg, clona Media3 1.11.1 en `flutter_app/media3`, clona FFmpeg `release/6.0` en `media3/libraries/decoder_ffmpeg/src/main/jni/ffmpeg` y ejecuta el script `build_ffmpeg.sh` con tu NDK y los decodificadores `alac aac mp3 flac opus vorbis`. GitHub Actions automatiza estos pasos.
 
 ```bash
+cd flutter_app
 flutter pub get
 flutter analyze
 flutter test
