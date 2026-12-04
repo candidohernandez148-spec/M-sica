@@ -238,6 +238,10 @@ void main() {
       expect(find.byTooltip('Pausar'), findsOneWidget);
       expect(find.text('Canción de prueba'), findsWidgets);
 
+      // Let the mini player's AnimatedSize entrance finish before testing
+      // its tap target; its height starts at zero when playback is selected.
+      await tester.pump(const Duration(milliseconds: 220));
+
       // Both player surfaces share the same Hero tag so artwork expands
       // smoothly from the mini player into the full-screen player.
       final artworkTag = const ValueKey<String>(
