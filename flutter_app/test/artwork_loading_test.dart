@@ -1,11 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:musica/src/data/local_music_database.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/home_screen.dart';
 import 'package:musica/src/screens/search_screen.dart';
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  tearDown(() async {
+    await LocalMusicDatabase.instance.close();
+  });
+
   // Search results are asynchronous. Avoid pumpAndSettle because the loading
   // indicator animates continuously while a query is pending.
   Future<void> pumpUntilFound(
@@ -83,13 +94,17 @@ void main() {
           },
         );
 
-    await tester.pumpWidget(MaterialApp(home: buildScreen()));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: buildScreen()),
+    ));
     await tester.enterText(find.byType(TextField), 'Alpha');
     await pumpUntilFound(tester, find.text('Alpha Song'));
     await tester.pump(const Duration(milliseconds: 50));
     expect(artworkLoads, 1);
 
-    await tester.pumpWidget(MaterialApp(home: buildScreen()));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: buildScreen()),
+    ));
     await tester.pump(const Duration(milliseconds: 50));
     expect(artworkLoads, 1);
 
@@ -101,19 +116,19 @@ void main() {
 
   testWidgets('Inicio abre directamente el detalle del álbum seleccionado',
       (tester) async {
+    const track = MusicTrack(
+      uri: 'content://music/home-album',
+      title: 'Canción del álbum',
+      artist: 'Artista local',
+      albumArtist: 'Artista local',
+      album: 'Álbum desde Inicio',
+    );
+    await LocalMusicDatabase.instance.saveLibrary(const [track]);
     LibraryCollection? openedCollection;
     var openedAsArtist = true;
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
-        tracks: const [
-          MusicTrack(
-            uri: 'content://music/home-album',
-            title: 'Canción del álbum',
-            artist: 'Artista local',
-            albumArtist: 'Artista local',
-            album: 'Álbum desde Inicio',
-          ),
-        ],
+        tracks: const [track],
         recentTracks: const [],
         onPlay: (_) {},
         onLibrary: () {},
@@ -134,19 +149,19 @@ void main() {
 
   testWidgets('Inicio abre directamente el detalle del artista seleccionado',
       (tester) async {
+    const track = MusicTrack(
+      uri: 'content://music/home-artist',
+      title: 'Canción del artista',
+      artist: 'Artista directo',
+      albumArtist: 'Artista directo',
+      album: 'Disco del artista',
+    );
+    await LocalMusicDatabase.instance.saveLibrary(const [track]);
     LibraryCollection? openedCollection;
     var openedAsArtist = false;
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
-        tracks: const [
-          MusicTrack(
-            uri: 'content://music/home-artist',
-            title: 'Canción del artista',
-            artist: 'Artista directo',
-            albumArtist: 'Artista directo',
-            album: 'Disco del artista',
-          ),
-        ],
+        tracks: const [track],
         recentTracks: const [],
         onPlay: (_) {},
         onLibrary: () {},
