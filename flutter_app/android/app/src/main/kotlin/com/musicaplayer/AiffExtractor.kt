@@ -130,7 +130,9 @@ internal class AiffExtractor : Extractor {
             }
             when (chunkId) {
                 "COMM" -> {
-                    if (chunkSize < 18L) throw ParserException.createForMalformedContainer("Invalid AIFF COMM chunk", null)
+                    if (chunkSize < 18L || (formType == "AIFC" && chunkSize < 22L)) {
+                        throw ParserException.createForMalformedContainer("Invalid AIFF/AIFC COMM chunk", null)
+                    }
                     val bytesToRead = min(chunkSize, 64L).toInt()
                     val common = ByteArray(bytesToRead)
                     input.readFully(common, 0, bytesToRead)
