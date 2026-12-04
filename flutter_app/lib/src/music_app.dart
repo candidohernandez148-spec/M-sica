@@ -324,7 +324,8 @@ class _ShellState extends State<_Shell> {
         onChooseFolder: chooseFolder,
         onRescan: () => refresh(forceScan: true),
         onCopyDiagnostics: () async {
-          final report = await DiagnosticsService.instance.buildReport();
+          final native = await NativeBridge.diagnosticsSnapshot();
+          final report = await DiagnosticsService.instance.buildReport(nativeDiagnostics: native);
           await Clipboard.setData(ClipboardData(text: report));
         },
         onClearDiagnostics: () { DiagnosticsService.instance.clear(); },
