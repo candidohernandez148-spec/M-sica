@@ -71,6 +71,20 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 4),
       Text('Tu música, en un solo lugar', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
       const SizedBox(height: 18),
+      // Keep the first-install / empty-library state near the top of the
+      // scroll view so it is visible while the initial SAF scan is running.
+      if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
+        Icon(scanningLibrary ? Icons.sync_rounded : Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
+        Text(scanningLibrary ? 'Buscando tu música' : 'Tu biblioteca está lista para comenzar'),
+        Text(scanningLibrary
+          ? 'Estamos leyendo la carpeta seleccionada. Tus canciones aparecerán aquí al terminar.'
+          : 'Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
+        if (scanningLibrary) const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: LinearProgressIndicator(minHeight: 2),
+        ) else TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
+      ]))),
+      const SizedBox(height: 18),
       GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
         itemCount: shortcuts.length, gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: compactWidth ? 2.3 : 2.55),
@@ -144,17 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ])));
             }));
         }),
-      if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
-        Icon(scanningLibrary ? Icons.sync_rounded : Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
-        Text(scanningLibrary ? 'Buscando tu música' : 'Tu biblioteca está lista para comenzar'),
-        Text(scanningLibrary
-          ? 'Estamos leyendo la carpeta seleccionada. Tus canciones aparecerán aquí al terminar.'
-          : 'Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
-        if (scanningLibrary) const Padding(
-          padding: EdgeInsets.only(top: 12),
-          child: LinearProgressIndicator(minHeight: 2),
-        ) else TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
-      ]))),
+
     ]);
   }
 
