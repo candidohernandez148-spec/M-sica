@@ -40,7 +40,7 @@ class RustEngine {
     try {
       input.asTypedList(metadata.length).setAll(0, metadata);
       final required = find(input, metadata.length, nativeKey, nullptr, 0);
-      if (required <= 0 || required > metadata.length) return null;
+      if (required <= 0 || required > metadata.length || required > 256 * 1024) return null;
       final output = calloc<Uint8>(required);
       try {
         final length = find(input, metadata.length, nativeKey, output, required);
@@ -57,6 +57,46 @@ class RustEngine {
       calloc.free(input);
       calloc.free(nativeKey);
     }
+  }
+
+
+  /// Read the fields used by the local library from embedded FLAC comments.
+  /// Android-provided values remain the fallback for absent or invalid tags.
+  Map<String, String> extractFlacTags(Uint8List metadata) {
+    const fields = <String, List<String>>{
+      'title': ['TITLE'],
+      'artist': ['ARTIST'],
+      'album': ['ALBUM'],
+      'albumArtist': ['ALBUMARTIST', 'ALBUM_ARTIST', 'ENSEMBLE'],
+      'year': ['DATE', 'YEAR', 'ORIGINALDATE'],
+      'genre': ['GENRE'],
+      'trackNumber': ['TRACKNUMBER', 'TRACK'],
+      'trackTotal': ['TRACKTOTAL', 'TOTALTRACKS'],
+      'discNumber': ['DISCNUMBER', 'DISC', 'DISKNUMBER'],
+      'discTotal': ['DISCTOTAL', 'TOTALDISCS'],
+      'composer': ['COMPOSER'],
+      'lyricist': ['LYRICIST', 'TEXT'],
+      'lyrics': ['SYNCEDLYRICS', 'SYNCED LYRICS', 'LYRICS', 'UNSYNCEDLYRICS', 'UNSYNCED LYRICS'],
+      'comment': ['COMMENT', 'DESCRIPTION'],
+      'publisher': ['PUBLISHER', 'LABEL'],
+      'copyright': ['COPYRIGHT'],
+      'bpm': ['BPM', 'TEMPO'],
+      'label': ['LABEL', 'PUBLISHER'],
+      'catalogNumber': ['CATALOGNUMBER', 'CATALOG'],
+      'barcode': ['BARCODE', 'UPC', 'EAN'],
+      'isrc': ['ISRC'],
+    };
+    final result = <String, String>{};
+    for (final field in fields.entries) {
+      for (final key in field.value) {
+        final value = extractFlacComment(metadata, key)?.trim();
+        if (value != null && value.isNotEmpty) {
+          result[field.key] = value;
+          break;
+        }
+      }
+    }
+    return result;
   }
 
   String? extractFlacLyrics(Uint8List metadata) {
