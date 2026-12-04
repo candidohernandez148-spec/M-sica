@@ -7,7 +7,7 @@ import 'collection_detail_screen.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
     required this.playlists, required this.onPlay, required this.onChooseFolder,
-    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist});
+    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
   final String initialFilter;
@@ -21,6 +21,7 @@ class LibraryScreen extends StatefulWidget {
   final Future<String?> Function(String uri) onLoadArtwork;
   final void Function(String oldName, String newName)? onRenamePlaylist;
   final ValueChanged<String>? onDeletePlaylist;
+  final void Function(String playlistName, MusicTrack track)? onRemoveFromPlaylist;
   @override State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
@@ -184,7 +185,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ]),
         children: [
-          ...tracks.map(_trackTile),
+          ...tracks.map((track) => _trackTile(track, playlistName: entry.key)),
           if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
             onPressed: () => _chooseTrackForPlaylist(entry.key), icon: const Icon(Icons.add), label: const Text('Añadir canciones'))),
         ],
@@ -231,7 +232,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
-  Widget _trackTile(MusicTrack track) => ListTile(
+  Widget _trackTile(MusicTrack track, {String? playlistName}) => ListTile(
     leading: const Icon(Icons.music_note, color: Color(0xFFB6A0E8)),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
@@ -241,7 +242,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
         onPressed: () => widget.onFavorite(track),
         icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
           color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
-      if (widget.playlists.isNotEmpty) PopupMenuButton<String>(
+      if (playlistName != null)
+        PopupMenuButton<String>(
+          tooltip: 'Opciones de canción en lista',
+          onSelected: (action) {
+            if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
+            if (action.startsWith('add:')) widget.onAddToPlaylist(action.substring(4), track);
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'remove', child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista'))),
+            ...widget.playlists.keys.where((name) => name != playlistName).map((name) =>
+              PopupMenuItem(value: 'add:$name', child: Text('Añadir a $name'))),
+          ],
+          icon: const Icon(Icons.more_vert),
+        )
+      else if (widget.playlists.isNotEmpty) PopupMenuButton<String>(
         tooltip: 'Añadir a lista', onSelected: (name) => widget.onAddToPlaylist(name, track),
         itemBuilder: (_) => widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text(name))).toList(),
         icon: const Icon(Icons.playlist_add)),
