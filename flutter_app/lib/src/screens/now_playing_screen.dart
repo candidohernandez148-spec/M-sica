@@ -56,8 +56,10 @@ class NowPlayingScreen extends StatelessWidget {
         centerTitle: true,
         actions: [IconButton(tooltip: 'Letras incrustadas', onPressed: onLyrics, icon: const Icon(Icons.lyrics_outlined))],
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF25212F), Color(0xFF121318), Color(0xFF090A0C)])),
+        child: SafeArea(
+          child: LayoutBuilder(
           builder: (context, constraints) {
             final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 24.0;
             final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
@@ -174,6 +176,7 @@ class NowPlayingScreen extends StatelessWidget {
             ),
             );
           },
+          ),
         ),
       ),
     );
