@@ -90,6 +90,11 @@ class NativeBridge {
   static Future<void> setRepeatMode(int mode) =>
       _channel.invokeMethod<void>('setRepeatMode', {'mode': mode});
 
+  static Future<void> skipNext() =>
+      _channel.invokeMethod<void>('skipNext');
+  static Future<void> skipPrevious() =>
+      _channel.invokeMethod<void>('skipPrevious');
+
   static Future<void> pause() => DiagnosticsService.instance.measure('pausePlayback',
     () => _channel.invokeMethod<void>('pause'));
   static Future<void> resume() => DiagnosticsService.instance.measure('resumePlayback',
