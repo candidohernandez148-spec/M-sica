@@ -86,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _sectionHeader(context, 'Escuchado recientemente'),
       if (recentTracks.isEmpty)
         const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('Las canciones que reproduzcas aparecerán aquí.', style: TextStyle(color: Colors.white60)))
-      else SizedBox(height: 158, child: ListView.separated(scrollDirection: Axis.horizontal,
+      else SizedBox(height: 166, child: ListView.separated(scrollDirection: Axis.horizontal,
         itemCount: recentTracks.take(12).length, separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, i) {
           final track = recentTracks[i];
@@ -106,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
             return const SizedBox(height: 100, child: Center(child: CircularProgressIndicator()));
           }
           if (albums.isEmpty) return const Text('Tus álbumes aparecerán aquí cuando la biblioteca tenga música etiquetada.');
-          return SizedBox(height: 158, child: ListView.separated(scrollDirection: Axis.horizontal,
+          return SizedBox(height: 166, child: ListView.separated(scrollDirection: Axis.horizontal,
             itemCount: albums.length > 12 ? 12 : albums.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (_, i) {
