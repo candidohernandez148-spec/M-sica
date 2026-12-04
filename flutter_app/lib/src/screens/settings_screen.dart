@@ -229,12 +229,13 @@ class SettingsScreen extends StatelessWidget {
     ]),
   );
 
-  Widget _group(List<Widget> children) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: _surface,
+  Widget _group(List<Widget> children) => Material(
+    color: _surface,
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(13),
-      border: Border.all(color: _border, width: .7),
+      side: const BorderSide(color: _border, width: .7),
     ),
+    clipBehavior: Clip.antiAlias,
     child: Column(mainAxisSize: MainAxisSize.min, children: children),
   );
 
