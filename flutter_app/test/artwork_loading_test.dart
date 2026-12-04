@@ -44,11 +44,17 @@ void main() {
           },
         );
 
-    await tester.pumpWidget(MaterialApp(home: buildScreen()));
+    // HomeScreen contains InkWell controls, so the test must provide the
+    // same Material ancestor that the app shell supplies at runtime.
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: buildScreen()),
+    ));
     await tester.pumpAndSettle();
     expect(artworkLoads, 1);
 
-    await tester.pumpWidget(MaterialApp(home: buildScreen()));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: buildScreen()),
+    ));
     await tester.pumpAndSettle();
     expect(artworkLoads, 1);
   });
