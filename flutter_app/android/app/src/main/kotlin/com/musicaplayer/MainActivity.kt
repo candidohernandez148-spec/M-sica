@@ -291,31 +291,74 @@ class MainActivity : FlutterActivity() {
 
     private fun readFlacMetadata(rawUri: String): ByteArray? {
         return try {
-            val input = contentResolver.openInputStream(Uri.parse(rawUri)) ?: return null
-            DataInputStream(input).use { stream ->
-                val output = ByteArrayOutputStream()
+            contentResolver.openInputStream(Uri.parse(rawUri))?.use { stream ->
                 val signature = ByteArray(4)
-                stream.readFully(signature)
-                if (!signature.contentEquals(byteArrayOf(0x66, 0x4c, 0x61, 0x43))) return null
-                output.write(signature)
-                var finished = false
-                while (!finished) {
+                if (!readFullyOrFalse(stream, signature) ||
+                    !signature.contentEquals(byteArrayOf(0x66, 0x4c, 0x61, 0x43))
+                ) return null
+
+                // Only the Vorbis Comment block is needed for lyrics. Skip large
+                // PICTURE blocks instead of buffering them (album art can exceed 2 MB).
+                while (true) {
                     val header = ByteArray(4)
-                    stream.readFully(header)
+                    if (!readFullyOrFalse(stream, header)) return null
+                    val blockType = header[0].toInt() and 0x7f
+                    val isLast = (header[0].toInt() and 0x80) != 0
                     val blockSize = ((header[1].toInt() and 0xff) shl 16) or
-                        ((header[2].toInt() and 0xff) shl 8) or (header[3].toInt() and 0xff)
-                    if (blockSize < 0 || output.size() + 4L + blockSize > 2L * 1024L * 1024L) return null
-                    val block = ByteArray(blockSize)
-                    stream.readFully(block)
-                    output.write(header)
-                    output.write(block)
-                    finished = ((header[0].toInt() and 0x80) != 0) || ((header[0].toInt() and 0x7f) == 4)
+                        ((header[2].toInt() and 0xff) shl 8) or
+                        (header[3].toInt() and 0xff)
+
+                    if (blockType == 4) {
+                        // Vorbis Comment blocks are bounded to protect memory on malformed files.
+                        if (blockSize < 8 || blockSize > 8 * 1024 * 1024) return null
+                        val commentBlock = ByteArray(blockSize)
+                        if (!readFullyOrFalse(stream, commentBlock)) return null
+                        val output = ByteArrayOutputStream(8 + blockSize)
+                        output.write(signature)
+                        // Make this the only/last metadata block in the synthetic FLAC header.
+                        output.write(byteArrayOf(
+                            0x84.toByte(),
+                            ((blockSize shr 16) and 0xff).toByte(),
+                            ((blockSize shr 8) and 0xff).toByte(),
+                            (blockSize and 0xff).toByte()
+                        ))
+                        output.write(commentBlock)
+                        return output.toByteArray()
+                    }
+
+                    skipFully(stream, blockSize.toLong())
+                    if (isLast) return null
                 }
-                output.toByteArray()
+                null
             }
         } catch (error: Exception) {
             recordNativeDiagnostic("readFlacMetadata", error)
             null
+        }
+    }
+
+    private fun readFullyOrFalse(stream: java.io.InputStream, target: ByteArray): Boolean {
+        var offset = 0
+        while (offset < target.size) {
+            val count = stream.read(target, offset, target.size - offset)
+            if (count <= 0) return false
+            offset += count
+        }
+        return true
+    }
+
+    private fun skipFully(stream: java.io.InputStream, byteCount: Long) {
+        var remaining = byteCount
+        val buffer = ByteArray(16 * 1024)
+        while (remaining > 0L) {
+            val skipped = stream.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                val read = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read < 0) throw java.io.EOFException("FLAC metadata incompleto")
+                remaining -= read.toLong()
+            }
         }
     }
 
