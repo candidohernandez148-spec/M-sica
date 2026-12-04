@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'models/track.dart';
+import 'data/local_music_database.dart';
+import 'screens/collection_detail_screen.dart';
 import 'platform/native_bridge.dart';
 import 'platform/rust_engine.dart';
 import 'screens/home_screen.dart';
@@ -179,6 +181,18 @@ class _ShellState extends State<_Shell> {
     }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(forceScan: true); }
+  void openHomeCollection(LibraryCollection collection, bool isArtist) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CollectionDetailScreen(
+        title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
+        tracks: collection.tracks,
+        isArtist: isArtist,
+        onPlay: playPlaylist,
+        onPlayTrack: play,
+        onLoadArtwork: NativeBridge.loadArtwork,
+      ),
+    ));
+  }
   void openLibraryShortcut(String shortcut) {
     final filter = switch (shortcut) {
       'Favoritos' => 'Favoritos', 'Mixes locales' => 'Listas', 'Álbumes' => 'Álbumes',
@@ -275,7 +289,7 @@ class _ShellState extends State<_Shell> {
   }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onLoadArtwork: NativeBridge.loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
       SearchScreen(tracks: tracks, onPlay: play, onLoadArtwork: NativeBridge.loadArtwork),
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork),
       SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: () => refresh(forceScan: true)),
