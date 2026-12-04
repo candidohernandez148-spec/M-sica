@@ -105,11 +105,18 @@ fun MusicaHomeScreen(
         }
         val highlights = tracks.take(15)
         val favoriteTracks = tracks.filter { it.uri.toString() in favoriteUris }
-        val albumGroups = tracks.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
+        val albumGroups = tracks.asSequence()
+            .filter { it.album.isNotBlank() }
+            .groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
             .entries.sortedBy { it.key.first.lowercase() }
         val quickAlbums = albumGroups.map { it.key }
-        val artistGroups = tracks.groupBy { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist }
-            .filterKeys { it.isNotBlank() }.entries.sortedBy { it.key.lowercase() }
+        val artistGroups = tracks.asSequence()
+            .mapNotNull { track ->
+                (track.albumArtist?.takeIf(String::isNotBlank) ?: track.artist.takeIf(String::isNotBlank))
+                    ?.let { artist -> artist to track }
+            }
+            .groupBy({ it.first }, { it.second })
+            .entries.sortedBy { it.key.lowercase() }
         var selectedHomeFilter by remember { mutableStateOf("Todo") }
         val homeFilters = listOf("Todo", "Mixes diarios", "Recientes")
         val shortcuts = listOf("Favoritos", "Mixes diarios", "Recientes", "Álbumes", "Artistas", "Canciones")
@@ -285,7 +292,7 @@ fun MusicaHomeScreen(
                 }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(albumGroups.take(12), key = { "${it.key.first}-${it.key.second}" }) { album ->
+                        items(albumGroups.take(12), key = { it.value.first().uri.toString() }) { album ->
                             val first = album.value.first()
                             Column(
                                 Modifier.width(144.dp).clip(RoundedCornerShape(14.dp))
