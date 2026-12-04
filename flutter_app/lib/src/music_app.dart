@@ -136,6 +136,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Timer? playbackSyncTimer;
   Timer? positionTimer;
   int positionMs = 0;
+  int playRequestGeneration = 0;
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> positionNotifier = ValueNotifier<int>(0);
   bool syncingPlayback = false;
@@ -452,18 +453,86 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final diagnosticsWatch = Stopwatch()..start();
     final startIndex = index.clamp(0, queue.length - 1).toInt();
     final selected = queue[startIndex];
-    await NativeBridge.playQueue(queue, startIndex);
-    if (mounted) setState(() { playing = selected; paused = false; positionMs = 0; currentQueue = queue; currentQueueIndex = startIndex; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    final requestId = ++playRequestGeneration;
+
+    // Save the last confirmed state in case Android rejects this request.
+    final previousPlaying = playing;
+    final previousQueue = currentQueue;
+    final previousQueueIndex = currentQueueIndex;
+    final previousPaused = paused;
+    final previousPosition = positionMs;
+    final previousPlaylist = playingPlaylist;
+    final previousRecentUris = recentUris;
+    final nextRecentUris = <String>[
+      selected.uri,
+      ...recentUris.where((uri) => uri != selected.uri),
+    ].take(30).toList();
+
+    // Update Flutter first so the mini player is visible immediately. Media3
+    // prepares the selected local file asynchronously after this visual update.
+    if (mounted) {
+      setState(() {
+        playing = selected;
+        paused = false;
+        positionMs = 0;
+        currentQueue = queue;
+        currentQueueIndex = startIndex;
+        playingPlaylist = playlist;
+        recentUris = nextRecentUris;
+      });
+    }
     positionNotifier.value = 0;
     playbackRevision.value++;
-    await NativeBridge.saveRecentUris(recentUris);
-    final artwork = await NativeBridge.loadArtwork(selected.uri);
-    if (mounted && playing?.uri == selected.uri && artwork != null) {
-      setState(() => playing = selected.copyWithArtwork(artwork));
+
+    try {
+      try {
+        await NativeBridge.playQueue(queue, startIndex);
+      } catch (error, stack) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'start_playback',
+        );
+        if (mounted && requestId == playRequestGeneration) {
+          setState(() {
+            playing = previousPlaying;
+            paused = previousPaused;
+            positionMs = previousPosition;
+            currentQueue = previousQueue;
+            currentQueueIndex = previousQueueIndex;
+            playingPlaylist = previousPlaylist;
+            recentUris = previousRecentUris;
+          });
+          positionNotifier.value = previousPosition;
+          playbackRevision.value++;
+        }
+        return;
+      }
+
+      if (!mounted || requestId != playRequestGeneration) return;
+
+      try {
+        await NativeBridge.saveRecentUris(nextRecentUris);
+      } catch (error, stack) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'save_recent_tracks',
+        );
+      }
+
+      final artwork = await NativeBridge.loadArtwork(selected.uri);
+      if (mounted &&
+          requestId == playRequestGeneration &&
+          playing?.uri == selected.uri &&
+          artwork != null) {
+        setState(() => playing = selected.copyWithArtwork(artwork));
+      }
+    } finally {
+      diagnosticsWatch.stop();
+      DiagnosticsService.instance.record(
+        'completed',
+        operation: 'playItems',
+        durationMs: diagnosticsWatch.elapsedMilliseconds,
+        details: <String, Object?>{'queueSize': queue.length},
+      );
     }
-    diagnosticsWatch.stop();
-    DiagnosticsService.instance.record('completed', operation: 'playItems', durationMs: diagnosticsWatch.elapsedMilliseconds,
-      details: <String, Object?>{'queueSize': queue.length});
   }
   Future<void> addToQueue(MusicTrack track) async {
     if (currentQueue.isEmpty || playing == null) {
@@ -762,34 +831,62 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(8, 6, 5, 6),
                   child: Row(children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: playing!.artworkPath == null
-                          ? Container(
-                              width: 44, height: 44,
-                              color: const Color(0xFF292631),
-                              child: const Icon(Icons.album, color: Color(0xFFB6A0E8)))
-                          : Image.file(
-                              File(playing!.artworkPath!),
-                              width: 42, height: 42, fit: BoxFit.cover,
-                              cacheWidth: 128, cacheHeight: 128,
-                              errorBuilder: (_, __, ___) => const SizedBox(
-                                width: 42, height: 42,
-                                child: Icon(Icons.album, color: Color(0xFFB6A0E8))),
-                            ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: ClipRRect(
+                        key: ValueKey('mini-cover-' + playing!.uri),
+                        borderRadius: BorderRadius.circular(9),
+                        child: playing!.artworkPath == null
+                            ? Container(
+                                width: 44,
+                                height: 44,
+                                color: const Color(0xFF292631),
+                                child: const Icon(Icons.album_rounded, color: Color(0xFFB6A0E8)),
+                              )
+                            : Image.file(
+                                File(playing!.artworkPath!),
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.cover,
+                                cacheWidth: 128,
+                                cacheHeight: 128,
+                                errorBuilder: (_, __, ___) => const SizedBox(
+                                  width: 44,
+                                  height: 44,
+                                  child: Icon(Icons.album_rounded, color: Color(0xFFB6A0E8)),
+                                ),
+                              ),
+                      ),
                     ),
                     const SizedBox(width: 9),
                     Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                          const SizedBox(height: 2),
-                          Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: Colors.white.withValues(alpha: .62), fontSize: 11)),
-                        ],
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, .08),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                        child: Column(
+                          key: ValueKey('mini-track-' + playing!.uri),
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                            const SizedBox(height: 2),
+                            Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Colors.white.withValues(alpha: .66), fontSize: 11)),
+                          ],
+                        ),
                       ),
                     ),
                     IconButton(
