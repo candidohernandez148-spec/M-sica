@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -7,6 +8,8 @@ import 'package:musica/src/data/local_music_database.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
+
+const _nativeChannel = MethodChannel('com.musicaplayer/native');
 
 void main() {
   setUpAll(() {
@@ -17,11 +20,37 @@ void main() {
   tearDown(() => LocalMusicDatabase.instance.close());
 
   testWidgets('Música muestra navegación principal', (tester) async {
-    await tester.pumpWidget(const MusicaApp());
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('MÚSICA'), findsOneWidget);
-    expect(find.text('Inicio'), findsOneWidget);
-    expect(find.text('Biblioteca'), findsOneWidget);
+    // The real Android channel is unavailable in widget tests. Return a
+    // deterministic empty library and no active playback so startup work and
+    // the periodic playback poll cannot leave pending platform calls.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_nativeChannel, (call) async {
+      switch (call.method) {
+        case 'hasFolder':
+          return false;
+        case 'cachedLibrary':
+          return <Object?>[];
+        case 'playbackSnapshot':
+          return null;
+        default:
+          return null;
+      }
+    });
+
+    try {
+      await tester.pumpWidget(const MusicaApp());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('MÚSICA'), findsOneWidget);
+      expect(find.text('Inicio'), findsOneWidget);
+      expect(find.text('Biblioteca'), findsOneWidget);
+    } finally {
+      // Explicitly dispose the app shell so its periodic timers are cancelled
+      // before the test process exits.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_nativeChannel, null);
+    }
   });
 
   testWidgets('Reproducir lista envía todas sus canciones a la cola', (tester) async {
