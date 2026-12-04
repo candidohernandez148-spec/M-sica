@@ -247,7 +247,12 @@ void main() {
         (widget) => widget is Hero && widget.tag == artworkTag,
       );
       expect(miniArtwork, findsOneWidget);
-      await tester.tap(miniArtwork);
+
+      // Tap the mini-player track label, which is inside its full-width
+      // InkWell. The 44 px Hero artwork can sit partially outside the
+      // test viewport in compact layouts and is not a stable tap target.
+      final miniPlayerTitle = find.text('Canción de prueba').last;
+      await tester.tap(miniPlayerTitle);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(find.text('REPRODUCIENDO DESDE'), findsOneWidget);
