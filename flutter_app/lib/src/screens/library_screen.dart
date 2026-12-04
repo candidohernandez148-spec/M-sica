@@ -5,7 +5,7 @@ import 'collection_detail_screen.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
     required this.playlists, required this.onPlay, required this.onChooseFolder,
-    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist});
+    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
   final String initialFilter;
