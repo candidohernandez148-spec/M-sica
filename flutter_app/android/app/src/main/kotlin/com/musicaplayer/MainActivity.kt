@@ -489,6 +489,17 @@ class MainActivity : FlutterActivity() {
             ?: throw IllegalStateException("No hay una carpeta de música seleccionada")
         val root = DocumentFile.fromTreeUri(this, Uri.parse(raw))
             ?: throw IllegalStateException("No se pudo abrir la carpeta SAF guardada")
+        // SAF providers may return an empty listing when a persisted grant has
+        // been revoked or removable storage is unavailable. Never interpret
+        // that condition as a genuinely empty library and overwrite its cache.
+        if (!root.exists() || !root.isDirectory || !root.canRead()) {
+            val error = SecurityException("La carpeta SAF seleccionada ya no está disponible o no se puede leer")
+            recordNativeDiagnostic("validateSafRoot", error)
+            throw IllegalStateException(
+                "No se puede acceder a la carpeta seleccionada; se conservó la biblioteca anterior",
+                error
+            )
+        }
 
         val previous = JSONArray(prefs.getString("tracks_cache", "[]"))
         val cache = HashMap<String, JSONObject>()
@@ -513,6 +524,14 @@ class MainActivity : FlutterActivity() {
             val directory = pendingDirectories.removeFirst()
             val directoryKey = directory.uri.normalizeScheme().toString()
             if (!visitedDirectories.add(directoryKey)) continue
+            if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
+                val error = SecurityException("No se puede leer el directorio SAF: $directoryKey")
+                recordNativeDiagnostic("validateSafDirectory", error)
+                throw IllegalStateException(
+                    "No se pudo leer una carpeta de la biblioteca; se conservó la biblioteca anterior",
+                    error
+                )
+            }
 
             val children = try {
                 directory.listFiles()
