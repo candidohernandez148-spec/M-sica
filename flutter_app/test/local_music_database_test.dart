@@ -76,4 +76,22 @@ void main() {
     expect(links[0]['genre_id'], links[1]['genre_id']);
   });
 
+  test('elimina entidades normalizadas que quedan sin canciones', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/only', title: 'Única',
+          artist: 'Artista temporal', album: 'Álbum temporal',
+          albumArtist: 'Artista temporal', genre: 'Género temporal'),
+    ]);
+
+    await database.saveLibrary(const []);
+
+    final db = await database.database;
+    for (final table in ['artists', 'albums', 'genres']) {
+      final rows = await db.rawQuery('SELECT COUNT(*) AS total FROM $table');
+      expect(rows.single['total'], 0, reason: 'La tabla $table debe quedar limpia');
+    }
+  });
+
+
 }
