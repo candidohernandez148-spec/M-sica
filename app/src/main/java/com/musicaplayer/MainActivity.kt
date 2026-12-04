@@ -1109,18 +1109,6 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 onPlay = { playTrack(it, favoriteTracks) },
                 modifier = Modifier.weight(1f)
             )
-            "Metadatos" -> MusicaMetadataListScreen(
-                tracks = visibleTracks,
-                onEdit = { track ->
-                    editingTrack = track
-                    editTitle = track.title
-                    editArtist = track.artist
-                    editAlbum = track.album
-                    editGenre = track.genre.orEmpty()
-                    metadataSaveError = null
-                },
-                modifier = Modifier.weight(1f)
-            )
             "Duplicados" -> {
                 if (duplicateGroups.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1168,18 +1156,6 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             "Géneros" -> MusicaGenreList(
                 genres = genres.map { it.key to it.value },
                 onOpenGenre = { genre -> pushNavigationState(); selectedGenre = genre },
-                modifier = Modifier.weight(1f)
-            )
-            "Compositores" -> MusicaComposerList(
-                composers = composers.map { it.key to it.value },
-                onOpenComposer = { composer -> pushNavigationState(); selectedComposer = composer },
-                modifier = Modifier.weight(1f),
-                gridLayout = uiPreferences.detailLayout == "grid"
-            )
-            "Audiolibros" -> MusicaAudiobooksScreen(
-                tracks = tracks,
-                layoutMode = uiPreferences.detailLayout,
-                onPlay = { track, queue -> playTrack(track, queue) },
                 modifier = Modifier.weight(1f)
             )
             "Listas" -> {
