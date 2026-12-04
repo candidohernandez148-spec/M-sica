@@ -263,7 +263,13 @@ class SettingsScreen extends StatelessWidget {
             BorderSide(color: _border, width: .7),
           ),
         ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+        // ListTile paints ink and selected states on its nearest Material.
+        // Keep that Material inside the decorated glass surface so the
+        // translucent background cannot cover ripple feedback.
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(mainAxisSize: MainAxisSize.min, children: children),
+        ),
       ),
     ),
   );
