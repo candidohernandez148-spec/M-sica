@@ -120,7 +120,7 @@ class SettingsScreen extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Formatos reconocidos por la biblioteca', style: TextStyle(fontWeight: FontWeight.w700)),
               SizedBox(height: 8),
-              Text('FLAC · MP3 · WAV · OGG · OPUS · M4A · AAC · ALAC · AIFF/AIF',
+              Text('FLAC · MP3 · WAV · OGG · OPUS · M4A (AAC/ALAC) · AAC · AIFF/AIF',
                 style: TextStyle(color: _muted, height: 1.5, fontSize: 13)),
             ]),
           ),
@@ -130,7 +130,7 @@ class SettingsScreen extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Decodificación', style: TextStyle(fontWeight: FontWeight.w700)),
               SizedBox(height: 7),
-              Text('FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg y AAC/M4A usan Media3 y Android. ALAC en M4A/MP4 usa el decodificador de software FFmpeg. AIFF/AIF admite PCM entero sin comprimir; 24/32 bits requiere Android 12 o posterior. Los AIFC con códecs comprimidos no están incluidos.',
+              Text('FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg y AAC/M4A usan Media3 y Android. ALAC dentro de M4A usa el decodificador de software FFmpeg. AIFF/AIF admite PCM entero sin comprimir; 24/32 bits requiere Android 12 o posterior. Los AIFC con códecs comprimidos no están incluidos.',
                 style: TextStyle(color: _muted, fontSize: 12, height: 1.5)),
             ]),
           ),
