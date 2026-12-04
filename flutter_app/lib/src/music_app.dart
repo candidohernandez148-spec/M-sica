@@ -102,6 +102,7 @@ class _ShellState extends State<_Shell> {
   int positionMs = 0;
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   bool syncingPlayback = false;
+  bool scanningLibrary = false;
   bool shuffleEnabled = false;
   int repeatMode = 0;
   @override void initState() {
@@ -205,14 +206,15 @@ class _ShellState extends State<_Shell> {
       if (!folder) { if (mounted) setState(() { hasFolder = false; tracks = []; loading = false; }); return; }
       final cached = await NativeBridge.cachedLibrary();
       if (mounted) setState(() { hasFolder = true; tracks = cached; loading = false; });
-      // Keep the cached library instant on normal launches. A full SAF traversal
-      // is only needed for the first scan or when the user explicitly refreshes.
+      // Render the saved snapshot immediately, then reconcile the selected
+      // SAF tree in the background so newly added/changed tracks appear without
+      // making every app launch wait for metadata extraction.
       if (cached.isNotEmpty && !forceScan) {
         await syncPlaybackSnapshot();
+        unawaited(scanLibraryIncrementally());
         return;
       }
-      final latest = await NativeBridge.scan();
-      if (mounted) setState(() { tracks = latest; hasFolder = true; });
+      await scanLibraryIncrementally();
       await syncPlaybackSnapshot();
     } catch (error, stack) {
       DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
@@ -220,6 +222,28 @@ class _ShellState extends State<_Shell> {
     } finally {
       diagnosticsWatch.stop();
       DiagnosticsService.instance.record('completed', operation: 'refreshLibrary', durationMs: diagnosticsWatch.elapsedMilliseconds);
+    }
+  }
+
+  Future<void> scanLibraryIncrementally() async {
+    if (scanningLibrary) return;
+    scanningLibrary = true;
+    try {
+      final latest = await NativeBridge.scan();
+      if (mounted) {
+        setState(() {
+          tracks = latest;
+          hasFolder = true;
+          loading = false;
+        });
+      }
+    } catch (error, stack) {
+      DiagnosticsService.instance.captureError(
+        error, stack, source: 'incremental_library_scan',
+      );
+      // Keep the last complete SQLite/SAF snapshot visible on scan failures.
+    } finally {
+      scanningLibrary = false;
     }
   }
 
