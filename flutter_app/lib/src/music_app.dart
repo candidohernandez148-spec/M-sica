@@ -136,8 +136,12 @@ class _ShellState extends State<_Shell> {
     initializeMediaAccess();
     playbackSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || paused || playing == null || playing!.durationMs <= 0) return;
-      setState(() => positionMs = (positionMs + 1000).clamp(0, playing!.durationMs).toInt());
+      final current = playing;
+      if (!mounted || paused || current == null || current.durationMs <= 0) return;
+      // Keep the clock in memory and notify only playback-specific widgets.
+      // Calling setState here would rebuild every tab (including off-screen
+      // lists and artwork) once per second.
+      positionMs = (positionMs + 1000).clamp(0, current.durationMs).toInt();
       playbackRevision.value++;
     });
   }
@@ -674,13 +678,19 @@ class _ShellState extends State<_Shell> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
             clipBehavior: Clip.antiAlias,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              LinearProgressIndicator(
-                value: playing!.durationMs > 0
-                    ? (positionMs / playing!.durationMs).clamp(0.0, 1.0)
-                    : null,
-                minHeight: 2,
-                backgroundColor: Colors.white12,
-                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
+              ValueListenableBuilder<int>(
+                valueListenable: playbackRevision,
+                builder: (context, _, child) {
+                  final current = playing;
+                  return LinearProgressIndicator(
+                    value: current != null && current.durationMs > 0
+                        ? (positionMs / current.durationMs).clamp(0.0, 1.0)
+                        : null,
+                    minHeight: 2,
+                    backgroundColor: Colors.white12,
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
+                  );
+                },
               ),
               InkWell(
                 onTap: openNowPlaying,
