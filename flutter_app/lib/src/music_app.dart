@@ -131,6 +131,7 @@ class _ShellState extends State<_Shell> {
   Map<String, List<String>> playlists = <String, List<String>>{};
   List<String> recentUris = <String>[];
   List<MusicTrack> currentQueue = <MusicTrack>[];
+  int currentQueueIndex = 0;
   bool playingPlaylist = false;
   Timer? playbackSyncTimer;
   Timer? positionTimer;
@@ -332,6 +333,7 @@ class _ShellState extends State<_Shell> {
             shuffleEnabled = nextShuffle;
             repeatMode = nextRepeat;
             currentQueue = [];
+            currentQueueIndex = 0;
             playing = null;
             paused = true;
             positionMs = 0;
@@ -364,7 +366,8 @@ class _ShellState extends State<_Shell> {
       final queueChanged = currentQueue.length != queue.length ||
           currentQueue.asMap().entries.any((entry) =>
               entry.key >= queue.length || entry.value.uri != queue[entry.key].uri);
-      if (!sameTrack || paused != nextPaused || queueChanged || positionDrifted || shuffleEnabled != nextShuffle || repeatMode != nextRepeat) {
+      final queueIndexChanged = currentQueueIndex != index;
+      if (!sameTrack || paused != nextPaused || queueChanged || queueIndexChanged || positionDrifted || shuffleEnabled != nextShuffle || repeatMode != nextRepeat) {
         final nextRecentUris = !sameTrack
             ? <String>[
                 selected.uri,
@@ -375,6 +378,7 @@ class _ShellState extends State<_Shell> {
           playing = nextPlaying;
           paused = nextPaused;
           currentQueue = queue;
+          currentQueueIndex = index;
           playingPlaylist = false;
           shuffleEnabled = nextShuffle;
           repeatMode = nextRepeat;
@@ -432,7 +436,7 @@ class _ShellState extends State<_Shell> {
     final startIndex = index.clamp(0, queue.length - 1).toInt();
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
-    if (mounted) setState(() { playing = selected; paused = false; positionMs = 0; currentQueue = queue; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    if (mounted) setState(() { playing = selected; paused = false; positionMs = 0; currentQueue = queue; currentQueueIndex = startIndex; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
     playbackRevision.value++;
     await NativeBridge.saveRecentUris(recentUris);
     final artwork = await NativeBridge.loadArtwork(selected.uri);
@@ -457,9 +461,8 @@ class _ShellState extends State<_Shell> {
 
   Future<void> removeQueueItem(int index) async {
     if (index < 0 || index >= currentQueue.length || currentQueue.length <= 1) return;
-    final currentUri = playing?.uri;
-    final currentIndex = currentQueue.indexWhere((item) => item.uri == currentUri);
-    if (index == currentIndex || currentIndex < 0) return;
+    final currentIndex = currentQueueIndex;
+    if (index == currentIndex || currentIndex < 0 || currentIndex >= currentQueue.length) return;
     final nextQueue = List<MusicTrack>.from(currentQueue)..removeAt(index);
     final nextIndex = currentIndex > index ? currentIndex - 1 : currentIndex;
     await NativeBridge.updateQueue(nextQueue, nextIndex, positionMs,
@@ -467,6 +470,7 @@ class _ShellState extends State<_Shell> {
     if (!mounted) return;
     setState(() {
       currentQueue = nextQueue;
+      currentQueueIndex = nextIndex;
       playing = nextQueue[nextIndex];
     });
     playbackRevision.value++;
@@ -477,14 +481,22 @@ class _ShellState extends State<_Shell> {
     final nextQueue = List<MusicTrack>.from(currentQueue);
     final moved = nextQueue.removeAt(from);
     nextQueue.insert(to, moved);
-    final currentIndex = nextQueue.indexWhere((item) => item.uri == playing?.uri);
-    if (currentIndex < 0) return;
-    await NativeBridge.updateQueue(nextQueue, currentIndex, positionMs,
+    final currentIndex = currentQueueIndex;
+    if (currentIndex < 0 || currentIndex >= currentQueue.length) return;
+    final nextCurrentIndex = currentIndex == from
+        ? to
+        : from < currentIndex && to >= currentIndex
+            ? currentIndex - 1
+            : from > currentIndex && to <= currentIndex
+                ? currentIndex + 1
+                : currentIndex;
+    await NativeBridge.updateQueue(nextQueue, nextCurrentIndex, positionMs,
       playWhenReady: !paused, shuffleEnabled: shuffleEnabled, repeatMode: repeatMode);
     if (!mounted) return;
     setState(() {
       currentQueue = nextQueue;
-      playing = nextQueue[currentIndex];
+      currentQueueIndex = nextCurrentIndex;
+      playing = nextQueue[nextCurrentIndex];
     });
     playbackRevision.value++;
   }
@@ -609,7 +621,8 @@ class _ShellState extends State<_Shell> {
         builder: (context, _, child) {
           final current = playing ?? track;
           return NowPlayingScreen(
-            track: current, queue: currentQueue, positionMs: positionMs, isPaused: paused,
+            track: current, queue: currentQueue, currentQueueIndex: currentQueueIndex,
+            positionMs: positionMs, isPaused: paused,
             onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
             onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
             onFavorite: () => toggleFavorite(current),
