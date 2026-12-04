@@ -36,10 +36,10 @@ class RustEngine {
       final length = find(input, metadata.length, nativeKey, output, 1024 * 1024);
       if (length <= 0 || length > 1024 * 1024) return null;
       return utf8.decode(output.asTypedList(length), allowMalformed: true)
-          .replaceAll(r'\\n', '\n')
-          .replaceAll(r'\\r', '\r')
-          .replaceAll('\\r\\n', '\n')
-          .replaceAll('\\r', '\n');
+          .replaceAll(r'\n', '\n')
+          .replaceAll(r'\r', '\r')
+          .replaceAll('\r\n', '\n')
+          .replaceAll('\r', '\n');
     } finally {
       calloc.free(input);
       calloc.free(output);
