@@ -141,6 +141,48 @@ void main() {
     expect(removed, 1);
   });
 
+  testWidgets('la cola carga las portadas de sus canciones visibles', (tester) async {
+    const first = MusicTrack(
+      uri: 'content://track/queue-art-1',
+      title: 'Primera',
+      artist: 'Artista',
+    );
+    const second = MusicTrack(
+      uri: 'content://track/queue-art-2',
+      title: 'Segunda',
+      artist: 'Artista',
+    );
+    final requested = <String>[];
+
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: first,
+      queue: const [first, second],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+      onLoadArtwork: (uri) async {
+        requested.add(uri);
+        return null;
+      },
+    )));
+    await tester.pumpAndSettle();
+
+    expect(requested, contains(first.uri));
+    expect(requested, contains(second.uri));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('el reproductor se adapta a una pantalla compacta sin desbordarse', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
