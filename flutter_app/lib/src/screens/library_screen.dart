@@ -6,12 +6,13 @@ import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
-    required this.playlists, required this.onPlay, required this.onChooseFolder,
+    required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
   final String initialFilter;
   final Map<String, List<String>> playlists;
+  final List<String> recentUris;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onChooseFolder;
   final ValueChanged<MusicTrack> onFavorite;
@@ -57,7 +58,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => filter = value);
     _updateCollectionFuture(value);
   }
-  final filters = const ['Todo', 'Favoritos', 'Listas', 'Álbumes', 'Artistas', 'Géneros'];
+  final filters = const ['Todo', 'Favoritos', 'Recientes', 'Listas', 'Álbumes', 'Artistas', 'Géneros'];
 
   Future<void> _createPlaylist() async {
     final controller = TextEditingController();
@@ -76,13 +77,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override Widget build(BuildContext context) {
     final compactWidth = MediaQuery.sizeOf(context).width < 380;
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
-    final visible = filter == 'Favoritos' ? favoriteTracks : widget.tracks;
+    final tracksByUri = <String, MusicTrack>{for (final track in widget.tracks) track.uri: track};
+    final recentTracks = widget.recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
+    final visible = filter == 'Favoritos' ? favoriteTracks : filter == 'Recientes' ? recentTracks : widget.tracks;
     return Column(children: [
       Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
-        if (filter == 'Todo' || filter == 'Favoritos')
+        if (filter == 'Todo' || filter == 'Favoritos' || filter == 'Recientes')
           IconButton(
-            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : 'Reproducir toda la biblioteca',
+            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : filter == 'Recientes' ? 'Reproducir recientes' : 'Reproducir toda la biblioteca',
             onPressed: visible.isEmpty ? null : () => widget.onPlayPlaylist(visible),
             icon: const Icon(Icons.play_arrow_rounded),
           ),
@@ -94,7 +97,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         itemBuilder: (_, i) => ChoiceChip(label: Text(filters[i]), selected: filter == filters[i],
           onSelected: (_) => _selectFilter(filters[i])))),
       Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : filter == 'Listas'
+        child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : filter == 'Recientes' ? '${visible.length} recientes' : filter == 'Listas'
           ? '${widget.playlists.length} listas locales' : '${widget.tracks.length} canciones · Local',
           style: Theme.of(context).textTheme.labelLarge))),
       Expanded(child: widget.tracks.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -105,7 +108,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
           ? _collectionList()
 
-          : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : 'No hay canciones'))
+          : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : filter == 'Recientes' ? 'Aún no hay reproducciones recientes' : 'No hay canciones'))
           : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) => _trackTile(visible[i]))),
     ]);
   }
