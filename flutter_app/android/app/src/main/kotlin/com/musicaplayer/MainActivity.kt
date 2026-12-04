@@ -546,19 +546,21 @@ class MainActivity : FlutterActivity() {
             if (count < 0 || count > 100_000) return emptyMap()
 
             val comments = linkedMapOf<String, String>()
-            repeat(count) {
-                if (buffer.remaining() < 4) return@repeat
+            var index = 0
+            while (index < count && buffer.remaining() >= 4) {
                 val valueLength = buffer.int.toLong()
-                if (valueLength < 0L || valueLength > buffer.remaining().toLong()) return@repeat
+                if (valueLength < 0L || valueLength > buffer.remaining().toLong()) break
                 val bytes = ByteArray(valueLength.toInt())
                 buffer.get(bytes)
                 val separator = bytes.indexOf('='.code.toByte())
-                if (separator <= 0 || separator == bytes.lastIndex) return@repeat
-                val key = bytes.copyOfRange(0, separator)
-                    .toString(Charsets.UTF_8).trim().uppercase()
-                val value = bytes.copyOfRange(separator + 1, bytes.size)
-                    .toString(Charsets.UTF_8).trim()
-                if (key.isNotEmpty() && value.isNotEmpty()) comments.putIfAbsent(key, value)
+                if (separator > 0 && separator < bytes.lastIndex) {
+                    val key = bytes.copyOfRange(0, separator)
+                        .toString(Charsets.UTF_8).trim().uppercase()
+                    val value = bytes.copyOfRange(separator + 1, bytes.size)
+                        .toString(Charsets.UTF_8).trim()
+                    if (key.isNotEmpty() && value.isNotEmpty()) comments.putIfAbsent(key, value)
+                }
+                index++
             }
             comments
         } catch (error: Exception) {
@@ -577,7 +579,7 @@ class MainActivity : FlutterActivity() {
                 readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
             } else emptyMap()
             fun tag(vararg keys: String): String? =
-                keys.firstNotNullOfOrNull { key -> flacComments[key]?.takeIf(String::isNotBlank) }
+                keys.firstNotNullOfOrNull { key -> flacComments[key]?.takeIf { it.isNotBlank() } }
             val retrieverTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
             val retrieverArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
             val retrieverAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
