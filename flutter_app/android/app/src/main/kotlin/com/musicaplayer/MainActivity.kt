@@ -26,8 +26,10 @@ class MainActivity : FlutterActivity() {
     private val requestNotifications = 4108
     private var pending: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
-    // Artwork decoding is isolated so a library scan never waits behind image work.
-    private val artworkExecutor = Executors.newSingleThreadExecutor()
+    // Keep artwork work isolated from SAF scanning, with two bounded workers
+    // so a burst of visible covers does not serialize every decode behind one
+    // slow document provider. Each decode is downsampled before it is written.
+    private val artworkExecutor = Executors.newFixedThreadPool(2)
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
 
     /**
