@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'models/track.dart';
@@ -80,7 +81,7 @@ class MusicaApp extends StatelessWidget {
         ),
         navigationBarTheme: const NavigationBarThemeData(
           height: 66,
-          backgroundColor: background,
+          backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           indicatorColor: Color(0xFF302A3D),
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
@@ -674,10 +675,21 @@ class _ShellState extends State<_Shell> {
           curve: Curves.easeOutCubic,
           child: playing != null ? Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
-          child: Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-            clipBehavior: Clip.antiAlias,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(13),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xE52A2833), Color(0xE516181E)],
+                  ),
+                  border: Border.all(color: Colors.white.withValues(alpha: .10)),
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
               ValueListenableBuilder<int>(
                 valueListenable: playbackRevision,
                 builder: (context, _, child) {
@@ -751,20 +763,37 @@ class _ShellState extends State<_Shell> {
                   ]),
                 ),
               ),
-            ]),
+                ]),
+              ),
+            ),
           ),
           ) : const SizedBox.shrink(),
         ),
-        NavigationBar(
-          height: 66,
-          selectedIndex: tab,
-          onDestinationSelected: (v) => setState(() => tab = v),
-          destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
-          NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Biblioteca'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Ajustes'),
-        ]),
+        ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xD9101116),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: .09)),
+                ),
+              ),
+              child: NavigationBar(
+                height: 66,
+                selectedIndex: tab,
+                onDestinationSelected: (v) => setState(() => tab = v),
+                destinations: const [
+                  NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
+                  NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+                  NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Biblioteca'),
+                  NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Ajustes'),
+                ],
+              ),
+            ),
+          ),
+        ),
       ]),
     );
   }
