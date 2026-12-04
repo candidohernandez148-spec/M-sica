@@ -37,7 +37,7 @@ jobs:
       - name: Install Android NDK and cargo-ndk
         shell: bash
         run: |
-          yes | sdkmanager "ndk;27.0.12077973"
+          sdkmanager "ndk;27.0.12077973"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
       - name: Calculate app version
