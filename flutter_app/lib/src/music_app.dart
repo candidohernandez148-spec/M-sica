@@ -8,6 +8,7 @@ import 'data/local_music_database.dart';
 import 'screens/collection_detail_screen.dart';
 import 'platform/native_bridge.dart';
 import 'platform/diagnostics_service.dart';
+import 'platform/artwork_load_coordinator.dart';
 import 'platform/rust_engine.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -45,6 +46,26 @@ const int maxPlaybackQueueTracks = 1000;
 
 int playbackQueueIndexOf(List<MusicTrack> queue, MusicTrack track) =>
     queue.indexWhere((queued) => queued.uri == track.uri);
+
+({List<MusicTrack> items, int index}) deduplicatePlaybackQueue(
+  List<MusicTrack> items,
+  int requestedIndex,
+) {
+  if (items.isEmpty) {
+    return (items: const <MusicTrack>[], index: 0);
+  }
+  final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
+  final selectedUri = items[selectedIndex].uri;
+  final seen = <String>{};
+  final unique = <MusicTrack>[];
+  var uniqueSelectedIndex = 0;
+  for (final item in items) {
+    if (item.uri.isEmpty || !seen.add(item.uri)) continue;
+    if (item.uri == selectedUri) uniqueSelectedIndex = unique.length;
+    unique.add(item);
+  }
+  return (items: List<MusicTrack>.unmodifiable(unique), index: uniqueSelectedIndex);
+}
 
 List<MusicTrack> restoreQueueWithLibrary(
   List<MusicTrack> savedQueue,
@@ -164,6 +185,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   int playRequestGeneration = 0;
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> positionNotifier = ValueNotifier<int>(0);
+  late final ArtworkLoadCoordinator artworkLoads =
+      ArtworkLoadCoordinator(NativeBridge.loadArtwork, maxConcurrent: 3);
   bool syncingPlayback = false;
   bool scanningLibrary = false;
   bool scanRequestedAgain = false;
@@ -202,8 +225,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     positionTimer?.cancel();
     playbackRevision.dispose();
     positionNotifier.dispose();
+    artworkLoads.clearCache();
     super.dispose();
   }
+  Future<String?> loadArtwork(String uri) => artworkLoads.load(uri);
+
   Future<void> loadFavorites() async {
     final saved = await NativeBridge.loadFavorites();
     if (mounted) setState(() => favorites = saved);
@@ -366,7 +392,26 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           .toList();
       final rawIndex = snapshot['index'];
       final requestedIndex = rawIndex is num ? rawIndex.toInt() : 0;
-      final boundedSnapshotQueue = limitPlaybackQueue(savedQueue, requestedIndex);
+      final uniqueSnapshotQueue = deduplicatePlaybackQueue(savedQueue, requestedIndex);
+      final boundedSnapshotQueue = limitPlaybackQueue(
+        uniqueSnapshotQueue.items,
+        uniqueSnapshotQueue.index,
+      );
+      if (uniqueSnapshotQueue.items.length != savedQueue.length ||
+          boundedSnapshotQueue.items.length != uniqueSnapshotQueue.items.length) {
+        unawaited(NativeBridge.updateQueue(
+          boundedSnapshotQueue.items,
+          boundedSnapshotQueue.index,
+          (snapshot['positionMs'] as num?)?.toInt() ?? 0,
+          playWhenReady: snapshot['playWhenReady'] as bool? ?? false,
+          shuffleEnabled: snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled,
+          repeatMode: (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode,
+        ).catchError((Object error, StackTrace stack) {
+          DiagnosticsService.instance.captureError(
+            error, stack, source: 'normalize_playback_queue',
+          );
+        }));
+      }
       final queueSnapshot = boundedSnapshotQueue.items;
       final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
       final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
@@ -450,7 +495,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         // synchronization wait for MediaMetadataRetriever or bitmap I/O.
         unawaited(() async {
           try {
-            final artwork = await NativeBridge.loadArtwork(selected.uri);
+            final artwork = await loadArtwork(selected.uri);
             if (mounted &&
                 playing?.uri == selected.uri &&
                 playing?.artworkPath == null &&
@@ -481,7 +526,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         isArtist: isArtist,
         onPlay: playPlaylist,
         onPlayTrack: play,
-        onLoadArtwork: NativeBridge.loadArtwork,
+        onLoadArtwork: loadArtwork,
       ),
     ));
   }
@@ -501,7 +546,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
     if (queue.isEmpty) return;
     final diagnosticsWatch = Stopwatch()..start();
-    final boundedQueue = limitPlaybackQueue(queue, index);
+    final uniqueQueue = deduplicatePlaybackQueue(queue, index);
+    final boundedQueue = limitPlaybackQueue(uniqueQueue.items, uniqueQueue.index);
     final playbackQueue = boundedQueue.items;
     final startIndex = boundedQueue.index;
     final selected = playbackQueue[startIndex];
@@ -795,7 +841,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             onPlayQueueItem: (index) => playItems(
               currentQueue, index, playlist: playingPlaylist,
             ),
-            onLoadArtwork: NativeBridge.loadArtwork,
+            onLoadArtwork: loadArtwork,
             onRemoveQueueItem: removeQueueItem,
             onMoveQueueItem: moveQueueItem,
           );
@@ -824,11 +870,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final tracksByUri = <String, MusicTrack>{for (final track in tracks) track.uri: track};
     final recentTracks = recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: recentTracks, onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: recentTracks, onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
       SearchScreen(
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onAddToQueue: addToQueue,
-        onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
+        onLoadArtwork: loadArtwork, onExplore: openLibraryShortcut,
       ),
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
       SettingsScreen(
