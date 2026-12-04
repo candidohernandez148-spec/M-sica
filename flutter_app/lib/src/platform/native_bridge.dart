@@ -17,11 +17,15 @@ class NativeBridge {
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
   static Future<void> resume() => _channel.invokeMethod<void>('resume');
   static Future<Set<String>> loadFavorites() async {
-    final prefs = await SharedPreferences.getInstance();
-    return (prefs.getStringList('favorite_uris') ?? <String>[]).toSet();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getStringList('favorite_uris') ?? <String>[]).toSet();
+    } catch (_) { return <String>{}; }
   }
   static Future<void> saveFavorites(Set<String> favorites) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('favorite_uris', favorites.toList());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('favorite_uris', favorites.toList());
+    } catch (_) { }
   }
 }
