@@ -33,6 +33,21 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.error("scan_failed", error.message, null) }
                     }
                 }
+                "playQueue" -> {
+                    val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
+                    if (uris.isEmpty()) { result.error("empty_queue", "La cola está vacía", null) }
+                    else {
+                        val intent = Intent(this, MusicaPlaybackService::class.java).apply {
+                            action = MusicaPlaybackService.PLAY
+                            putStringArrayListExtra("uris", uris)
+                            putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
+                            putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
+                            putExtra("index", call.argument<Int>("index") ?: 0)
+                        }
+                        startForegroundService(intent)
+                        result.success(null)
+                    }
+                }
                 "play" -> {
                     val raw = call.argument<String>("uri")
                     if (raw.isNullOrBlank()) result.error("invalid_uri", "URI vacía", null)
