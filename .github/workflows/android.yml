@@ -10,11 +10,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.app-version.outputs.name }}
     defaults:
       run:
         working-directory: flutter_app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,11 +30,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-      - name: Install NDK and cargo-ndk
+      - name: Install Android NDK and cargo-ndk
+        shell: bash
         run: |
           yes | sdkmanager "ndk;27.0.12077973"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
+      - name: Calculate app version
+        id: app-version
+        shell: bash
+        run: |
+          UPDATE_COUNT="$(git rev-list --count HEAD)"
+          VERSION_CODE="$((2000 + UPDATE_COUNT))"
+          VERSION_NAME="2.0.$UPDATE_COUNT"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
       - name: Test Rust engine
         run: cargo test --manifest-path rust/Cargo.toml
       - name: Build Rust Android libraries
@@ -38,11 +53,80 @@ jobs:
       - name: Install Flutter packages
         run: flutter pub get
       - name: Analyze and test Flutter
-        run: flutter analyze && flutter test
+        run: |
+          flutter analyze
+          flutter test
       - name: Build debug APK
         run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Musica-flutter-debug-apk
+          name: Musica-debug-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+      - name: Decode release keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Faltan los secretos de firma. No se publicará un APK sin firmar."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/musica-release.jks"
+          test -s "$RUNNER_TEMP/musica-release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/musica-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: flutter build apk --release
+      - name: Verify and rename release APK
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -s "$APK"
+          "$SIGNER" verify --verbose --print-certs "$APK"
+          cp "$APK" "build/app/outputs/flutter-apk/Musica-$APP_VERSION_NAME-release.apk"
+      - name: Upload signed release APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Musica-release-${{ steps.app-version.outputs.name }}
+          path: flutter_app/build/app/outputs/flutter-apk/Musica-${{ steps.app-version.outputs.name }}-release.apk
+          if-no-files-found: error
+  publish-release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Musica-release-${{ needs.build.outputs.version }}
+          path: dist
+      - name: Publish APK and Spanish release notes
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ github.token }}
+          tag_name: ${{ needs.build.outputs.version }}
+          name: Música v${{ needs.build.outputs.version }}
+          body: |
+            ## Música · Nueva versión
+            - Aplicación Flutter con integración nativa Kotlin y motor Rust.
+            - Reproductor local Android basado en Media3.
+            - APK firmado para Android 8.1 o superior.
+            - La disponibilidad de funciones avanzadas se detalla en el README.
+          files: dist/Musica-${{ needs.build.outputs.version }}-release.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          draft: false
+          prerelease: false
