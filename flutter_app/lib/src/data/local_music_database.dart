@@ -53,21 +53,38 @@ class LocalMusicDatabase {
     return db;
   }
 
+  /// Reconciles SQLite with one complete SAF snapshot. Removed files disappear
+  /// from the library while favorites, recents and playlist definitions remain
+  /// intact; their URI references can be restored if a file is added again.
   Future<void> saveLibrary(List<MusicTrack> tracks) async {
     final db = await database;
-    final batch = db.batch();
     final now = DateTime.now().millisecondsSinceEpoch;
-    for (final track in tracks) {
-      if (track.uri.isEmpty) continue;
-      batch.insert('tracks', {
-        'uri': track.uri, 'title': track.title, 'artist': track.artist,
-        'album': track.album, 'duration_ms': track.durationMs,
-        'format': track.format, 'year': track.year, 'genre': track.genre,
-        'album_artist': track.albumArtist, 'track_number': track.trackNumber,
-        'artwork_path': track.artworkPath, 'updated_at': now,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    }
-    await batch.commit(noResult: true);
+    await db.transaction((txn) async {
+      await txn.execute('''
+        CREATE TEMP TABLE IF NOT EXISTS scanned_track_uris (
+          uri TEXT PRIMARY KEY
+        )
+      ''');
+      await txn.delete('scanned_track_uris');
+      final batch = txn.batch();
+      for (final track in tracks) {
+        if (track.uri.isEmpty) continue;
+        batch.insert('scanned_track_uris', {'uri': track.uri},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        batch.insert('tracks', {
+          'uri': track.uri, 'title': track.title, 'artist': track.artist,
+          'album': track.album, 'duration_ms': track.durationMs,
+          'format': track.format, 'year': track.year, 'genre': track.genre,
+          'album_artist': track.albumArtist, 'track_number': track.trackNumber,
+          'artwork_path': track.artworkPath, 'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+      await txn.execute('''
+        DELETE FROM tracks
+        WHERE uri NOT IN (SELECT uri FROM scanned_track_uris)
+      ''');
+    });
   }
 
   Future<List<MusicTrack>> loadLibrary() async {
