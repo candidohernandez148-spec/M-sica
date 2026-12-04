@@ -308,4 +308,64 @@ void main() {
     }
   });
 
+  testWidgets('el escaneo incremental no espera a restaurar la sesión de reproducción', (tester) async {
+    final pendingSnapshot = Completer<Object?>();
+    final scanStarted = Completer<void>();
+    const trackData = <String, Object?>{
+      'uri': 'content://track/startup-cache',
+      'title': 'Canción en caché',
+      'artist': 'Artista local',
+      'album': 'Álbum local',
+      'durationMs': 180000,
+      'format': 'flac',
+    };
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_nativeChannel, (call) async {
+      switch (call.method) {
+        case 'hasFolder':
+          return true;
+        case 'folderInfo':
+          return <String, Object?>{'name': 'Tarjeta SD'};
+        case 'cachedLibrary':
+          return <Object?>[trackData];
+        case 'playbackSnapshot':
+          return pendingSnapshot.future;
+        case 'scanLibrary':
+          if (!scanStarted.isCompleted) scanStarted.complete();
+          return <Object?>[trackData];
+        case 'loadArtwork':
+          return null;
+        default:
+          return null;
+      }
+    });
+
+    try {
+      await tester.pumpWidget(const MusicaApp());
+      for (var frame = 0; frame < 30 && !scanStarted.isCompleted; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(scanStarted.isCompleted, isTrue,
+          reason: 'El escaneo debe comenzar aunque playbackSnapshot siga pendiente.');
+
+      await tester.tap(find.text('Biblioteca').first);
+      for (var frame = 0;
+          frame < 20 && find.text('Canción en caché').evaluate().isEmpty;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Canción en caché'), findsOneWidget);
+      expect(pendingSnapshot.isCompleted, isFalse,
+          reason: 'La biblioteca en caché debe mostrarse sin esperar la sesión.');
+
+    } finally {
+      if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(null);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_nativeChannel, null);
+    }
+  });
+
 }
