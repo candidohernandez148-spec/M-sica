@@ -670,16 +670,18 @@ class MainActivity : FlutterActivity() {
             DocumentsContract.getDocumentId(directoryUri)
         }
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
-        val projection = arrayOf(
+        val requiredColumns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        val fullProjection = requiredColumns + arrayOf(
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             DocumentsContract.Document.COLUMN_SIZE
         )
 
-        try {
-            val entries = contentResolver.query(
+        fun queryChildren(projection: Array<String>): List<SafChildEntry> {
+            return contentResolver.query(
                 childrenUri, projection, null, null, null
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
@@ -713,31 +715,49 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             } ?: throw IllegalStateException("El proveedor SAF no devolvió el listado")
-            return entries to false
-        } catch (queryError: Exception) {
-            val directory = DocumentFile.fromTreeUri(this, directoryUri)
-                ?: throw IllegalStateException("No se pudo abrir un directorio SAF", queryError)
+        }
 
+        return try {
+            queryChildren(fullProjection) to false
+        } catch (fullQueryError: Exception) {
+            // Retry without optional stat columns before using the legacy fallback.
+            // Entries from this reduced projection are safe but cannot validate cache revisions.
             try {
-                val fallback = directory.listFiles().mapNotNull { file ->
-                    val name = file.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    val mimeType = if (file.isDirectory) {
-                        DocumentsContract.Document.MIME_TYPE_DIR
-                    } else {
-                        file.type ?: return@mapNotNull null
-                    }
-                    SafChildEntry(
-                        file.uri,
-                        name,
-                        mimeType,
-                        if (file.isDirectory) 0L else file.lastModified(),
-                        if (file.isDirectory) 0L else file.length()
+                queryChildren(requiredColumns) to true
+            } catch (reducedQueryError: Exception) {
+                if (directoryUri != treeUri) {
+                    reducedQueryError.addSuppressed(fullQueryError)
+                    throw IllegalStateException(
+                        "El proveedor SAF no pudo listar una carpeta anidada",
+                        reducedQueryError
                     )
                 }
-                return fallback to true
-            } catch (fallbackError: Exception) {
-                fallbackError.addSuppressed(queryError)
-                throw IllegalStateException("No se pudo listar un directorio SAF", fallbackError)
+
+                // DocumentFile can safely list the selected tree root. Do not use
+                // fromTreeUri for nested document URIs: it resolves back to the root.
+                val root = DocumentFile.fromTreeUri(this, treeUri)
+                    ?: throw IllegalStateException("No se pudo abrir la carpeta SAF", reducedQueryError)
+                try {
+                    root.listFiles().mapNotNull { file ->
+                        val name = file.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val mimeType = if (file.isDirectory) {
+                            DocumentsContract.Document.MIME_TYPE_DIR
+                        } else {
+                            file.type ?: return@mapNotNull null
+                        }
+                        SafChildEntry(
+                            file.uri,
+                            name,
+                            mimeType,
+                            if (file.isDirectory) 0L else file.lastModified(),
+                            if (file.isDirectory) 0L else file.length()
+                        )
+                    }.let { it to true }
+                } catch (fallbackError: Exception) {
+                    fallbackError.addSuppressed(fullQueryError)
+                    fallbackError.addSuppressed(reducedQueryError)
+                    throw IllegalStateException("No se pudo listar la carpeta SAF", fallbackError)
+                }
             }
         }
     }
@@ -829,10 +849,9 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // SAF stats and metadata reads are the expensive per-file portion on
-        // removable storage. Process only 12 candidates at a time with four
-        // workers: this follows Mornye's bounded-worker approach without an
-        // unbounded queue or concurrent writes to the persisted snapshot.
+        // Directory queries already provide cached file revisions in one round-trip.
+        // Keep metadata reads bounded to 12-item batches and four workers so a
+        // cold scan cannot overwhelm slower removable-storage providers.
         for (batch in candidates.chunked(12)) {
             val batchStartedAt = android.os.SystemClock.elapsedRealtime()
             val tasks = batch.map { candidate ->
