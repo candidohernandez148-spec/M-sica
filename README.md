@@ -18,7 +18,7 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 
 - Biblioteca local limitada exclusivamente a la carpeta elegida por el usuario, incluida tarjeta SD cuando Android permite el acceso SAF; no se mezcla con otras ubicaciones.
 - Reproducción sin conexión; no se cargan archivos de audio a servidores.
-- Formatos detectados por el escáner: FLAC, MP3, ALAC, WAV, OGG, OPUS, M4A, AAC y AIFF/AIF. Media3 utiliza los extractores y decodificadores disponibles en Android para FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg, AAC y M4A con AAC. ALAC (también dentro de algunos M4A) y AIFF/AIF aún requieren integrar y validar un decodificador adicional; detección no significa reproducción garantizada.
+- Formatos detectados por el escáner: FLAC, MP3, ALAC, WAV, OGG, OPUS, M4A, AAC y AIFF/AIF. Media3 utiliza los extractores y decodificadores disponibles en Android para FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg, AAC y M4A con AAC. Se integra el decodificador FFmpeg de Media3 para ALAC dentro de M4A/MP4. Un extractor propio reproduce AIFF/AIF con PCM entero sin comprimir y AIFC PCM `NONE`, `twos` o `sowt`; no incluye códecs AIFC comprimidos. La detección no garantiza reproducción para archivos dañados o variantes no compatibles.
 - Sin cuentas, anuncios, streaming, descargas de música, listas M3U/M3U8 ni letras LRC externas.
 - En FLAC, las letras se leen desde comentarios Vorbis incrustados (`SYNCEDLYRICS`, `SYNCED LYRICS`, `LYRICS`, `UNSYNCEDLYRICS`). En MP3, el parser ID3v2 lee `USLT` y `SYLT`; las letras sincronizadas se convierten a marcas de tiempo LRC internas y se resaltan durante la reproducción. No se consultan fuentes externas ni se escanean archivos LRC separados. La compatibilidad se debe confirmar con muestras reales en CI y dispositivo.
 - Internet se reservará para funciones complementarias opcionales, nunca como requisito para reproducir música local.
@@ -32,7 +32,7 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 
 ## Requisitos y compilación
 
-Se requiere Flutter estable, JDK 17, Android SDK/NDK y Rust con targets Android. Desde el directorio flutter_app:
+Se requiere Flutter estable, JDK 17, Android SDK/NDK, CMake, Rust con targets Android y FFmpeg 6.0. Para compilar el decodificador Media3 FFmpeg, clona Media3 1.11.1 en `flutter_app/media3`, clona FFmpeg `release/6.0` en `media3/libraries/decoder_ffmpeg/src/main/jni/ffmpeg` y ejecuta el script `build_ffmpeg.sh` con tu NDK y los decodificadores `alac aac mp3 flac opus vorbis`. GitHub Actions automatiza estos pasos.
 
 ```bash
 flutter pub get
@@ -44,7 +44,7 @@ cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src
 flutter build apk --debug
 ```
 
-GitHub Actions ejecuta las pruebas Rust, análisis y pruebas Flutter, compila la biblioteca Rust para Android y construye el APK de depuración. El APK de esta migración todavía requiere pruebas en dispositivo físico, especialmente selección de carpeta SD, reproducción de FLAC, notificación, controles de bloqueo y consumo de memoria.
+GitHub Actions ejecuta pruebas Rust, análisis y pruebas Flutter, pruebas JVM del parser ID3, compila FFmpeg y Rust para Android y construye APK Debug y Release firmado en eventos autorizados. El APK de esta migración todavía requiere pruebas en dispositivo físico, especialmente selección de carpeta SD, reproducción de FLAC, notificación, controles de bloqueo y consumo de memoria.
 
 ## Repositorio
 
