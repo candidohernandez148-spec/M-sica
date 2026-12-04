@@ -16,13 +16,76 @@ import 'screens/now_playing_screen.dart';
 
 class MusicaApp extends StatelessWidget {
   const MusicaApp({super.key});
-  @override Widget build(BuildContext context) => MaterialApp(
-    title: 'Música', debugShowCheckedModeBanner: false,
-    theme: ThemeData(useMaterial3: true, brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF101114),
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFB6A0E8), brightness: Brightness.dark),
-      cardTheme: CardThemeData(color: const Color(0xFF1B1D22), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
-    home: const _Shell(),
-  );
+  @override Widget build(BuildContext context) {
+    const background = Color(0xFF090A0C);
+    const surface = Color(0xFF15171B);
+    const elevated = Color(0xFF202329);
+    const accent = Color(0xFFB9A5E8);
+    final scheme = const ColorScheme.dark(
+      primary: accent,
+      onPrimary: Color(0xFF17131F),
+      secondary: Color(0xFFD7D0E7),
+      onSecondary: Color(0xFF17151B),
+      surface: surface,
+      onSurface: Color(0xFFF5F4F7),
+      surfaceContainer: surface,
+      surfaceContainerHigh: elevated,
+      onSurfaceVariant: Color(0xFFA6A4AD),
+      outline: Color(0xFF34363D),
+      error: Color(0xFFFF8D9A),
+    );
+    return MaterialApp(
+      title: 'Música',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: scheme,
+        scaffoldBackgroundColor: background,
+        canvasColor: background,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: background,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: false,
+          titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.5, color: Color(0xFFF5F4F7)),
+        ),
+        cardTheme: CardThemeData(
+          color: surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          height: 66,
+          backgroundColor: background,
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: Color(0xFF302A3D),
+          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
+        chipTheme: ChipThemeData(
+          backgroundColor: surface,
+          selectedColor: const Color(0xFF302A3D),
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
+          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: surface,
+          hintStyle: const TextStyle(color: Color(0xFF85838D)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: accent, width: 1)),
+        ),
+        sliderTheme: const SliderThemeData(trackHeight: 3, overlayShape: RoundSliderOverlayShape(overlayRadius: 16)),
+        dividerTheme: const DividerThemeData(color: Color(0xFF292B31), thickness: .7, space: 1),
+      ),
+      home: const _Shell(),
+    );
+  }
 }
 class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
 class _ShellState extends State<_Shell> {
@@ -389,12 +452,13 @@ class _ShellState extends State<_Shell> {
       ),
     ];
     return Scaffold(
-      appBar: tab == 0 ? AppBar(title: const Text('MÚSICA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))) : null,
+      appBar: null,
       body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         if (playing != null) Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
           child: Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
             clipBehavior: Clip.antiAlias,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               LinearProgressIndicator(
@@ -408,13 +472,13 @@ class _ShellState extends State<_Shell> {
               InkWell(
                 onTap: openNowPlaying,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(9, 6, 5, 6),
+                  padding: const EdgeInsets.fromLTRB(8, 6, 5, 6),
                   child: Row(children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: playing!.artworkPath == null
                           ? Container(
-                              width: 42, height: 42,
+                              width: 44, height: 44,
                               color: const Color(0xFF292631),
                               child: const Icon(Icons.album, color: Color(0xFFB6A0E8)))
                           : Image.file(
