@@ -175,7 +175,8 @@ internal class AiffExtractor : Extractor {
                     track?.durationUs(durationUs)
                     foundCommon = true
                     val remaining = chunkSize - bytesToRead
-                    if (remaining > 0) input.skipFully(remaining + (chunkSize and 1L))
+                    if (remaining > 0) input.skipFully(remaining)
+                    if (chunkSize and 1L != 0L) input.skipFully(1L)
                 }
                 "SSND" -> {
                     if (!foundCommon || chunkSize < 8L) {
@@ -190,7 +191,8 @@ internal class AiffExtractor : Extractor {
                     dataRemaining = chunkSize - 8L - offset
                     dataEnd = dataStart + dataRemaining
                     targetSampleBytes = maxOf(bytesPerFrame, sampleRate * bytesPerFrame / 10)
-                    output?.seekMap(AiffSeekMap(dataStart, totalFrames, bytesPerFrame, sampleRate))
+                    val seekableFrames = minOf(totalFrames, dataRemaining / bytesPerFrame)
+                    output?.seekMap(AiffSeekMap(dataStart, seekableFrames, bytesPerFrame, sampleRate))
                     initialized = true
                     return
                 }
