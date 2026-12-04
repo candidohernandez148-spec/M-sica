@@ -132,7 +132,11 @@ class MainActivity : FlutterActivity() {
             contentResolver.takePersistableUriPermission(
                 uri, data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-            prefs.edit().putString("tree_uri", uri.toString()).apply()
+            val previousTree = prefs.getString("tree_uri", null)
+            prefs.edit().apply {
+                if (previousTree != uri.toString()) remove("tracks_cache")
+                putString("tree_uri", uri.toString())
+            }.apply()
             callback?.success(true)
         } catch (error: Exception) {
             callback?.error("permission_failed", error.message, null)
