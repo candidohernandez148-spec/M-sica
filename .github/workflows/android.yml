@@ -77,7 +77,9 @@ jobs:
       - name: Build Rust Android libraries
         run: cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release
       - name: Install Flutter packages
-        run: flutter pub get
+        run: |
+          flutter pub get
+          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       # Cada suite corre por separado y guarda el log completo, diagnóstico y código de salida.
