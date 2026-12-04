@@ -369,6 +369,40 @@ class _ShellState extends State<_Shell> {
     DiagnosticsService.instance.record('completed', operation: 'playItems', durationMs: diagnosticsWatch.elapsedMilliseconds,
       details: <String, Object?>{'queueSize': queue.length});
   }
+  Future<void> removeQueueItem(int index) async {
+    if (index < 0 || index >= currentQueue.length || currentQueue.length <= 1) return;
+    final currentUri = playing?.uri;
+    final currentIndex = currentQueue.indexWhere((item) => item.uri == currentUri);
+    if (index == currentIndex || currentIndex < 0) return;
+    final nextQueue = List<MusicTrack>.from(currentQueue)..removeAt(index);
+    final nextIndex = currentIndex > index ? currentIndex - 1 : currentIndex;
+    await NativeBridge.updateQueue(nextQueue, nextIndex, positionMs,
+      playWhenReady: !paused, shuffleEnabled: shuffleEnabled, repeatMode: repeatMode);
+    if (!mounted) return;
+    setState(() {
+      currentQueue = nextQueue;
+      playing = nextQueue[nextIndex];
+    });
+    playbackRevision.value++;
+  }
+
+  Future<void> moveQueueItem(int from, int to) async {
+    if (from < 0 || from >= currentQueue.length || to < 0 || to >= currentQueue.length || from == to) return;
+    final nextQueue = List<MusicTrack>.from(currentQueue);
+    final moved = nextQueue.removeAt(from);
+    nextQueue.insert(to, moved);
+    final currentIndex = nextQueue.indexWhere((item) => item.uri == playing?.uri);
+    if (currentIndex < 0) return;
+    await NativeBridge.updateQueue(nextQueue, currentIndex, positionMs,
+      playWhenReady: !paused, shuffleEnabled: shuffleEnabled, repeatMode: repeatMode);
+    if (!mounted) return;
+    setState(() {
+      currentQueue = nextQueue;
+      playing = nextQueue[currentIndex];
+    });
+    playbackRevision.value++;
+  }
+
   Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
     if (currentQueue.isNotEmpty) {
@@ -489,6 +523,8 @@ class _ShellState extends State<_Shell> {
             onPlayQueueItem: (index) => playItems(
               currentQueue, index, playlist: playingPlaylist,
             ),
+            onRemoveQueueItem: removeQueueItem,
+            onMoveQueueItem: moveQueueItem,
           );
         },
       ),
