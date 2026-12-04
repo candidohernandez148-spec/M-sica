@@ -213,85 +213,177 @@ class _AppUpdatesPanelState extends State<AppUpdatesPanel> {
     final updateAvailable = _release != null &&
         _compareVersions(_release!.version, _installedVersion) > 0;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
-          leading: const _UpdateIcon(Icons.info_outline_rounded),
-          title: const Text('Repositorio de música', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: const Text(_repositoryUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: const Icon(Icons.open_in_new_rounded, color: Color(0xFFA6A4AD), size: 19),
-          onTap: () => launchUrl(Uri.parse(_repositoryUrl), mode: LaunchMode.externalApplication),
+        _brandHeader(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 3),
+          child: Row(children: [
+            const Expanded(child: Text('Tu música, siempre contigo',
+              style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700))),
+            _versionPill('v' + _installedVersion),
+          ]),
         ),
-        const Divider(height: 1, indent: 64, endIndent: 14, color: Color(0xFF292B31)),
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
-          leading: const _UpdateIcon(Icons.system_update_alt_rounded),
-          title: const Text('Actualizaciones', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text('Instalada: v$_installedVersion\nSolo versiones estables publicadas desde main.'),
+        _repositoryRow(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(colors: [
+                Color(0xFF7A35FF), Color(0xFF385BFF), Color(0xFF079EEB),
+              ]),
+            ),
+            child: ElevatedButton.icon(
+              onPressed: _checking || _downloading ? null : _checkForUpdates,
+              icon: _checking
+                ? const SizedBox(width: 17, height: 17,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.sync_rounded, size: 20),
+              label: Text(_checking ? 'Comprobando…' : 'Buscar actualizaciones'),
+              style: ElevatedButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: Colors.transparent,
+                disabledBackgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
         ),
         if (_status != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(15, 0, 15, 10),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(_status!, style: const TextStyle(color: Color(0xFFA6A4AD), fontSize: 12)),
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(_status!,
+              style: const TextStyle(color: Color(0xFFA8AEC5), fontSize: 12, height: 1.4)),
           ),
         if (_release != null && updateAvailable)
           Padding(
-            padding: const EdgeInsets.fromLTRB(15, 0, 15, 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${_release!.name} · v${_release!.version}',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-              if (_release!.notes.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(_release!.notes, maxLines: 4, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xFFA6A4AD), fontSize: 12)),
-              ],
-            ]),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: const Color(0xFF20213A),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: Colors.white.withValues(alpha: .08)),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_release!.name + ' · v' + _release!.version,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                if (_release!.notes.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(_release!.notes, maxLines: 4, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFFA8AEC5), fontSize: 11, height: 1.35)),
+                ],
+                const SizedBox(height: 10),
+                SizedBox(width: double.infinity, child: FilledButton.icon(
+                  onPressed: _downloading ? null : _downloadAndInstall,
+                  icon: const Icon(Icons.download_rounded, size: 17),
+                  label: const Text('Descargar e instalar'),
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF292D53)),
+                )),
+              ]),
+            ),
           ),
         if (_downloading)
           Padding(
-            padding: const EdgeInsets.fromLTRB(15, 0, 15, 10),
-            child: LinearProgressIndicator(value: _progress),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
-          child: Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _checking || _downloading ? null : _checkForUpdates,
-                icon: _checking
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Buscar actualizaciones'),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: LinearProgressIndicator(value: _progress, minHeight: 5,
+                backgroundColor: Colors.white12,
+                valueColor: const AlwaysStoppedAnimation(Color(0xFF19D9FF))),
             ),
-            if (updateAvailable) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _downloading ? null : _downloadAndInstall,
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Descargar e instalar'),
-                ),
-              ),
-            ],
-            if (_downloadedApk != null && !updateAvailable) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _installDownloaded(_downloadedApk!),
-                  icon: const Icon(Icons.install_mobile_rounded, size: 18),
-                  label: const Text('Instalar'),
-                ),
-              ),
-            ],
+          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 2, 16, 14),
+          child: Row(children: [
+            Icon(Icons.rocket_launch_rounded, color: Color(0xFFE52BDF), size: 19),
+            SizedBox(width: 9),
+            Expanded(child: Text('Versiones estables publicadas desde main',
+              style: TextStyle(color: Color(0xFFA8AEC5), fontSize: 11))),
           ]),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 13),
+          child: Center(child: Text.rich(TextSpan(children: [
+            TextSpan(text: 'Desarrollado con ', style: TextStyle(color: Color(0xFFA8AEC5), fontSize: 11)),
+            TextSpan(text: '♥', style: TextStyle(color: Color(0xFFE52BDF), fontSize: 12)),
+            TextSpan(text: ' por Candido Hernandez', style: TextStyle(color: Colors.white70, fontSize: 11)),
+          ]))),
         ),
       ],
     );
   }
+
+  Widget _brandHeader() => Container(
+    height: 176,
+    decoration: const BoxDecoration(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+        colors: [Color(0xFF080B18), Color(0xFF10103A), Color(0xFF210B39)]),
+    ),
+    child: Stack(children: [
+      Positioned(right: -32, top: -68, child: Container(width: 190, height: 190,
+        decoration: BoxDecoration(shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFF19D9FF).withValues(alpha: .16))))),
+      Positioned(left: -42, bottom: -96, child: Container(width: 230, height: 180,
+        decoration: BoxDecoration(shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFFE52BDF).withValues(alpha: .18))))),
+      Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 92, height: 92, padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(27),
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF19D9FF), Color(0xFF7A35FF), Color(0xFFE52BDF)]),
+            boxShadow: [BoxShadow(color: const Color(0xFF7A35FF).withValues(alpha: .36),
+              blurRadius: 28, spreadRadius: 1)]),
+          child: Container(decoration: BoxDecoration(color: const Color(0xFF080B18),
+            borderRadius: BorderRadius.circular(25)),
+            child: const Icon(Icons.music_note_rounded, size: 62, color: Colors.white))),
+        const SizedBox(height: 10),
+        const Text('Música', style: TextStyle(color: Colors.white, fontSize: 27,
+          fontWeight: FontWeight.w800, letterSpacing: -.7)),
+        const SizedBox(height: 2),
+        const Text('REPRODUCTOR LOCAL', style: TextStyle(color: Color(0xFFB8C3E5),
+          fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 2.4)),
+      ])),
+    ]),
+  );
+
+  Widget _versionPill(String value) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+    decoration: BoxDecoration(color: const Color(0xFF252641),
+      borderRadius: BorderRadius.circular(30),
+      border: Border.all(color: Colors.white.withValues(alpha: .08))),
+    child: Text(value, style: const TextStyle(color: Colors.white,
+      fontSize: 11, fontWeight: FontWeight.w700)),
+  );
+
+  Widget _repositoryRow() => InkWell(
+    onTap: () => launchUrl(Uri.parse(_repositoryUrl), mode: LaunchMode.externalApplication),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+      child: Row(children: [
+        Container(width: 39, height: 39,
+          decoration: BoxDecoration(color: const Color(0xFF252641),
+            borderRadius: BorderRadius.circular(13)),
+          child: const Icon(Icons.code_rounded, color: Color(0xFFB7A5FF), size: 21)),
+        const SizedBox(width: 11),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Repositorio oficial', style: TextStyle(color: Colors.white,
+            fontSize: 13, fontWeight: FontWeight.w700)),
+          SizedBox(height: 3),
+          Text('github.com/candidohernandez148-spec/M-sica', maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Color(0xFF19D9FF), fontSize: 10)),
+        ])),
+        const SizedBox(width: 7),
+        const Icon(Icons.open_in_new_rounded, color: Color(0xFFA8AEC5), size: 18),
+      ]),
+    ),
+  );
 }
 
 class _UpdateIcon extends StatelessWidget {
