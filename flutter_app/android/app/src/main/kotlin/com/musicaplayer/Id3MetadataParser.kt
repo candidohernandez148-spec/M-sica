@@ -51,7 +51,7 @@ internal object Id3MetadataParser {
             }
             if (frameSize <= 0 || frameSize > body.size - offset - frameHeaderSize) break
             val frameStart = offset + frameHeaderSize
-            val frame = body.copyOfRange(frameStart, frameStart + frameSize)
+            var frame = body.copyOfRange(frameStart, frameStart + frameSize)
             offset = frameStart + frameSize
 
             if (major >= 3) {
@@ -59,6 +59,15 @@ internal object Id3MetadataParser {
                 if ((major == 3 && formatFlags and 0xc0 != 0) ||
                     (major == 4 && formatFlags and 0x0c != 0)
                 ) continue
+                var prefixBytes = 0
+                if (major == 3 && formatFlags and 0x20 != 0) prefixBytes++
+                if (major == 4) {
+                    if (formatFlags and 0x40 != 0) prefixBytes++
+                    if (formatFlags and 0x02 != 0) frame = removeUnsynchronization(frame)
+                    if (formatFlags and 0x01 != 0) prefixBytes += 4
+                }
+                if (prefixBytes > frame.size) continue
+                if (prefixBytes > 0) frame = frame.copyOfRange(prefixBytes, frame.size)
             }
 
             when (frameId) {
