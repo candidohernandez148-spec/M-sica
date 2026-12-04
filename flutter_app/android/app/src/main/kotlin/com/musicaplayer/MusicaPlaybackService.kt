@@ -124,6 +124,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 if (uris.isEmpty()) {
                     active.pause()
                     active.clearMediaItems()
+                    getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().remove(SESSION_KEY).apply()
                 } else {
                     val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
                     val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
