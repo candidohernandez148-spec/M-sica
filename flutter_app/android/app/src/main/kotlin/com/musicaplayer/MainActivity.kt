@@ -88,6 +88,14 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                "seekTo" -> {
+                    val position = call.argument<Number>("positionMs")?.toLong()?.coerceAtLeast(0L) ?: 0L
+                    startService(Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.SEEK
+                        putExtra("positionMs", position)
+                    })
+                    result.success(null)
+                }
                 "pause", "resume" -> {
                     val action = if (call.method == "pause") MusicaPlaybackService.PAUSE else MusicaPlaybackService.RESUME
                     startService(Intent(this, MusicaPlaybackService::class.java).setAction(action))
