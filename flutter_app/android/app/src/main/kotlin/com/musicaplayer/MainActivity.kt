@@ -280,7 +280,9 @@ class MainActivity : FlutterActivity() {
                 "queue" to queue,
                 "index" to snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex),
                 "positionMs" to snapshot.optLong("positionMs", 0L).coerceAtLeast(0L),
-                "playWhenReady" to snapshot.optBoolean("playWhenReady", false)
+                "playWhenReady" to snapshot.optBoolean("playWhenReady", false),
+                "shuffleEnabled" to snapshot.optBoolean("shuffleEnabled", false),
+                "repeatMode" to snapshot.optInt("repeatMode", 0)
             )
         } catch (_: Exception) {
             null
