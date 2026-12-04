@@ -213,7 +213,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       await tester.tap(find.byIcon(Icons.library_music_outlined));
-      await tester.pumpAndSettle();
+      // The app has a periodic playback poll; advance a bounded amount of
+      // fake time instead of waiting for every animation to settle.
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
       expect(find.text('Canción de prueba'), findsOneWidget);
 
       await tester.tap(find.text('Canción de prueba'));
@@ -226,7 +230,9 @@ void main() {
       expect(find.text('Canción de prueba'), findsWidgets);
 
       finishPlay.complete();
-      await tester.pumpAndSettle();
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
     } finally {
       if (!finishPlay.isCompleted) finishPlay.complete();
       await tester.pumpWidget(const SizedBox.shrink());
