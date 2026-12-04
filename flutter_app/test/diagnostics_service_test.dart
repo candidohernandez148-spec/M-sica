@@ -12,6 +12,11 @@ void main() {
     final diagnostics = DiagnosticsService.instance;
     await diagnostics.initialize();
     diagnostics.record('completed', operation: 'scanLibrary', durationMs: 1250);
+    diagnostics.record('completed', operation: 'miniPlayerVisible', durationMs: 16,
+      details: <String, Object?>{'queueSize': 399});
+    diagnostics.record('completed', operation: 'openFullPlayer', durationMs: 28);
+    diagnostics.record('completed', operation: 'miniPlayerToggle', durationMs: 12);
+    diagnostics.record('completed', operation: 'fullPlayerArtwork', durationMs: 42);
     diagnostics.captureError(
       StateError('test failure'),
       StackTrace.current,
@@ -30,6 +35,11 @@ void main() {
     )) as Map<String, dynamic>;
     expect(report['report'], contains('diagnóstico'));
     expect(report['summaryByOperation']['scanLibrary']['averageMs'], 1250);
+    expect(report['summaryByOperation']['miniPlayerVisible']['averageMs'], 16);
+    expect(report['summaryByOperation']['miniPlayerVisible']['calls'], 1);
+    expect(report['summaryByOperation']['openFullPlayer']['averageMs'], 28);
+    expect(report['summaryByOperation']['miniPlayerToggle']['averageMs'], 12);
+    expect(report['summaryByOperation']['fullPlayerArtwork']['averageMs'], 42);
     expect(report['lastNativeScan']['durationMs'], 24814);
     expect(report['lastNativeScan']['audioFilesVisited'], 399);
     expect(report['lastNativeScan']['metadataReads'], 399);
