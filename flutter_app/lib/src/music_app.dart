@@ -87,6 +87,21 @@ class _ShellState extends State<_Shell> {
     setState(() => playlists = next);
     await NativeBridge.savePlaylists(next);
   }
+  Future<void> renamePlaylist(String oldName, String newName) async {
+    final clean = newName.trim();
+    if (clean.isEmpty || (clean != oldName && playlists.containsKey(clean))) return;
+    final next = <String, List<String>>{};
+    for (final entry in playlists.entries) {
+      next[entry.key == oldName ? clean : entry.key] = List<String>.from(entry.value);
+    }
+    setState(() => playlists = next);
+    await NativeBridge.savePlaylists(next);
+  }
+  Future<void> deletePlaylist(String name) async {
+    final next = Map<String, List<String>>.from(playlists)..remove(name);
+    setState(() => playlists = next);
+    await NativeBridge.savePlaylists(next);
+  }
   Future<void> toggleFavorite(MusicTrack track) async {
     final next = Set<String>.from(favorites);
     if (!next.add(track.uri)) next.remove(track.uri);
@@ -342,10 +357,22 @@ class _ShellState extends State<_Shell> {
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist),
       SettingsScreen(
         hasFolder: hasFolder,
         onChooseFolder: chooseFolder,
+        shuffleEnabled: shuffleEnabled,
+        repeatMode: repeatMode,
+        onShuffleChanged: (enabled) async {
+          await NativeBridge.setShuffle(enabled);
+          if (mounted) setState(() => shuffleEnabled = enabled);
+          playbackRevision.value++;
+        },
+        onRepeatChanged: (mode) async {
+          await NativeBridge.setRepeatMode(mode);
+          if (mounted) setState(() => repeatMode = mode);
+          playbackRevision.value++;
+        },
         onRescan: () => refresh(forceScan: true),
         onCopyDiagnostics: () async {
           final native = await NativeBridge.diagnosticsSnapshot();
