@@ -48,6 +48,7 @@ class NativeBridge {
         'uris': tracks.map((t) => t.uri).toList(),
         'titles': tracks.map((t) => t.title).toList(),
         'artists': tracks.map((t) => t.artist).toList(),
+        'albums': tracks.map((t) => t.album).toList(),
         'index': startIndex,
       }));
   // Coalesce concurrent requests for the same track. Rebuilding Home, Search,
