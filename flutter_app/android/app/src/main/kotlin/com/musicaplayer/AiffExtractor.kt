@@ -60,7 +60,6 @@ internal class AiffExtractor : Extractor {
     override fun init(output: ExtractorOutput) {
         this.output = output
         track = output.track(0, C.TRACK_TYPE_AUDIO)
-        output.endTracks()
     }
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
@@ -202,6 +201,7 @@ internal class AiffExtractor : Extractor {
                     val seekableFrames = minOf(totalFrames, dataRemaining / bytesPerFrame)
                     durationUs = Util.scaleLargeTimestamp(seekableFrames, C.MICROS_PER_SECOND, sampleRate.toLong())
                     track?.durationUs(durationUs)
+                    output?.endTracks()
                     output?.seekMap(AiffSeekMap(dataStart, seekableFrames, bytesPerFrame, sampleRate))
                     initialized = true
                     return
