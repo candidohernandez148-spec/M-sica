@@ -27,7 +27,7 @@ printf '%s\n' "$test_status" > "$status_file"
 
 {
   echo "## $suite"
-  echo "- Archivo: `$test_file`"
+  echo "- Archivo: \`$test_file\`"
   echo "- Resultado: **$result** (código $test_status)"
   if [ "$result" != "PASS" ]; then
     echo
