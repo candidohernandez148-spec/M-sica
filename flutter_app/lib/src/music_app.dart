@@ -298,34 +298,86 @@ class _ShellState extends State<_Shell> {
       appBar: tab == 0 ? AppBar(title: const Text('MÚSICA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))) : null,
       body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (playing != null) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Card(child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-          ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-            child: LinearProgressIndicator(
-              value: playing!.durationMs > 0
-                ? (positionMs / playing!.durationMs).clamp(0.0, 1.0)
-                : null,
-              minHeight: 2,
-              backgroundColor: Colors.white12,
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
-            )),
-          ListTile(
-          onTap: openNowPlaying,
-          leading: playing!.artworkPath == null
-            ? const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34)
-            : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(playing!.artworkPath!), width: 44, height: 44, fit: BoxFit.cover)),
-          title: Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            IconButton(tooltip: 'Letras incrustadas', onPressed: showLyrics, icon: const Icon(Icons.lyrics_outlined)),
-            IconButton(tooltip: 'Anterior', onPressed: () => skipTrack(-1), icon: const Icon(Icons.skip_previous)),
-            IconButton(tooltip: paused ? 'Reanudar' : 'Pausar', onPressed: togglePlayback, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
-            IconButton(tooltip: 'Siguiente', onPressed: () => skipTrack(1), icon: const Icon(Icons.skip_next)),
-          ]),
+        if (playing != null) Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              LinearProgressIndicator(
+                value: playing!.durationMs > 0
+                    ? (positionMs / playing!.durationMs).clamp(0.0, 1.0)
+                    : null,
+                minHeight: 2,
+                backgroundColor: Colors.white12,
+                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
+              ),
+              InkWell(
+                onTap: openNowPlaying,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 6, 5, 6),
+                  child: Row(children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: playing!.artworkPath == null
+                          ? Container(
+                              width: 42, height: 42,
+                              color: const Color(0xFF292631),
+                              child: const Icon(Icons.album, color: Color(0xFFB6A0E8)))
+                          : Image.file(
+                              File(playing!.artworkPath!),
+                              width: 42, height: 42, fit: BoxFit.cover,
+                              cacheWidth: 128, cacheHeight: 128,
+                              errorBuilder: (_, __, ___) => const SizedBox(
+                                width: 42, height: 42,
+                                child: Icon(Icons.album, color: Color(0xFFB6A0E8))),
+                            ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          const SizedBox(height: 2),
+                          Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Colors.white.withValues(alpha: .62), fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Anterior',
+                      onPressed: () => skipTrack(-1),
+                      icon: const Icon(Icons.skip_previous_rounded, size: 22),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                      padding: EdgeInsets.zero,
+                      tooltip: paused ? 'Reanudar' : 'Pausar',
+                      onPressed: togglePlayback,
+                      icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 25),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Siguiente',
+                      onPressed: () => skipTrack(1),
+                      icon: const Icon(Icons.skip_next_rounded, size: 22),
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
         ),
-        ]))),
-        NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v), destinations: const [
+        NavigationBar(
+          height: 66,
+          selectedIndex: tab,
+          onDestinationSelected: (v) => setState(() => tab = v),
+          destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
           NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
           NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Biblioteca'),
