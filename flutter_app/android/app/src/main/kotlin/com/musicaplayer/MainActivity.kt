@@ -77,6 +77,7 @@ class MainActivity : FlutterActivity() {
                             putStringArrayListExtra("uris", uris)
                             putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
                             putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
+                            putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
                             putExtra("index", call.argument<Int>("index") ?: 0)
                         }
                         startForegroundService(intent)
@@ -226,7 +227,8 @@ class MainActivity : FlutterActivity() {
                 mapOf(
                     "uri" to uri,
                     "title" to item.optString("title", "Música"),
-                    "artist" to item.optString("artist", "Artista desconocido")
+                    "artist" to item.optString("artist", "Artista desconocido"),
+                    "album" to item.optString("album", "Álbum desconocido")
                 )
             }
             if (queue.isEmpty()) null else mapOf(
