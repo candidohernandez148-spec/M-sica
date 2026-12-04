@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:musica/src/music_app.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
+import 'package:musica/src/screens/collection_detail_screen.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -45,4 +46,32 @@ void main() {
     expect(receivedQueue, hasLength(2));
     expect(receivedQueue!.map((track) => track.title), ['Primera', 'Segunda']);
   });
+  testWidgets('La carátula de una colección se solicita una sola vez al reconstruir', (tester) async {
+    var artworkLoads = 0;
+    const track = MusicTrack(
+      uri: 'content://track/artwork',
+      title: 'Canción',
+      artist: 'Artista',
+      album: 'Álbum',
+    );
+    final screen = CollectionDetailScreen(
+      title: 'Álbum',
+      tracks: const [track],
+      isArtist: false,
+      onPlay: (_) {},
+      onPlayTrack: (_) {},
+      onLoadArtwork: (_) async {
+        artworkLoads++;
+        return null;
+      },
+    );
+
+    await tester.pumpWidget(MaterialApp(home: screen));
+    await tester.pump();
+    await tester.pumpWidget(MaterialApp(home: screen));
+    await tester.pump();
+
+    expect(artworkLoads, 1);
+  });
+
 }
