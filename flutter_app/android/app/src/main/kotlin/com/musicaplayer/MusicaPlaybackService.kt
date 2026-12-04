@@ -1,6 +1,8 @@
 package com.musicaplayer
 
 import android.content.Intent
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.ExoPlayer
@@ -13,6 +15,13 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val p = ExoPlayer.Builder(this).build()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        p.setAudioAttributes(audioAttributes, true)
+        p.setHandleAudioBecomingNoisy(true)
+        p.setWakeMode(C.WAKE_MODE_LOCAL)
         player = p; session = MediaSession.Builder(this, p).build()
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
