@@ -11,6 +11,12 @@ import 'rust_engine.dart';
 
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
+  static const Set<String> _supportedAudioFormats = {
+    'flac', 'mp3', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'aif', 'aiff',
+  };
+
+  static bool _isSupportedAudioTrack(MusicTrack track) =>
+      _supportedAudioFormats.contains(track.format.trim().toLowerCase());
 
   // Cached rows must reach the UI before Dart's normalized catalog is written.
   // Serialize the background cache write with full scans so an older snapshot
@@ -46,14 +52,17 @@ class NativeBridge {
       try {
         final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
         final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
-            .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
+            .map(MusicTrack.fromMap)
+            .where((track) => track.uri.isNotEmpty && _isSupportedAudioTrack(track))
+            .toList();
         // Android's SAF cache is already durable. Rewriting the complete
         // SQLite catalog on every launch duplicates the next scan's work and
         // delays incremental reconciliation on large SD-card libraries.
         // scan() persists the authoritative snapshot after the SAF pass.
         return tracks;
       } catch (_) {
-        return LocalMusicDatabase.instance.loadLibrary();
+        final tracks = await LocalMusicDatabase.instance.loadLibrary();
+        return tracks.where(_isSupportedAudioTrack).toList();
       }
     });
 
@@ -61,7 +70,10 @@ class NativeBridge {
     'scanLibrary', () async {
       final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
       final rawRows = (rows ?? const []).whereType<Map<Object?, Object?>>()
-          .map((row) => Map<Object?, Object?>.from(row)).toList();
+          .map((row) => Map<Object?, Object?>.from(row))
+          .where((row) => _supportedAudioFormats.contains(
+              row['format']?.toString().trim().toLowerCase()))
+          .toList();
 
       // SAF/Kotlin opens the selected documents; Rust parses the embedded
       // Vorbis Comment fields. Small batches bound concurrent reads and memory.
