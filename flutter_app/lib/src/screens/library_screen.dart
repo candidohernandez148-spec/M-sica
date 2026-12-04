@@ -261,7 +261,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
-  Widget _trackTile(MusicTrack track, {String? playlistName}) => ListTile(
+  Widget _trackTile(MusicTrack track, {String? playlistName}) {
+    final tile = ListTile(
     leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
@@ -308,7 +309,35 @@ class _LibraryScreenState extends State<LibraryScreen> {
         icon: const Icon(Icons.more_vert)),
     ]),
     onTap: () => widget.onPlay(track),
-  );
+    );
+    if (widget.onAddToQueue == null) return tile;
+    return Dismissible(
+      key: ValueKey('library-add-${playlistName ?? 'library'}-${track.uri}'),
+      direction: DismissDirection.startToEnd,
+      confirmDismiss: (_) async {
+        widget.onAddToQueue?.call(track);
+        return false;
+      },
+      background: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: const Color(0xFFB6A0E8).withValues(alpha: .18),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8)),
+            SizedBox(width: 8),
+            Text('Añadir a A continuación', style: TextStyle(color: Color(0xFFB6A0E8), fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+      child: tile,
+    );
+  }
 }
 
 class _CollectionArtwork extends StatefulWidget {
