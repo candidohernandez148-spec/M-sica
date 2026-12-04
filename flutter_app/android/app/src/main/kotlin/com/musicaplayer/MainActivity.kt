@@ -22,6 +22,8 @@ class MainActivity : FlutterActivity() {
     private val requestFolder = 4107
     private var pending: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
+    // Artwork decoding is isolated so a library scan never waits behind image work.
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
@@ -51,7 +53,7 @@ class MainActivity : FlutterActivity() {
                 "loadArtwork" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
-                    else scanExecutor.execute {
+                    else artworkExecutor.execute {
                         val path = loadArtwork(uri)
                         runOnUiThread { result.success(path) }
                     }
@@ -168,6 +170,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         scanExecutor.shutdownNow()
+        artworkExecutor.shutdownNow()
         super.onDestroy()
     }
 
