@@ -211,7 +211,7 @@ fun MusicaNowPlayingReference(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = MusicaColors.text)
             }
             Text(
-                "EN REPRODUCCIÓN",
+                "REPRODUCIENDO DESDE TU BIBLIOTECA",
                 color = MusicaColors.accent,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
