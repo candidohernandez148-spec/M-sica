@@ -65,7 +65,12 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) { callback?.error("permission_failed", e.message, null) }
     }
 
-    override fun onDestroy() {\n        scanExecutor.shutdownNow()\n        super.onDestroy()\n    }\n\n    private fun scanFolder(): List<Map<String, Any>> {
+    override fun onDestroy() {
+        scanExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun scanFolder(): List<Map<String, Any>> {
         val raw = prefs.getString("tree_uri", null) ?: return emptyList()
         val root = DocumentFile.fromTreeUri(this, Uri.parse(raw)) ?: return emptyList()
         val found = mutableListOf<Map<String, Any>>()
