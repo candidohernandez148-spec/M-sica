@@ -238,6 +238,26 @@ void main() {
       expect(find.byTooltip('Pausar'), findsOneWidget);
       expect(find.text('Canción de prueba'), findsWidgets);
 
+      // Both player surfaces share the same Hero tag so artwork expands
+      // smoothly from the mini player into the full-screen player.
+      final artworkTag = const ValueKey<String>(
+        'player-artwork:content://track/instant-mini-player',
+      );
+      final miniArtwork = find.byWidgetPredicate(
+        (widget) => widget is Hero && widget.tag == artworkTag,
+      );
+      expect(miniArtwork, findsOneWidget);
+      await tester.tap(miniArtwork);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(find.text('REPRODUCIENDO DESDE'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Hero && widget.tag == artworkTag,
+        ),
+        findsOneWidget,
+      );
+
       finishPlay.complete();
       for (var frame = 0; frame < 6; frame++) {
         await tester.pump(const Duration(milliseconds: 80));
