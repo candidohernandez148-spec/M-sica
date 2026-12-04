@@ -790,7 +790,6 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
     val visibleTracks = remember(tracks, query, activeTab, favoriteUris, quickSearchFilter) {
         val normalizedQuery = if (activeTab == "Buscar") query.trim() else ""
         when {
-            normalizedQuery.isBlank() -> tracks
             quickSearchFilter.equals("Favoritos", ignoreCase = true) ->
                 tracks.filter { it.uri.toString() in favoriteUris }
             quickSearchFilter.equals("FLAC", ignoreCase = true) ->
@@ -805,6 +804,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 }
             quickSearchFilter != null ->
                 tracks.filter { it.genre?.trim()?.equals(quickSearchFilter, ignoreCase = true) == true }
+            normalizedQuery.isBlank() -> tracks
             else -> tracks.asSequence()
                 .filter { track ->
                     listOfNotNull(track.title, track.artist, track.album, track.albumArtist,
