@@ -70,6 +70,11 @@ class NativeBridge {
   static Future<Uint8List?> readFlacMetadata(String uri) =>
       DiagnosticsService.instance.measure('readFlacMetadata', () =>
         _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri}));
+  static Future<void> setShuffle(bool enabled) =>
+      _channel.invokeMethod<void>('setShuffle', {'enabled': enabled});
+  static Future<void> setRepeatMode(int mode) =>
+      _channel.invokeMethod<void>('setRepeatMode', {'mode': mode});
+
   static Future<void> pause() => DiagnosticsService.instance.measure('pausePlayback',
     () => _channel.invokeMethod<void>('pause'));
   static Future<void> resume() => DiagnosticsService.instance.measure('resumePlayback',
