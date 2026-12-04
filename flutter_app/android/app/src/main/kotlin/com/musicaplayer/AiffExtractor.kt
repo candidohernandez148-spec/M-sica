@@ -182,8 +182,8 @@ internal class AiffExtractor : Extractor {
                     track?.durationUs(durationUs)
                     foundCommon = true
                     val remaining = chunkSize - bytesToRead
-                    if (remaining > 0) input.skipFully(remaining)
-                    if ((chunkSize and 1L) != 0L) input.skipFully(1L)
+                    if (remaining > 0) input.skipFully(remaining.toInt())
+                    if ((chunkSize and 1L) != 0L) input.skipFully(1)
                 }
                 "SSND" -> {
                     if (!foundCommon || chunkSize < 8L) {
@@ -193,7 +193,7 @@ internal class AiffExtractor : Extractor {
                     input.readFully(soundHeader, 0, soundHeader.size)
                     val offset = unsignedInt(soundHeader, 0)
                     if (offset > chunkSize - 8L) throw ParserException.createForMalformedContainer("Invalid AIFF SSND offset", null)
-                    if (offset > 0L) input.skipFully(offset)
+                    if (offset > 0L) input.skipFully(offset.toInt())
                     dataStart = input.position
                     dataRemaining = chunkSize - 8L - offset
                     dataEnd = dataStart + dataRemaining
@@ -206,7 +206,7 @@ internal class AiffExtractor : Extractor {
                     initialized = true
                     return
                 }
-                else -> input.skipFully(chunkSize + (chunkSize and 1L))
+                else -> input.skipFully((chunkSize + (chunkSize and 1L)).toInt())
             }
         }
     }
