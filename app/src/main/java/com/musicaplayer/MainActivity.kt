@@ -834,14 +834,18 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         visibleTracks.groupBy { it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género" }
             .entries.sortedBy { it.key.lowercase() }
     }
-    val artistAlbums = remember(tracks, selectedArtist) {
+    val selectedArtistTracks = remember(tracks, selectedArtist) {
         selectedArtist?.let { artistName ->
             tracks.filter {
                 (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist)
                     .equals(artistName, ignoreCase = true)
-            }.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
-                .entries.sortedBy { it.key.first.lowercase() }
+            }
         }.orEmpty()
+    }
+    val artistAlbums = remember(selectedArtistTracks) {
+        selectedArtistTracks.filter { it.album.isNotBlank() }
+            .groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
+            .entries.sortedBy { it.key.first.lowercase() }
     }
     val folders = remember(visibleTracks) {
         visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
@@ -1033,9 +1037,13 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         } else if (selectedArtist != null) {
             MusicaArtistDetailScreen(
                 artistName = selectedArtist!!,
+                tracks = selectedArtistTracks,
                 albums = artistAlbums.map { it.key to it.value },
+                favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
-                onShuffle = { shuffleTracks(artistAlbums.flatMap { it.value }) },
+                onFavorite = { toggleFavorite(it) },
+                onPlay = { playTrack(it, selectedArtistTracks) },
+                onShuffle = { shuffleTracks(selectedArtistTracks) },
                 onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
                 modifier = Modifier.weight(1f)
             )
