@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/local_music_database.dart';
@@ -40,7 +41,7 @@ class NativeBridge {
       });
   static Future<String?> loadArtwork(String uri) =>
       _channel.invokeMethod<String>('loadArtwork', {'uri': uri});
-  static Future<Uint8List?> readFlacMetadata(String uri) async =>
+  static Future<Uint8List?> readFlacMetadata(String uri) =>
       _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri});
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
   static Future<void> resume() => _channel.invokeMethod<void>('resume');
