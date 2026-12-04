@@ -151,7 +151,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     loadPlaylists();
     loadRecent();
     initializeMediaAccess();
-    playbackSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) => syncPlaybackSnapshot());
+    playbackSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final current = playing;
       if (!mounted || paused || current == null || current.durationMs <= 0) return;
@@ -405,14 +405,37 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           if (!sameTrack) recentUris = nextRecentUris;
         });
         positionNotifier.value = positionMs;
-        if (!sameTrack) await NativeBridge.saveRecentUris(nextRecentUris);
+        if (!sameTrack) {
+          // Persist recents off the playback-poll path. A slow SD-card/SQLite
+          // write must not hold the snapshot lock or delay the next poll.
+          unawaited(NativeBridge.saveRecentUris(nextRecentUris).catchError(
+            (Object error, StackTrace stack) {
+              DiagnosticsService.instance.captureError(
+                error, stack, source: 'sync_recent_tracks',
+              );
+            },
+          ));
+        }
         playbackRevision.value++;
       }
       if (!sameTrack && nextPlaying.artworkPath == null) {
-        final artwork = await NativeBridge.loadArtwork(selected.uri);
-        if (mounted && playing?.uri == selected.uri && artwork != null) {
-          setState(() => playing = selected.copyWithArtwork(artwork));
-        }
+        // Artwork decoding runs independently. Never make playback state
+        // synchronization wait for MediaMetadataRetriever or bitmap I/O.
+        unawaited(() async {
+          try {
+            final artwork = await NativeBridge.loadArtwork(selected.uri);
+            if (mounted &&
+                playing?.uri == selected.uri &&
+                playing?.artworkPath == null &&
+                artwork != null) {
+              setState(() => playing = selected.copyWithArtwork(artwork));
+            }
+          } catch (error, stack) {
+            DiagnosticsService.instance.captureError(
+              error, stack, source: 'sync_playback_artwork',
+            );
+          }
+        }());
       }
     } catch (_) {
       // A temporary native-channel failure must not interrupt the interface.
