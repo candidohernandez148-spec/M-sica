@@ -918,6 +918,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun readMp4Tags(file: DocumentFile): Map<String, String> = try {
+        contentResolver.openInputStream(file.uri)?.use(Mp4MetadataParser::parse) ?: emptyMap()
+    } catch (error: Exception) {
+        recordNativeDiagnostic("readMp4Tags", error)
+        emptyMap()
+    }
+
     private fun readMetadata(
         file: DocumentFile, extension: String, modified: Long, size: Long
     ): JSONObject? {
@@ -925,6 +932,7 @@ class MainActivity : FlutterActivity() {
         val embeddedTags = when (extension) {
             "flac" -> readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
             "mp3", "aac" -> readMp3Id3Tags(file)
+            "m4a" -> readMp4Tags(file)
             "aif", "aiff" -> readAiffTags(file)
             else -> emptyMap()
         }
