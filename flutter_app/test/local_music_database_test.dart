@@ -52,6 +52,31 @@ void main() {
     expect(await database.loadFavorites(), {'content://music/one'});
   });
 
+  test('un escaneo no reescribe filas cuya metadata no cambió', () async {
+    final database = LocalMusicDatabase.instance;
+    const track = MusicTrack(
+      uri: 'content://music/unchanged.flac',
+      title: 'Sin cambios',
+      artist: 'Artista',
+      album: 'Álbum',
+      genre: 'Rock',
+      lyrics: 'Letra incrustada',
+      tags: {'CUSTOM': 'valor'},
+    );
+    await database.saveLibrary(const [track]);
+    final db = await database.database;
+    final before = (await db.query('tracks',
+        columns: ['updated_at'], where: 'uri = ?', whereArgs: [track.uri])).single;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    await database.saveLibrary(const [track]);
+
+    final after = (await db.query('tracks',
+        columns: ['updated_at'], where: 'uri = ?', whereArgs: [track.uri])).single;
+    expect(after['updated_at'], before['updated_at']);
+    expect((await database.loadLibrary()).single.lyrics, 'Letra incrustada');
+  });
+
   test('un escaneo vacío limpia la biblioteca', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
