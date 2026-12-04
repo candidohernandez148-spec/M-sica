@@ -151,13 +151,50 @@ fun MusicaArtistDetailScreen(
                 }
             }
         }
-        if (albums.isEmpty()) {
-            if (tracks.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("Este artista todavía no tiene canciones en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
+        if (albums.isEmpty() && tracks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Este artista todavía no tiene canciones en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (albums.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Álbumes",
+                            color = MusicaColors.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+                        )
+                    }
+                    items(albums, key = { it.first.toString() }) { album ->
+                        val first = album.second.firstOrNull()
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { onOpenAlbum(album.first) }
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (first != null) {
+                                MusicaTrackArtwork(first.uri.toString(), Modifier.size(56.dp), RoundedCornerShape(12.dp), maxDecodeDimension = 320)
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(album.first.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${album.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
-            } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (tracks.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Canciones",
+                            color = MusicaColors.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                        )
+                    }
                     items(tracks, key = { it.uri.toString() }) { track ->
                         MusicaTrackRow(
                             track,
@@ -167,8 +204,6 @@ fun MusicaArtistDetailScreen(
                     }
                 }
             }
-        } else {
-            MusicaAlbumGrid(albums, onOpenAlbum, Modifier.weight(1f))
         }
     }
 }
