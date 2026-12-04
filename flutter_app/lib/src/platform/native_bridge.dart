@@ -52,6 +52,12 @@ class NativeBridge {
         'index': startIndex,
       }));
 
+  static Future<void> addToQueue(MusicTrack track) =>
+      _channel.invokeMethod<void>('addToQueue', {
+        'uri': track.uri, 'title': track.title,
+        'artist': track.artist, 'album': track.album,
+      });
+
   static Future<void> updateQueue(
     List<MusicTrack> tracks, int startIndex, int positionMs, {
     required bool playWhenReady, required bool shuffleEnabled, required int repeatMode,
