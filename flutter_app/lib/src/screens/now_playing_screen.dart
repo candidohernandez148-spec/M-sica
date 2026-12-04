@@ -26,6 +26,7 @@ class NowPlayingScreen extends StatelessWidget {
     required this.onPlayQueueItem,
     this.onRemoveQueueItem,
     this.onMoveQueueItem,
+    this.onLoadArtwork,
   });
 
   static const _accent = Color(0xFFB6A0E8);
@@ -46,6 +47,7 @@ class NowPlayingScreen extends StatelessWidget {
   final ValueChanged<int> onPlayQueueItem;
   final ValueChanged<int>? onRemoveQueueItem;
   final void Function(int from, int to)? onMoveQueueItem;
+  final Future<String?> Function(String uri)? onLoadArtwork;
 
   String _time(int ms) {
     final seconds = (ms ~/ 1000).clamp(0, 1 << 30);
@@ -259,21 +261,11 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(22),
-                          child: track.artworkPath == null
-                              ? const ColoredBox(
-                                  color: Color(0xFF292631),
-                                  child: Icon(Icons.album_rounded, size: 110, color: _accent),
-                                )
-                              : Image.file(
-                                  File(track.artworkPath!),
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 512,
-                                  cacheHeight: 512,
-                                  errorBuilder: (_, __, ___) => const ColoredBox(
-                                    color: Color(0xFF292631),
-                                    child: Icon(Icons.album_rounded, size: 110, color: _accent),
-                                  ),
-                                ),
+                          child: _NowPlayingArtwork(
+                            uri: track.uri,
+                            artworkPath: track.artworkPath,
+                            onLoadArtwork: onLoadArtwork,
+                          ),
                           ),
                         ),
                       ),
@@ -400,6 +392,80 @@ class NowPlayingScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+class _NowPlayingArtwork extends StatefulWidget {
+  const _NowPlayingArtwork({
+    required this.uri,
+    required this.artworkPath,
+    required this.onLoadArtwork,
+  });
+
+  final String uri;
+  final String? artworkPath;
+  final Future<String?> Function(String uri)? onLoadArtwork;
+
+  @override
+  State<_NowPlayingArtwork> createState() => _NowPlayingArtworkState();
+}
+
+class _NowPlayingArtworkState extends State<_NowPlayingArtwork> {
+  Future<String?>? _artworkFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NowPlayingArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri ||
+        oldWidget.artworkPath != widget.artworkPath) {
+      _load();
+    }
+  }
+
+  void _load() {
+    _artworkFuture = widget.artworkPath == null
+        ? widget.onLoadArtwork?.call(widget.uri)
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget imageFor(String? path) {
+      if (path == null || path.isEmpty) {
+        return const ColoredBox(
+          color: Color(0xFF292631),
+          child: Center(
+            child: Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)),
+          ),
+        );
+      }
+      return Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        cacheWidth: 512,
+        cacheHeight: 512,
+        errorBuilder: (_, __, ___) => const ColoredBox(
+          color: Color(0xFF292631),
+          child: Center(
+            child: Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)),
+          ),
+        ),
+      );
+    }
+
+    if (widget.artworkPath != null) return imageFor(widget.artworkPath);
+    if (_artworkFuture == null) return imageFor(null);
+    return FutureBuilder<String?>(
+      future: _artworkFuture,
+      builder: (context, snapshot) => imageFor(snapshot.data),
     );
   }
 }
