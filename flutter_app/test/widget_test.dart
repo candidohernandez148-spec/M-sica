@@ -19,6 +19,24 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => LocalMusicDatabase.instance.close());
 
+  test('La reproducción comienza con la pista seleccionada por URI', () {
+    const first = MusicTrack(uri: 'content://track/first', title: 'Primera');
+    const secondInLibrary = MusicTrack(uri: 'content://track/second', title: 'Segunda');
+    const searchResult = MusicTrack(uri: 'content://track/second', title: 'Segunda desde búsqueda');
+
+    final match = buildQueueForTrack([first, secondInLibrary], searchResult);
+    expect(match.index, 1);
+    expect(match.items[match.index].uri, searchResult.uri);
+    expect(match.items[match.index].title, 'Segunda');
+
+    const outsideLibrary = MusicTrack(uri: 'content://track/external', title: 'Seleccionada');
+    final fallback = buildQueueForTrack([first, secondInLibrary], outsideLibrary);
+    expect(fallback.index, 0);
+    expect(fallback.items.first.uri, outsideLibrary.uri);
+    expect(fallback.items.skip(1).map((track) => track.uri),
+        [first.uri, secondInLibrary.uri]);
+  });
+
   testWidgets('Música muestra navegación principal', (tester) async {
     // The real Android channel is unavailable in widget tests. Return a
     // deterministic empty library and no active playback so startup work and
