@@ -26,7 +26,7 @@ void main() {
       onRepeat: (_) {},
       onPlayQueueItem: (index) => selectedIndex = index,
     )));
-    await tester.scrollUntilVisible(find.text('Segunda'), 300);
+    await tester.scrollUntilVisible(find.text('Segunda').last, 300);
     await tester.tap(find.text('Segunda'));
     expect(selectedIndex, 1);
   });
