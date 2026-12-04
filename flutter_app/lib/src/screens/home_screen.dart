@@ -68,13 +68,13 @@ class _HomeScreenState extends State<HomeScreen> {
       Text(greeting, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: compactWidth ? 27 : 30, fontWeight: FontWeight.w800)),
       const SizedBox(height: 4),
       Text('Tu música, en un solo lugar', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
-      const SizedBox(height: 20),
+      const SizedBox(height: 18),
       GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
         itemCount: shortcuts.length, gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2, mainAxisSpacing: 9, crossAxisSpacing: 9, childAspectRatio: compactWidth ? 2.35 : 2.7),
+          crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: compactWidth ? 2.3 : 2.55),
         itemBuilder: (context, index) {
           final item = shortcuts[index];
-          return Material(color: item.$3, borderRadius: BorderRadius.circular(12),
+          return Material(color: item.$3, borderRadius: BorderRadius.circular(8),
             child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () => onShortcut(item.$1),
               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(children: [
@@ -197,7 +197,7 @@ class _HomeArtworkState extends State<_HomeArtwork> {
   Widget build(BuildContext context) {
     final radius = widget.isCircle
         ? BorderRadius.circular(widget.size / 2)
-        : BorderRadius.circular(12);
+        : BorderRadius.circular(8);
     return FutureBuilder<String?>(
       future: artworkFuture,
       builder: (context, snapshot) {
