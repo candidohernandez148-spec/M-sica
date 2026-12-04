@@ -3,11 +3,12 @@ import '../models/track.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    required this.onPlay, required this.onLibrary});
+    required this.onPlay, required this.onLibrary, required this.onShortcut});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onLibrary;
+  final ValueChanged<String> onShortcut;
 
   String get greeting {
     final hour = DateTime.now().hour;
@@ -40,7 +41,7 @@ class HomeScreen extends StatelessWidget {
         itemBuilder: (context, index) {
           final item = shortcuts[index];
           return Material(color: item.$3, borderRadius: BorderRadius.circular(12),
-            child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onLibrary,
+            child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () => onShortcut(item.$1),
               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(children: [
                   Icon(item.$2, color: const Color(0xFFD6C8F4), size: 22),
