@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musica/src/screens/settings_screen.dart';
 
+Future<void> scrollToVisible(WidgetTester tester, Finder target) async {
+  var attempts = 0;
+  while (target.evaluate().isEmpty && attempts < 40) {
+    await tester.drag(find.byType(ListView), const Offset(0, -280));
+    await tester.pumpAndSettle();
+    attempts++;
+  }
+  expect(target, findsOneWidget);
+}
+
 void main() {
   testWidgets('Ajustes muestra categorías y conecta los controles de reproducción', (tester) async {
     var folderRequests = 0;
@@ -20,32 +30,22 @@ void main() {
       onRepeatChanged: (value) => repeat = value,
     ))));
 
-    Future<void> reveal(Finder finder) async {
-      await tester.scrollUntilVisible(
-        finder,
-        260,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(finder, findsOneWidget);
-    }
-
     expect(find.text('Ajustes'), findsOneWidget);
     for (final section in ['Biblioteca', 'Reproducción', 'Formatos de audio', 'Privacidad', 'Diagnóstico']) {
-      await reveal(find.text(section));
+      await scrollToVisible(tester, find.text(section));
     }
 
-    await reveal(find.text('Carpeta de música'));
+    await scrollToVisible(tester, find.text('Carpeta de música'));
     await tester.tap(find.text('Carpeta de música'));
     expect(folderRequests, 1);
-    await reveal(find.text('Buscar canciones nuevas'));
+    await scrollToVisible(tester, find.text('Buscar canciones nuevas'));
     await tester.tap(find.text('Buscar canciones nuevas'));
     expect(rescans, 1);
 
-    await reveal(find.byType(Switch).first);
+    await scrollToVisible(tester, find.byType(Switch).first);
     await tester.tap(find.byType(Switch).first);
     expect(shuffle, isTrue);
-    await reveal(find.byTooltip('Cola'));
+    await scrollToVisible(tester, find.byTooltip('Cola'));
     await tester.tap(find.byTooltip('Cola'));
     expect(repeat, 2);
   });
@@ -65,13 +65,7 @@ void main() {
     ))));
 
     final clearButton = find.text('Borrar historial de diagnóstico');
-    await tester.scrollUntilVisible(
-      clearButton,
-      260,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(clearButton, findsOneWidget);
+    await scrollToVisible(tester, clearButton);
     await tester.tap(clearButton);
     await tester.pumpAndSettle();
     expect(cleared, 0);
