@@ -7,7 +7,7 @@ import 'collection_detail_screen.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
     required this.playlists, required this.onPlay, required this.onChooseFolder,
-    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist});
+    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
   final String initialFilter;
@@ -22,6 +22,7 @@ class LibraryScreen extends StatefulWidget {
   final void Function(String oldName, String newName)? onRenamePlaylist;
   final ValueChanged<String>? onDeletePlaylist;
   final void Function(String playlistName, MusicTrack track)? onRemoveFromPlaylist;
+  final void Function(String playlistName, MusicTrack track, int offset)? onMoveInPlaylist;
   @override State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
@@ -247,13 +248,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
           tooltip: 'Opciones de canción en lista',
           onSelected: (action) {
             if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
+            if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
+            if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
             if (action.startsWith('add:')) widget.onAddToPlaylist(action.substring(4), track);
           },
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'remove', child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista'))),
+          itemBuilder: (_) {
+            final uris = widget.playlists[playlistName] ?? const <String>[];
+            final position = uris.indexOf(track.uri);
+            return [
+              if (position > 0) const PopupMenuItem(value: 'up', child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba'))),
+              if (position >= 0 && position < uris.length - 1) const PopupMenuItem(value: 'down', child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo'))),
+              const PopupMenuItem(value: 'remove', child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista'))),
             ...widget.playlists.keys.where((name) => name != playlistName).map((name) =>
               PopupMenuItem(value: 'add:$name', child: Text('Añadir a $name'))),
-          ],
+            ];
+          },
           icon: const Icon(Icons.more_vert),
         )
       else if (widget.playlists.isNotEmpty) PopupMenuButton<String>(
