@@ -110,7 +110,31 @@ class NowPlayingScreen extends StatelessWidget {
   Widget _queueRow(int index, MusicTrack item) {
     final active = index == currentQueueIndex;
     final artwork = item.artworkPath;
-    return Container(
+    return Dismissible(
+      key: ValueKey('queue-dismiss-' + index.toString() + '-' + item.uri),
+      direction: active || onRemoveQueueItem == null
+          ? DismissDirection.none
+          : DismissDirection.endToStart,
+      confirmDismiss: (_) async => true,
+      onDismissed: (_) => onRemoveQueueItem?.call(index),
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        alignment: Alignment.centerRight,
+        decoration: BoxDecoration(
+          color: const Color(0xFF9B526B).withValues(alpha: .28),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Icon(Icons.playlist_remove_rounded, color: Color(0xFFFFA9BD)),
+            SizedBox(width: 8),
+            Text('Quitar', style: TextStyle(color: Color(0xFFFFA9BD), fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+      child: Container(
       key: ValueKey('queue-track-' + index.toString() + '-' + item.uri),
       margin: const EdgeInsets.only(bottom: 7),
       decoration: BoxDecoration(
@@ -176,6 +200,7 @@ class NowPlayingScreen extends StatelessWidget {
         onTap: () => onPlayQueueItem(index),
         ),
       ),
+      ),
     );
   }
 
@@ -183,7 +208,18 @@ class NowPlayingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF090A0D),
-      body: DecoratedBox(
+      body: GestureDetector(
+        key: const ValueKey('player-swipe-area'),
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity.abs() < 350) return;
+          if (velocity < 0) {
+            onNext();
+          } else {
+            onPrevious();
+          }
+        },
+        child: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -385,6 +421,7 @@ class NowPlayingScreen extends StatelessWidget {
               );
             },
           ),
+        ),
         ),
       ),
     );
