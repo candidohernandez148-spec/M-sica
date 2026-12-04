@@ -50,7 +50,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final artworkSize = (MediaQuery.sizeOf(context).width - 48)
-        .clamp(0.0, 176.0).toDouble();
+        .clamp(0.0, 292.0).toDouble();
     final ordered = [...widget.tracks]..sort((a, b) {
       if (a.trackNumber > 0 && b.trackNumber > 0) return a.trackNumber.compareTo(b.trackNumber);
       return a.title.toLowerCase().compareTo(b.title.toLowerCase());
@@ -61,7 +61,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       appBar: AppBar(title: Text(widget.isArtist ? 'Artista' : 'Álbum')),
       body: CustomScrollView(slivers: [
         SliverToBoxAdapter(child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Center(child: FutureBuilder<String?>(
               future: artworkFuture,
@@ -69,7 +69,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 final path = snapshot.data;
                 final shape = BoxDecoration(
                   color: const Color(0xFF292631),
-                  borderRadius: BorderRadius.circular(widget.isArtist ? artworkSize / 2 : 18),
+                  borderRadius: BorderRadius.circular(widget.isArtist ? artworkSize / 2 : 12),
                 );
                 if (path == null || path.isEmpty) {
                   return Container(width: artworkSize, height: artworkSize, decoration: shape,
@@ -85,7 +85,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 );
               },
             )),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             Text(widget.title, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
             if (!widget.isArtist && artist.isNotEmpty) Padding(
               padding: const EdgeInsets.only(top: 5),
@@ -97,7 +97,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             ),
             if (!widget.isArtist) Padding(
               padding: const EdgeInsets.only(top: 5),
-              child: Text(ordered.length.toString() + ' canciones · Biblioteca local', style: TextStyle(color: Colors.white.withValues(alpha: .58))),
+              child: Text(ordered.length.toString() + ' canciones · Biblioteca local' + (ordered.isNotEmpty && ordered.first.year.isNotEmpty ? ' · ${ordered.first.year}' : ''), style: TextStyle(color: Colors.white.withValues(alpha: .58))),
             ),
             const SizedBox(height: 16),
             Row(children: [
