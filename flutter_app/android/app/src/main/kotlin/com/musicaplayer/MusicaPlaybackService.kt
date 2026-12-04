@@ -79,6 +79,7 @@ class MusicaPlaybackService : MediaSessionService() {
             RESUME -> player?.play()
             NEXT -> player?.seekToNextMediaItem()
             PREVIOUS -> player?.seekToPreviousMediaItem()
+            SEEK -> player?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -158,5 +159,6 @@ class MusicaPlaybackService : MediaSessionService() {
         const val RESUME = "com.musicaplayer.RESUME"
         const val NEXT = "com.musicaplayer.NEXT"
         const val PREVIOUS = "com.musicaplayer.PREVIOUS"
+        const val SEEK = "com.musicaplayer.SEEK"
     }
 }
