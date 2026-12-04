@@ -52,6 +52,8 @@ jobs:
         run: |
           git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
           # Keep the included Media3 build-logic toolchain aligned with the host app.
+          # Maven Central can rate-limit shared CI egress; use Google's public Central mirror first.
+          sed -i '1i pluginManagement { repositories { maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }; gradlePluginPortal(); google() } }' media3/build-logic-settings/settings.gradle.kts
           sed -i \
             -e 's/androidGradlePlugin = "9.0.1"/androidGradlePlugin = "9.3.1"/' \
             -e 's/kotlinComposeCompiler = "2.2.0"/kotlinComposeCompiler = "2.4.20"/' \
