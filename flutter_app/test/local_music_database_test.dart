@@ -19,6 +19,18 @@ void main() {
 
   tearDown(() => LocalMusicDatabase.instance.close());
 
+  test('comparte una única conexión cuando SQLite se abre concurrentemente', () async {
+    final database = LocalMusicDatabase.instance;
+    final connections = await Future.wait(
+      List.generate(8, (_) => database.database),
+    );
+
+    expect(connections, hasLength(8));
+    for (final connection in connections.skip(1)) {
+      expect(identical(connection, connections.first), isTrue);
+    }
+  });
+
   test('un escaneo reemplaza canciones eliminadas sin borrar favoritos', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
