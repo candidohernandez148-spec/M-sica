@@ -22,6 +22,7 @@ import kotlin.math.roundToInt
  * Extracts uncompressed integer PCM from AIFF and PCM AIFC files.
  * Compressed AIFC codecs are rejected instead of being misidentified as PCM.
  */
+@OptIn(UnstableApi::class)
 @UnstableApi
 internal class AiffExtractor : Extractor {
     private var output: ExtractorOutput? = null
