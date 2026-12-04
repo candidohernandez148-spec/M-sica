@@ -55,7 +55,21 @@ int playbackQueueIndexOf(List<MusicTrack> queue, MusicTrack track) =>
     return (items: const <MusicTrack>[], index: 0);
   }
   final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
-  final selectedUri = items[selectedIndex].uri;
+  var selectedUri = '';
+  for (var index = selectedIndex; index < items.length; index++) {
+    if (items[index].uri.isNotEmpty) {
+      selectedUri = items[index].uri;
+      break;
+    }
+  }
+  if (selectedUri.isEmpty) {
+    for (var index = selectedIndex - 1; index >= 0; index--) {
+      if (items[index].uri.isNotEmpty) {
+        selectedUri = items[index].uri;
+        break;
+      }
+    }
+  }
   final seen = <String>{};
   final unique = <MusicTrack>[];
   var uniqueSelectedIndex = 0;
