@@ -9,10 +9,18 @@ class SettingsScreen extends StatelessWidget {
     required this.onRescan,
     required this.onCopyDiagnostics,
     required this.onClearDiagnostics,
+    required this.shuffleEnabled,
+    required this.repeatMode,
+    required this.onShuffleChanged,
+    required this.onRepeatChanged,
   });
   final bool hasFolder;
   final VoidCallback onChooseFolder, onRescan, onClearDiagnostics;
   final Future<void> Function() onCopyDiagnostics;
+  final bool shuffleEnabled;
+  final int repeatMode;
+  final ValueChanged<bool> onShuffleChanged;
+  final ValueChanged<int> onRepeatChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +33,39 @@ class SettingsScreen extends StatelessWidget {
         ListTile(leading: const Icon(Icons.folder_open), title: const Text('Carpeta de música'), subtitle: Text(hasFolder ? 'Carpeta guardada' : 'Selecciona una carpeta'), onTap: onChooseFolder),
         const Divider(height: 1),
         ListTile(leading: const Icon(Icons.sync), title: const Text('Buscar canciones nuevas'), onTap: onRescan),
+      ])),
+      const SizedBox(height: 18),
+      const Text('Reproducción', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
+      Card(child: Column(children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.shuffle_rounded),
+          title: const Text('Reproducción aleatoria'),
+          subtitle: const Text('Mezcla el orden de la cola actual.'),
+          value: shuffleEnabled,
+          onChanged: onShuffleChanged,
+        ),
+        const Divider(height: 1),
+        ListTile(
+          leading: const Icon(Icons.repeat_rounded),
+          title: const Text('Repetición'),
+          subtitle: Text(switch (repeatMode) { 1 => 'Repetir canción', 2 => 'Repetir cola', _ => 'Desactivada' }),
+          trailing: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, icon: Icon(Icons.repeat_one, size: 17), tooltip: 'Desactivada'),
+              ButtonSegment(value: 1, icon: Icon(Icons.repeat_one_on, size: 17), tooltip: 'Canción'),
+              ButtonSegment(value: 2, icon: Icon(Icons.repeat, size: 17), tooltip: 'Cola'),
+            ],
+            selected: {repeatMode},
+            onSelectionChanged: (value) => onRepeatChanged(value.first),
+            showSelectedIcon: false,
+          ),
+        ),
+        const Divider(height: 1),
+        const ListTile(
+          leading: Icon(Icons.all_inclusive_rounded),
+          title: Text('Reproducción sin pausas'),
+          subtitle: Text('Media3 conserva la reproducción continua entre pistas compatibles.'),
+        ),
       ])),
       const SizedBox(height: 18),
       const Text('Diagnóstico de pruebas', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
