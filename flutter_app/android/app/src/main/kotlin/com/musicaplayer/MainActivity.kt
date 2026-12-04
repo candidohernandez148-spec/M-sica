@@ -7,6 +7,8 @@ import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,6 +30,14 @@ class MainActivity : FlutterActivity() {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
                 "cachedLibrary" -> result.success(readCachedLibrary())
+                "readFlacMetadata" -> {
+                    val uri = call.argument<String>("uri")
+                    if (uri.isNullOrBlank()) result.success(null)
+                    else scanExecutor.execute {
+                        val metadata = readFlacMetadata(uri)
+                        runOnUiThread { result.success(metadata) }
+                    }
+                }
                 "loadArtwork" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
@@ -133,6 +143,35 @@ class MainActivity : FlutterActivity() {
             }
             row["durationMs"] = item.optInt("durationMs", 0)
             row
+        }
+    }
+
+    private fun readFlacMetadata(rawUri: String): ByteArray? {
+        return try {
+            val input = contentResolver.openInputStream(Uri.parse(rawUri)) ?: return null
+            DataInputStream(input).use { stream ->
+                val output = ByteArrayOutputStream()
+                val signature = ByteArray(4)
+                stream.readFully(signature)
+                if (!signature.contentEquals(byteArrayOf(0x66, 0x4c, 0x61, 0x43))) return null
+                output.write(signature)
+                var finished = false
+                while (!finished) {
+                    val header = ByteArray(4)
+                    stream.readFully(header)
+                    val blockSize = ((header[1].toInt() and 0xff) shl 16) or
+                        ((header[2].toInt() and 0xff) shl 8) or (header[3].toInt() and 0xff)
+                    if (blockSize < 0 || output.size() + 4L + blockSize > 2L * 1024L * 1024L) return null
+                    val block = ByteArray(blockSize)
+                    stream.readFully(block)
+                    output.write(header)
+                    output.write(block)
+                    finished = (header[0].toInt() and 0x80) != 0
+                }
+                output.toByteArray()
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
