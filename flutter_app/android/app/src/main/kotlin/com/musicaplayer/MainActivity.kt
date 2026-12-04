@@ -394,6 +394,11 @@ class MainActivity : FlutterActivity() {
         val array = JSONArray(prefs.getString("tracks_cache", "[]"))
         return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
+            // Older cache snapshots may predate the audio-only scan policy.
+            // Require a recognized audio format before restoring any cached row.
+            val format = item.optString("format").lowercase(java.util.Locale.ROOT)
+            if (!AudioFilePolicy.isSupportedExtension(format)) return@mapNotNull null
+            if (item.optString("uri").isBlank()) return@mapNotNull null
             val row = mutableMapOf<String, Any>()
             listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist", "isrc", "composer", "lyricist", "lyrics", "comment", "publisher", "copyright", "trackTotal", "discNumber", "discTotal", "bpm", "label", "catalogNumber", "barcode").forEach { key ->
                 val value = item.optString(key, "")
@@ -944,6 +949,11 @@ class MainActivity : FlutterActivity() {
     private fun readMetadata(
         file: DocumentFile, extension: String, modified: Long, size: Long
     ): JSONObject? {
+        // Defense in depth: metadata readers are never invoked for non-audio files,
+        // even if a future caller bypasses the SAF scanner's extension filter.
+        if (!file.isFile || !AudioFilePolicy.isSupportedExtension(extension) ||
+            !AudioFilePolicy.isSupportedAudioName(file.name)
+        ) return null
         val retriever = MediaMetadataRetriever()
         val embeddedTags = when (extension) {
             "flac" -> readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
