@@ -85,6 +85,23 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.error("scan_failed", error.message, null) }
                     }
                 }
+                "updateQueue" -> {
+                    val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
+                    val intent = Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.UPDATE_QUEUE
+                        putStringArrayListExtra("uris", uris)
+                        putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
+                        putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
+                        putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
+                        putExtra("index", call.argument<Int>("index") ?: 0)
+                        putExtra("positionMs", call.argument<Number>("positionMs")?.toLong() ?: 0L)
+                        putExtra("playWhenReady", call.argument<Boolean>("playWhenReady") ?: false)
+                        putExtra("shuffleEnabled", call.argument<Boolean>("shuffleEnabled") ?: false)
+                        putExtra("repeatMode", call.argument<Int>("repeatMode") ?: 0)
+                    }
+                    startService(intent)
+                    result.success(null)
+                }
                 "playQueue" -> {
                     requestNotificationPermissionIfNeeded()
                     val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
