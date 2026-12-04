@@ -5,6 +5,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.hasFolder,
+    this.folderLabel = 'Carpeta seleccionada',
     required this.onChooseFolder,
     required this.onRescan,
     required this.onCopyDiagnostics,
@@ -16,6 +17,7 @@ class SettingsScreen extends StatelessWidget {
   });
 
   final bool hasFolder;
+  final String folderLabel;
   final VoidCallback onChooseFolder, onRescan, onClearDiagnostics;
   final Future<void> Function() onCopyDiagnostics;
   final bool shuffleEnabled;
@@ -44,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
             contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
             leading: const _LeadingIcon(Icons.folder_open_rounded),
             title: const Text('Carpeta de música', style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(hasFolder ? 'Carpeta seleccionada y permiso guardado' : 'Todavía no has seleccionado una carpeta'),
+            subtitle: Text(hasFolder ? folderLabel : 'Todavía no has seleccionado una carpeta'),
             trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
             onTap: onChooseFolder,
           ),
