@@ -26,11 +26,39 @@ void main() {
       onRepeat: (_) {},
       onPlayQueueItem: (index) => selectedIndex = index,
     )));
-    final secondRow = find.byKey(const ValueKey('queue-track-content://track/2'));
+    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/2'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.tap(secondRow);
     expect(selectedIndex, 1);
+  });
+
+  testWidgets('solo resalta la ocurrencia activa cuando una pista está repetida en la cola', (tester) async {
+    const repeated = MusicTrack(uri: 'content://track/repeated', title: 'Repetida', artist: 'Artista');
+    const middle = MusicTrack(uri: 'content://track/middle', title: 'Intermedia', artist: 'Artista');
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: repeated,
+      queue: const [repeated, middle, repeated],
+      currentQueueIndex: 2,
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+
+    expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
+    expect(find.byKey(const ValueKey('queue-track-0-content://track/repeated')), findsOneWidget);
+    expect(find.byKey(const ValueKey('queue-track-2-content://track/repeated')), findsOneWidget);
   });
 
   testWidgets('la cola permite mover y quitar canciones sin tocar la pista activa', (tester) async {
@@ -61,7 +89,7 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    final secondRow = find.byKey(const ValueKey('queue-track-content://track/b'));
+    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/b'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: secondRow, matching: find.byTooltip('Opciones de cola')));
