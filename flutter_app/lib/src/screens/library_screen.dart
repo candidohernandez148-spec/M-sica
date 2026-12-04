@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
 import 'collection_detail_screen.dart';
@@ -80,14 +81,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
               final collectionTracks = entry.value;
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-                leading: Container(
-                  width: 52, height: 52,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF292631),
-                    borderRadius: BorderRadius.circular(isArtist ? 26 : 10),
-                  ),
-                  child: Icon(isArtist ? Icons.person : isAlbum ? Icons.album : Icons.library_music,
-                    color: const Color(0xFFD6C8F4)),
+                leading: _CollectionArtwork(
+                  uri: collectionTracks.first.uri,
+                  isArtist: isArtist,
+                  size: 52,
+                  onLoadArtwork: widget.onLoadArtwork,
+                  fallbackIcon: isArtist ? Icons.person : isAlbum ? Icons.album : Icons.library_music,
                 ),
                 title: Text(entry.key.isEmpty ? 'Sin clasificar' : entry.key,
                   maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -161,5 +160,76 @@ class _LibraryScreenState extends State<LibraryScreen> {
         icon: const Icon(Icons.playlist_add)),
     ]),
     onTap: () => widget.onPlay(track),
+  );
+}
+
+class _CollectionArtwork extends StatefulWidget {
+  const _CollectionArtwork({
+    required this.uri,
+    required this.isArtist,
+    required this.size,
+    required this.onLoadArtwork,
+    required this.fallbackIcon,
+  });
+
+  final String uri;
+  final bool isArtist;
+  final double size;
+  final Future<String?> Function(String uri) onLoadArtwork;
+  final IconData fallbackIcon;
+
+  @override
+  State<_CollectionArtwork> createState() => _CollectionArtworkState();
+}
+
+class _CollectionArtworkState extends State<_CollectionArtwork> {
+  late Future<String?> artworkFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    artworkFuture = widget.onLoadArtwork(widget.uri);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CollectionArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri) {
+      artworkFuture = widget.onLoadArtwork(widget.uri);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(widget.isArtist ? widget.size / 2 : 10);
+    return FutureBuilder<String?>(
+      future: artworkFuture,
+      builder: (context, snapshot) {
+        final path = snapshot.data;
+        if (path != null && path.isNotEmpty) {
+          return ClipRRect(
+            borderRadius: radius,
+            child: Image.file(
+              File(path),
+              width: widget.size,
+              height: widget.size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _placeholder(radius),
+            ),
+          );
+        }
+        return _placeholder(radius);
+      },
+    );
+  }
+
+  Widget _placeholder(BorderRadius radius) => Container(
+    width: widget.size,
+    height: widget.size,
+    decoration: BoxDecoration(
+      color: const Color(0xFF292631),
+      borderRadius: radius,
+    ),
+    child: Icon(widget.fallbackIcon, color: const Color(0xFFD6C8F4)),
   );
 }
