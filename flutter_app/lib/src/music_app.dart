@@ -26,6 +26,8 @@ class _ShellState extends State<_Shell> {
   Set<String> favorites = <String>{};
   Map<String, List<String>> playlists = <String, List<String>>{};
   List<String> recentUris = <String>[];
+  List<MusicTrack> currentQueue = <MusicTrack>[];
+  bool playingPlaylist = false;
   @override void initState() { super.initState(); loadFavorites(); loadPlaylists(); loadRecent(); refresh(); }
   Future<void> loadFavorites() async {
     final saved = await NativeBridge.loadFavorites();
@@ -83,13 +85,13 @@ class _ShellState extends State<_Shell> {
     final offset = start > 50 ? start - 50 : 0;
     await playItems(tracks.skip(offset).take(100).toList(), start >= 0 ? start - offset : 0);
   }
-  Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection.take(100).toList(), 0);
-  Future<void> playItems(List<MusicTrack> queue, int index) async {
+  Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection.take(100).toList(), 0, playlist: true);
+  Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
     if (queue.isEmpty) return;
     final startIndex = index.clamp(0, queue.length - 1).toInt();
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
-    if (mounted) setState(() { playing = selected; paused = false; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    if (mounted) setState(() { playing = selected; paused = false; currentQueue = queue; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
     await NativeBridge.saveRecentUris(recentUris);
     final artwork = await NativeBridge.loadArtwork(selected.uri);
     if (mounted && playing?.uri == selected.uri && artwork != null) {
@@ -98,9 +100,15 @@ class _ShellState extends State<_Shell> {
   }
   Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
-    final current = tracks.indexOf(playing!);
-    final next = (current + offset + tracks.length) % tracks.length;
-    await play(tracks[next]);
+    if (playingPlaylist && currentQueue.isNotEmpty) {
+      final current = currentQueue.indexWhere((t) => t.uri == playing!.uri);
+      final next = current < 0 ? 0 : (current + offset + currentQueue.length) % currentQueue.length;
+      await playItems(currentQueue, next, playlist: true);
+    } else {
+      final current = tracks.indexWhere((t) => t.uri == playing!.uri);
+      final next = current < 0 ? 0 : (current + offset + tracks.length) % tracks.length;
+      await play(tracks[next]);
+    }
   }
   Future<void> showLyrics() async {
     final track = playing;
