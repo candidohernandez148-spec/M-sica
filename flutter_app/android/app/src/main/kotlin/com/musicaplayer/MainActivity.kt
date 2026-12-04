@@ -630,11 +630,6 @@ class MainActivity : FlutterActivity() {
     }
 
 
-    /**
-     * Reads embedded ID3v2 metadata directly from the selected SAF document.
-     * The parser is deliberately bounded: it reads only the ID3 tag at the
-     * beginning of an MP3 and never buffers the audio payload.
-     */
     private fun readMp3Id3Tags(file: DocumentFile): Map<String, String> {
         return try {
             contentResolver.openInputStream(file.uri)?.use { input ->
@@ -643,225 +638,22 @@ class MainActivity : FlutterActivity() {
                     header[0] != 0x49.toByte() || header[1] != 0x44.toByte() ||
                     header[2] != 0x33.toByte()
                 ) return emptyMap()
-
-                val major = header[3].toInt() and 0xff
-                if (major !in 2..4) return emptyMap()
-                val flags = header[5].toInt() and 0xff
-                fun synchsafe(bytes: ByteArray, offset: Int): Int {
-                    if (offset + 4 > bytes.size) return -1
-                    val a = bytes[offset].toInt() and 0xff
-                    val b = bytes[offset + 1].toInt() and 0xff
-                    val c = bytes[offset + 2].toInt() and 0xff
-                    val d = bytes[offset + 3].toInt() and 0xff
-                    if ((a or b or c or d) and 0x80 != 0) return -1
-                    return (a shl 21) or (b shl 14) or (c shl 7) or d
-                }
-                val tagSize = synchsafe(header, 6)
-                if (tagSize < 0 || tagSize > MAX_ID3_TAG_BYTES) return emptyMap()
-                val tag = ByteArray(tagSize)
-                if (!readFullyOrFalse(input, tag)) return emptyMap()
-
-                var body = if (flags and 0x80 != 0) removeId3Unsynchronization(tag) else tag
-                var offset = 0
-                if (flags and 0x40 != 0 && body.size >= 4) {
-                    val extendedSize = if (major == 4) synchsafe(body, 0)
-                        else java.nio.ByteBuffer.wrap(body, 0, 4).order(java.nio.ByteOrder.BIG_ENDIAN).int
-                    if (extendedSize > 0) {
-                        offset = if (major == 4) extendedSize else 4 + extendedSize
-                    }
-                }
-
-                val result = linkedMapOf<String, String>()
-                while (offset < body.size) {
-                    val headerLength = if (major == 2) 6 else 10
-                    if (offset + headerLength > body.size) break
-                    val idLength = if (major == 2) 3 else 4
-                    val frameId = String(body, offset, idLength, Charsets.ISO_8859_1)
-                    if (frameId.all { it == '\u0000' }) break
-                    if (frameId.any { it.code !in 0x20..0x5a }) break
-
-                    val frameSize = when {
-                        major == 2 -> {
-                            ((body[offset + 3].toInt() and 0xff) shl 16) or
-                                ((body[offset + 4].toInt() and 0xff) shl 8) or
-                                (body[offset + 5].toInt() and 0xff)
-                        }
-                        major == 4 -> synchsafe(body, offset + 4)
-                        else -> java.nio.ByteBuffer.wrap(body, offset + 4, 4)
-                            .order(java.nio.ByteOrder.BIG_ENDIAN).int
-                    }
-                    if (frameSize <= 0 || frameSize > body.size - offset - headerLength) break
-                    val frameStart = offset + headerLength
-                    val frame = body.copyOfRange(frameStart, frameStart + frameSize)
-                    offset = frameStart + frameSize
-
-                    // Skip compressed/encrypted frames; they cannot be safely
-                    // interpreted without additional transforms.
-                    if (major >= 3 && frame.size > 0) {
-                        val formatFlags = body[frameStart - 1].toInt() and 0xff
-                        if ((major == 3 && formatFlags and 0x00c0 != 0) ||
-                            (major == 4 && formatFlags and 0x0c != 0)
-                        ) continue
-                    }
-
-                    when (frameId) {
-                        "TIT2", "TT2" -> decodeId3Text(frame)?.let { result["TITLE"] = it }
-                        "TPE1", "TP1" -> decodeId3Text(frame)?.let { result["ARTIST"] = it }
-                        "TALB", "TAL" -> decodeId3Text(frame)?.let { result["ALBUM"] = it }
-                        "TPE2", "TP2" -> decodeId3Text(frame)?.let { result["ALBUMARTIST"] = it }
-                        "TDRC", "TYER", "TYE" -> decodeId3Text(frame)?.let { result["DATE"] = it }
-                        "TCON", "TCO" -> decodeId3Text(frame)?.let { result["GENRE"] = it }
-                        "TRCK", "TRK" -> decodeId3Text(frame)?.let {
-                            result["TRACKNUMBER"] = it.substringBefore('/')
-                            it.substringAfter('/', "").takeIf(String::isNotBlank)?.let { total ->
-                                result["TRACKTOTAL"] = total
-                            }
-                        }
-                        "TPOS", "TPA" -> decodeId3Text(frame)?.let {
-                            result["DISCNUMBER"] = it.substringBefore('/')
-                            it.substringAfter('/', "").takeIf(String::isNotBlank)?.let { total ->
-                                result["DISCTOTAL"] = total
-                            }
-                        }
-                        "TSRC", "TRC" -> decodeId3Text(frame)?.let { result["ISRC"] = it }
-                        "TCOM", "TCM" -> decodeId3Text(frame)?.let { result["COMPOSER"] = it }
-                        "TEXT", "TXT" -> decodeId3Text(frame)?.let { result["LYRICIST"] = it }
-                        "TPUB", "TPB" -> decodeId3Text(frame)?.let { result["PUBLISHER"] = it }
-                        "TCOP", "TCR" -> decodeId3Text(frame)?.let { result["COPYRIGHT"] = it }
-                        "TBPM", "TBP" -> decodeId3Text(frame)?.let { result["BPM"] = it }
-                        "TXXX", "TXX" -> parseId3UserText(frame)?.let { (key, value) ->
-                            result[key.uppercase()] = value
-                        }
-                        "USLT", "ULT" -> parseId3UnsynchronizedLyrics(frame)?.let {
-                            result["UNSYNCEDLYRICS"] = it
-                            if (result["LYRICS"].isNullOrBlank()) result["LYRICS"] = it
-                        }
-                        "SYLT", "SLT" -> parseId3SynchronizedLyrics(frame)?.let {
-                            result["SYNCEDLYRICS"] = it
-                            result["LYRICS"] = it
-                        }
-                        "COMM", "COM" -> parseId3Comment(frame)?.let { result["COMMENT"] = it }
-                    }
-                    if (frameId == "USLT" || frameId == "ULT") {
-                        result[frameId] = result["UNSYNCEDLYRICS"].orEmpty()
-                    } else if (frameId == "SYLT" || frameId == "SLT") {
-                        result[frameId] = result["SYNCEDLYRICS"].orEmpty()
-                    } else if (frameId.startsWith("T") && frameId != "TXXX" && frameId != "TXX") {
-                        result[frameId] = decodeId3Text(frame).orEmpty()
-                    }
-                }
-                result
+                val tagSize = ((header[6].toInt() and 0x7f) shl 21) or
+                    ((header[7].toInt() and 0x7f) shl 14) or
+                    ((header[8].toInt() and 0x7f) shl 7) or
+                    (header[9].toInt() and 0x7f)
+                if (tagSize > MAX_ID3_TAG_BYTES) return emptyMap()
+                val payload = ByteArray(tagSize)
+                if (!readFullyOrFalse(input, payload)) return emptyMap()
+                val tag = ByteArray(10 + tagSize)
+                header.copyInto(tag)
+                payload.copyInto(tag, 10)
+                Id3MetadataParser.parse(tag)
             } ?: emptyMap()
         } catch (error: Exception) {
             recordNativeDiagnostic("readMp3Id3Tags", error)
             emptyMap()
         }
-    }
-
-    private fun removeId3Unsynchronization(source: ByteArray): ByteArray {
-        val output = ByteArrayOutputStream(source.size)
-        var index = 0
-        while (index < source.size) {
-            val current = source[index]
-            output.write(current.toInt())
-            if (current == 0xff.toByte() && index + 1 < source.size &&
-                source[index + 1] == 0.toByte()
-            ) index++
-            index++
-        }
-        return output.toByteArray()
-    }
-
-    private fun decodeId3Text(frame: ByteArray): String? {
-        if (frame.isEmpty()) return null
-        val encoding = frame[0].toInt() and 0xff
-        val value = decodeId3String(frame, 1, frame.size, encoding).trim('\u0000', ' ', '\r', '\n')
-        return value.takeIf(String::isNotBlank)
-    }
-
-    private fun decodeId3String(
-        bytes: ByteArray, start: Int, end: Int, encoding: Int
-    ): String {
-        if (start >= end) return ""
-        val charset = when (encoding) {
-            0 -> Charsets.ISO_8859_1
-            1 -> Charsets.UTF_16
-            2 -> Charsets.UTF_16BE
-            3 -> Charsets.UTF_8
-            else -> Charsets.ISO_8859_1
-        }
-        return String(bytes, start, end - start, charset)
-    }
-
-    private fun id3TerminatorEnd(bytes: ByteArray, start: Int, end: Int, encoding: Int): Int {
-        val wide = encoding == 1 || encoding == 2
-        var index = start
-        while (index < end) {
-            if (bytes[index] == 0.toByte()) {
-                if (!wide || index + 1 >= end || bytes[index + 1] == 0.toByte()) {
-                    return if (wide) index + 2 else index + 1
-                }
-            }
-            index += if (wide) 2 else 1
-        }
-        return end
-    }
-
-    private fun parseId3UserText(frame: ByteArray): Pair<String, String>? {
-        if (frame.isEmpty()) return null
-        val encoding = frame[0].toInt() and 0xff
-        val end = id3TerminatorEnd(frame, 1, frame.size, encoding)
-        val keyEnd = if (encoding == 1 || encoding == 2) (end - 2).coerceAtLeast(1) else (end - 1).coerceAtLeast(1)
-        val key = decodeId3String(frame, 1, keyEnd, encoding).trim()
-        val value = decodeId3String(frame, end.coerceAtMost(frame.size), frame.size, encoding).trim()
-        return if (key.isNotBlank() && value.isNotBlank()) key to value else null
-    }
-
-    private fun parseId3UnsynchronizedLyrics(frame: ByteArray): String? {
-        if (frame.size < 5) return null
-        val encoding = frame[0].toInt() and 0xff
-        val descriptorEnd = id3TerminatorEnd(frame, 4, frame.size, encoding)
-        val value = decodeId3String(frame, descriptorEnd.coerceAtMost(frame.size), frame.size, encoding)
-            .trim('\u0000', '\r', '\n', ' ')
-        return value.takeIf(String::isNotBlank)
-    }
-
-    private fun parseId3Comment(frame: ByteArray): String? {
-        if (frame.size < 5) return null
-        val encoding = frame[0].toInt() and 0xff
-        val descriptorEnd = id3TerminatorEnd(frame, 4, frame.size, encoding)
-        val value = decodeId3String(frame, descriptorEnd.coerceAtMost(frame.size), frame.size, encoding)
-            .trim('\u0000', '\r', '\n', ' ')
-        return value.takeIf(String::isNotBlank)
-    }
-
-    private fun parseId3SynchronizedLyrics(frame: ByteArray): String? {
-        if (frame.size < 10) return null
-        val encoding = frame[0].toInt() and 0xff
-        val timestampFormat = frame[4].toInt() and 0xff
-        val descriptorEnd = id3TerminatorEnd(frame, 6, frame.size, encoding)
-        var cursor = descriptorEnd.coerceAtMost(frame.size)
-        val lines = mutableListOf<String>()
-        while (cursor < frame.size) {
-            val textEnd = id3TerminatorEnd(frame, cursor, frame.size, encoding)
-            val textEndExclusive = if (encoding == 1 || encoding == 2) (textEnd - 2).coerceAtLeast(cursor) else (textEnd - 1).coerceAtLeast(cursor)
-            val lyric = decodeId3String(frame, cursor, textEndExclusive, encoding)
-                .replace('\u0000', ' ').trim()
-            cursor = textEnd
-            if (cursor + 4 > frame.size) break
-            val timestamp = ((frame[cursor].toLong() and 0xff) shl 24) or
-                ((frame[cursor + 1].toLong() and 0xff) shl 16) or
-                ((frame[cursor + 2].toLong() and 0xff) shl 8) or
-                (frame[cursor + 3].toLong() and 0xff)
-            cursor += 4
-            if (lyric.isNotEmpty() && timestamp >= 0L) {
-                val millis = if (timestampFormat == 2) timestamp * 1000L / 75L else timestamp
-                val minutes = millis / 60_000L
-                val seconds = (millis % 60_000L) / 1000.0
-                lines += String.format(java.util.Locale.ROOT, "[%02d:%05.2f]%s", minutes, seconds, lyric)
-            }
-        }
-        return lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
     private fun readMetadata(
