@@ -65,16 +65,16 @@ internal class AiffExtractor : Extractor {
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
         if (!initialized) parseHeader(input)
-        if (dataRemaining <= 0L) return RESULT_END_OF_INPUT
+        if (dataRemaining <= 0L) return Extractor.RESULT_END_OF_INPUT
 
         val requested = min(targetSampleBytes.toLong(), dataRemaining).toInt()
         val aligned = requested - requested % bytesPerFrame
-        if (aligned <= 0) return RESULT_END_OF_INPUT
+        if (aligned <= 0) return Extractor.RESULT_END_OF_INPUT
         val bytes = ByteArray(aligned)
         try {
             input.readFully(bytes, 0, aligned)
         } catch (_: EOFException) {
-            return RESULT_END_OF_INPUT
+            return Extractor.RESULT_END_OF_INPUT
         }
         if (bitsPerSample == 8) {
             // AIFF stores signed 8-bit PCM; Android PCM 8-bit is unsigned.
@@ -87,7 +87,7 @@ internal class AiffExtractor : Extractor {
         outputTrack.sampleMetadata(timeUs, C.BUFFER_FLAG_KEY_FRAME, aligned, 0, null)
         frameCount += frames
         dataRemaining -= aligned.toLong()
-        return RESULT_CONTINUE
+        return Extractor.RESULT_CONTINUE
     }
 
     override fun seek(position: Long, timeUs: Long) {
