@@ -22,6 +22,24 @@ void main() {
 
   tearDown(() => LocalMusicDatabase.instance.close());
 
+  // Search results are backed by asynchronous SQLite I/O. Do not use
+  // pumpAndSettle here: the loading indicator animates continuously while
+  // the query is pending, so global settling can wait forever. Pump a
+  // bounded number of frames and fail with a useful message if no result
+  // appears.
+  Future<void> pumpUntilFound(
+    WidgetTester tester,
+    Finder finder, {
+    int maxFrames = 30,
+  }) async {
+    for (var frame = 0; frame < maxFrames; frame++) {
+      if (finder.evaluate().isNotEmpty) return;
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(finder, findsOneWidget,
+        reason: 'La búsqueda no mostró el resultado dentro del límite de espera.');
+  }
+
   testWidgets('Inicio no vuelve a solicitar la carátula al reconstruirse',
       (tester) async {
     var artworkLoads = 0;
@@ -44,14 +62,9 @@ void main() {
           },
         );
 
-    // HomeScreen contains InkWell controls, so the test must provide the
-    // same Material ancestor that the app shell supplies at runtime.
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: buildScreen()),
     ));
-    // Only the artwork Future needs to complete here. HomeScreen also loads
-    // collections asynchronously and may show indeterminate progress
-    // indicators, so pump a bounded frame instead of waiting for global settle.
     await tester.pump(const Duration(milliseconds: 100));
     expect(artworkLoads, 1);
 
@@ -92,17 +105,17 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: buildScreen()));
     await tester.enterText(find.byType(TextField), 'Alpha');
-    await tester.pumpAndSettle();
-    expect(find.text('Alpha Song'), findsOneWidget);
+    await pumpUntilFound(tester, find.text('Alpha Song'));
+    await tester.pump(const Duration(milliseconds: 50));
     expect(artworkLoads, 1);
 
     await tester.pumpWidget(MaterialApp(home: buildScreen()));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(artworkLoads, 1);
 
     await tester.enterText(find.byType(TextField), 'Beta');
-    await tester.pumpAndSettle();
-    expect(find.text('Beta Song'), findsOneWidget);
+    await pumpUntilFound(tester, find.text('Beta Song'));
+    await tester.pump(const Duration(milliseconds: 50));
     expect(artworkLoads, 2);
   });
 
@@ -193,5 +206,4 @@ void main() {
     expect(openedCollection?.title, 'Artista directo');
     expect(openedAsArtist, isTrue);
   });
-
 }
