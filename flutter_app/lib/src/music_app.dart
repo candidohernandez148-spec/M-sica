@@ -684,7 +684,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     lastAutoScrollIndex = active;
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (!lyricsScrollController.hasClients) return;
-                      final target = (active * 58.0 -
+                      final target = (active * 76.0 -
                           lyricsScrollController.position.viewportDimension / 2 + 29)
                           .clamp(0.0, lyricsScrollController.position.maxScrollExtent);
                       lyricsScrollController.animateTo(target,
@@ -693,7 +693,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                   }
                   return ListView.builder(
                     controller: lyricsScrollController,
-                    itemExtent: 58,
+                    itemExtent: 76,
                     itemCount: rows.length,
                     itemBuilder: (context, index) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
