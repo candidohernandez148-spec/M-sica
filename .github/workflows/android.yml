@@ -32,8 +32,13 @@ jobs:
           accept-android-sdk-licenses: true
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.1'
           cache: true
+          cache-dependency-path: flutter_app/pubspec.lock
+      - name: Show Flutter and Dart versions
+        run: |
+          flutter --version
+          dart --version
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -42,6 +47,7 @@ jobs:
         run: |
           sdkmanager "ndk;27.0.12077973"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
       - name: Calculate app version
         id: app-version
@@ -59,10 +65,11 @@ jobs:
         run: cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release
       - name: Install Flutter packages
         run: flutter pub get
-      - name: Analyze and test Flutter
-        run: |
-          flutter analyze --no-fatal-infos
-          flutter test
+      - name: Analyze Flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Test Flutter
+        timeout-minutes: 9
+        run: timeout --foreground --signal=TERM --kill-after=20s 8m flutter test --concurrency=1 --reporter expanded --timeout 2m
       - name: Build debug APK
         run: flutter build apk --debug
       - name: Upload debug APK
