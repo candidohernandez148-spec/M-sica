@@ -105,6 +105,8 @@ class MusicaPlaybackService : MediaSessionService() {
             NEXT -> player?.seekToNextMediaItem()
             PREVIOUS -> player?.seekToPreviousMediaItem()
             SEEK -> player?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
+            SHUFFLE -> player?.shuffleModeEnabled = intent.getBooleanExtra("enabled", false)
+            REPEAT -> player?.repeatMode = intent.getIntExtra("mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
         }
         } catch (error: Exception) {
             recordPlaybackDiagnostic("serviceCommand", error)
@@ -236,6 +238,8 @@ class MusicaPlaybackService : MediaSessionService() {
                 put("index", p.currentMediaItemIndex.coerceAtLeast(0))
                 put("positionMs", p.currentPosition.coerceAtLeast(0L))
                 put("playWhenReady", p.playWhenReady && p.playbackState != Player.STATE_ENDED)
+                put("shuffleEnabled", p.shuffleModeEnabled)
+                put("repeatMode", p.repeatMode)
             }
             getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
                 .putString(SESSION_KEY, snapshot.toString())
@@ -269,5 +273,7 @@ class MusicaPlaybackService : MediaSessionService() {
         const val NEXT = "com.musicaplayer.NEXT"
         const val PREVIOUS = "com.musicaplayer.PREVIOUS"
         const val SEEK = "com.musicaplayer.SEEK"
+        const val SHUFFLE = "com.musicaplayer.SHUFFLE"
+        const val REPEAT = "com.musicaplayer.REPEAT"
     }
 }
