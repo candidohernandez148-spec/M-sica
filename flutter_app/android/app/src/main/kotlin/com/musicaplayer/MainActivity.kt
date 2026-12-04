@@ -133,6 +133,18 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                "skipNext" -> {
+                    startService(Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.NEXT
+                    })
+                    result.success(null)
+                }
+                "skipPrevious" -> {
+                    startService(Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.PREVIOUS
+                    })
+                    result.success(null)
+                }
                 "seekTo" -> {
                     val position = call.argument<Number>("positionMs")?.toLong()?.coerceAtLeast(0L) ?: 0L
                     startService(Intent(this, MusicaPlaybackService::class.java).apply {
