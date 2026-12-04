@@ -59,10 +59,10 @@ fun MusicaLibraryFilterBar(
     modifier: Modifier = Modifier
 ) {
     val chips = listOf(
-        "Pistas" to "Canciones",
         "Listas" to "Playlists",
         "Artistas" to "Artistas",
         "Álbumes" to "Álbumes",
+        "Pistas" to "Canciones",
         "Carpetas" to "Carpetas",
         "Favoritos" to "Favoritos",
         "Géneros" to "Géneros"
