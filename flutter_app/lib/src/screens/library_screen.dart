@@ -35,6 +35,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (oldWidget.initialFilter != widget.initialFilter) {
       filter = widget.initialFilter;
       _updateCollectionFuture(filter);
+    } else if (!identical(oldWidget.tracks, widget.tracks) &&
+        const ['Álbumes', 'Artistas', 'Géneros'].contains(filter)) {
+      // A folder rescan replaces the track snapshot; reload SQL-backed
+      // collection membership so the visible categories cannot go stale.
+      _updateCollectionFuture(filter);
     }
   }
 
