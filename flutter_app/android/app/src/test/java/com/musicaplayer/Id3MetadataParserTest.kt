@@ -24,7 +24,7 @@ class Id3MetadataParserTest {
 
     private fun tag(vararg frames: ByteArray): ByteArray {
         val body = ByteArrayOutputStream()
-        frames.forEach(body::write)
+        frames.forEach { frame -> body.write(frame) }
         val payload = body.toByteArray()
         val output = ByteArrayOutputStream()
         output.write(byteArrayOf(0x49, 0x44, 0x33, 4, 0, 0))
