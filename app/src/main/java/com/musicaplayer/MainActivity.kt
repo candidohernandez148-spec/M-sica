@@ -140,6 +140,7 @@ import com.musicaplayer.feature.components.MusicaArtwork
 import com.musicaplayer.feature.components.MusicaTrackArtwork
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.feature.library.MusicaLibraryCategoriesScreen
+import com.musicaplayer.feature.library.MusicaLibraryFilterBar
 import com.musicaplayer.feature.library.MusicaAlbumGrid
 import com.musicaplayer.feature.library.MusicaArtistList
 import com.musicaplayer.feature.library.MusicaGenreList
