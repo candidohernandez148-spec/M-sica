@@ -88,7 +88,7 @@ class NowPlayingScreen extends StatelessWidget {
               ),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Text(_time(position), style: const TextStyle(fontSize: 12)),
-                Text(_time(track.durationMs), style: const TextStyle(fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
+                Text(_time(track.durationMs), style: const TextStyle(fontSize: 12)),
               ]),
               const SizedBox(height: 10),
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
