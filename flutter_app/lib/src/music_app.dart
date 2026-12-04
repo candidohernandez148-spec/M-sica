@@ -406,9 +406,12 @@ class _ShellState extends State<_Shell> {
   Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
     if (currentQueue.isNotEmpty) {
-      final current = currentQueue.indexWhere((t) => t.uri == playing!.uri);
-      final next = current < 0 ? 0 : (current + offset + currentQueue.length) % currentQueue.length;
-      await playItems(currentQueue, next, playlist: playingPlaylist);
+      if (offset < 0) {
+        await NativeBridge.skipPrevious();
+      } else {
+        await NativeBridge.skipNext();
+      }
+      await syncPlaybackSnapshot();
     } else {
       final current = tracks.indexWhere((t) => t.uri == playing!.uri);
       final next = current < 0 ? 0 : (current + offset + tracks.length) % tracks.length;
