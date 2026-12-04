@@ -4,16 +4,19 @@ use std::sync::{Mutex, OnceLock};
 
 const LYRICS_CACHE_MAX_ENTRIES: usize = 64;
 const LYRICS_CACHE_MAX_BYTES: usize = 512 * 1024;
-static LYRICS_CACHE: OnceLock<Mutex<VecDeque<(u64, usize, Vec<u8>)>>> = OnceLock::new();
+const LYRICS_CACHE_MAX_ENTRY_BYTES: usize = 64 * 1024;
 
-fn lyrics_cache() -> &'static Mutex<VecDeque<(u64, usize, Vec<u8>)>> {
+// Keep the exact metadata bytes as the cache key. A hash-only key can collide
+// and return another track's lyrics when two inputs share a hash and length.
+type LyricsCacheEntry = (Vec<u8>, Vec<u8>);
+static LYRICS_CACHE: OnceLock<Mutex<VecDeque<LyricsCacheEntry>>> = OnceLock::new();
+
+fn lyrics_cache() -> &'static Mutex<VecDeque<LyricsCacheEntry>> {
     LYRICS_CACHE.get_or_init(|| Mutex::new(VecDeque::new()))
 }
 
-fn metadata_hash(bytes: &[u8]) -> u64 {
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in bytes { hash = (hash ^ (*byte as u64)).wrapping_mul(0x100000001b3); }
-    hash
+fn lyrics_cache_index(cache: &VecDeque<LyricsCacheEntry>, metadata: &[u8]) -> Option<usize> {
+    cache.iter().position(|(cached_metadata, _)| cached_metadata.as_slice() == metadata)
 }
 static VERSION: &[u8] = b"0.5.0\0";
 #[no_mangle]
@@ -124,13 +127,12 @@ pub extern "C" fn musica_flac_find_lyrics(
     if data.is_null() || len < 8 { return 0; }
     let bytes = unsafe { std::slice::from_raw_parts(data, len) };
     if &bytes[0..4] != b"fLaC" { return 0; }
-    let hash = metadata_hash(bytes);
     if let Ok(mut cache) = lyrics_cache().lock() {
-        if let Some(index) = cache.iter().position(|(key, size, _)| *key == hash && *size == len) {
+        if let Some(index) = lyrics_cache_index(&cache, bytes) {
             if let Some(entry) = cache.remove(index) {
-                let required = entry.2.len();
+                let required = entry.1.len();
                 if !output.is_null() && output_capacity >= required && required > 0 {
-                    unsafe { std::ptr::copy_nonoverlapping(entry.2.as_ptr(), output, required); }
+                    unsafe { std::ptr::copy_nonoverlapping(entry.1.as_ptr(), output, required); }
                 }
                 cache.push_front(entry);
                 return required;
@@ -191,14 +193,28 @@ pub extern "C" fn musica_flac_find_lyrics(
                 if !output.is_null() && output_capacity >= required {
                     unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), output, required); }
                 }
-                if required > 0 && required <= 64 * 1024 {
+                if required > 0
+                    && required <= LYRICS_CACHE_MAX_ENTRY_BYTES
+                    && bytes.len() <= LYRICS_CACHE_MAX_ENTRY_BYTES
+                {
                     if let Ok(mut cache) = lyrics_cache().lock() {
-                        cache.push_front((hash, len, value.to_vec()));
-                        let mut cached_bytes: usize = cache.iter().map(|entry| entry.2.len()).sum();
-                        while cache.len() > LYRICS_CACHE_MAX_ENTRIES || cached_bytes > LYRICS_CACHE_MAX_BYTES {
-                            if let Some(removed) = cache.pop_back() {
-                                cached_bytes = cached_bytes.saturating_sub(removed.2.len());
-                            } else { break; }
+                        if let Some(index) = lyrics_cache_index(&cache, bytes) {
+                            cache.remove(index);
+                        }
+                        cache.push_front((bytes.to_vec(), value.to_vec()));
+                        let mut cached_bytes: usize = cache
+                            .iter()
+                            .map(|(metadata, lyrics)| metadata.len() + lyrics.len())
+                            .sum();
+                        while cache.len() > LYRICS_CACHE_MAX_ENTRIES
+                            || cached_bytes > LYRICS_CACHE_MAX_BYTES
+                        {
+                            if let Some((metadata, lyrics)) = cache.pop_back() {
+                                cached_bytes = cached_bytes
+                                    .saturating_sub(metadata.len() + lyrics.len());
+                            } else {
+                                break;
+                            }
                         }
                     }
                 }
@@ -214,6 +230,15 @@ pub extern "C" fn musica_flac_find_lyrics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyrics_cache_matches_exact_metadata_bytes() {
+        let mut cache = VecDeque::new();
+        cache.push_back((b"metadata A".to_vec(), b"lyrics A".to_vec()));
+        assert_eq!(lyrics_cache_index(&cache, b"metadata A"), Some(0));
+        assert_eq!(lyrics_cache_index(&cache, b"metadata B"), None);
+    }
+
     #[test] fn extracts_embedded_lyrics_comment() {
         let value = b"line one\\nline two";
         let mut entry = b"LYRICS=".to_vec();
