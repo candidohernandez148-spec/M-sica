@@ -27,13 +27,17 @@ void main() {
     expect(find.text('Privacidad'), findsOneWidget);
     expect(find.text('Diagnóstico'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Carpeta de música'));
     await tester.tap(find.text('Carpeta de música'));
     expect(folderRequests, 1);
+    await tester.ensureVisible(find.text('Buscar canciones nuevas'));
     await tester.tap(find.text('Buscar canciones nuevas'));
     expect(rescans, 1);
 
+    await tester.ensureVisible(find.byType(Switch).first);
     await tester.tap(find.byType(Switch).first);
     expect(shuffle, isTrue);
+    await tester.ensureVisible(find.byTooltip('Cola'));
     await tester.tap(find.byTooltip('Cola'));
     expect(repeat, 2);
   });
