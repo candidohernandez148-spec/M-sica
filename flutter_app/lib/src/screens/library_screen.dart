@@ -177,7 +177,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return ListView(children: widget.playlists.entries.map((entry) {
       final tracks = widget.tracks.where((track) => entry.value.contains(track.uri)).toList();
       return ExpansionTile(
-        leading: const Icon(Icons.queue_music, color: Color(0xFFB6A0E8)),
+        leading: tracks.isEmpty
+            ? const SizedBox(width: 52, height: 52, child: ColoredBox(color: Color(0xFF292B34), child: Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8))))
+            : _CollectionArtwork(uri: tracks.first.uri, isArtist: false, size: 52, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.queue_music_rounded),
         title: Text(entry.key), subtitle: Text('${tracks.length} canciones'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
