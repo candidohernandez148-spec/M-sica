@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +30,21 @@ class NativeBridge {
       final prefs = await SharedPreferences.getInstance();
       return (prefs.getStringList('favorite_uris') ?? <String>[]).toSet();
     } catch (_) { return <String>{}; }
+  }
+  static Future<Map<String, List<String>>> loadPlaylists() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('local_playlists');
+      if (raw == null) return <String, List<String>>{};
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((key, value) => MapEntry(key, List<String>.from(value as List)));
+    } catch (_) { return <String, List<String>>{}; }
+  }
+  static Future<void> savePlaylists(Map<String, List<String>> playlists) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('local_playlists', jsonEncode(playlists));
+    } catch (_) { }
   }
   static Future<void> saveFavorites(Set<String> favorites) async {
     try {
