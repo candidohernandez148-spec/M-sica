@@ -924,7 +924,7 @@ class MainActivity : FlutterActivity() {
         val retriever = MediaMetadataRetriever()
         val embeddedTags = when (extension) {
             "flac" -> readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
-            "mp3" -> readMp3Id3Tags(file)
+            "mp3", "aac" -> readMp3Id3Tags(file)
             "aif", "aiff" -> readAiffTags(file)
             else -> emptyMap()
         }
