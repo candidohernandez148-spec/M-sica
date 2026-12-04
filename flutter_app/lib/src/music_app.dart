@@ -19,7 +19,7 @@ class MusicaApp extends StatelessWidget {
 class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
 class _ShellState extends State<_Shell> {
   int tab = 0; bool loading = true, hasFolder = false;
-  List<MusicTrack> tracks = []; MusicTrack? playing;
+  List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
   @override void initState() { super.initState(); refresh(); }
   Future<void> refresh() async {
     try { final folder = await NativeBridge.hasFolder(); final rows = folder ? await NativeBridge.scan() : <MusicTrack>[];
@@ -27,7 +27,11 @@ class _ShellState extends State<_Shell> {
     } catch (_) { if (mounted) setState(() => loading = false); }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
-  Future<void> play(MusicTrack t) async { await NativeBridge.play(t); if (mounted) setState(() => playing = t); }
+  Future<void> play(MusicTrack t) async { await NativeBridge.play(t); if (mounted) setState(() { playing = t; paused = false; }); }
+  Future<void> togglePlayback() async {
+    if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
+    if (mounted) setState(() => paused = !paused);
+  }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
       HomeScreen(tracks: tracks, onPlay: play, onLibrary: () => setState(() => tab = 2)),
@@ -43,7 +47,7 @@ class _ShellState extends State<_Shell> {
           leading: const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34),
           title: Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: IconButton(onPressed: NativeBridge.pause, icon: const Icon(Icons.pause)),
+          trailing: IconButton(onPressed: togglePlayback, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
         ))),
         NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v), destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
