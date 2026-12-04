@@ -10,6 +10,8 @@ class SearchScreen extends StatefulWidget {
     required this.onPlay,
     required this.onLoadArtwork,
     this.onSearchTracks,
+    this.onExplore,
+    this.favoritesCount = 0,
   });
 
   final List<MusicTrack> tracks;
@@ -19,6 +21,8 @@ class SearchScreen extends StatefulWidget {
   /// Optional search source for deterministic widget tests or alternate
   /// local catalog providers. Production defaults to the SQLite library.
   final Future<List<MusicTrack>> Function(String query)? onSearchTracks;
+  final ValueChanged<String>? onExplore;
+  final int favoritesCount;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -70,7 +74,7 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
       Expanded(
         child: !hasQuery
-            ? const Center(child: Text('Explora tu colección local'))
+            ? _ExploreGrid(tracks: widget.tracks, favoritesCount: widget.favoritesCount, onExplore: widget.onExplore)
             : FutureBuilder<List<MusicTrack>>(
                 future: searchFuture,
                 builder: (context, snapshot) {
@@ -107,6 +111,66 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
       ),
     ]);
+  }
+}
+
+class _ExploreGrid extends StatelessWidget {
+  const _ExploreGrid({required this.tracks, required this.favoritesCount, required this.onExplore});
+  final List<MusicTrack> tracks;
+  final int favoritesCount;
+  final ValueChanged<String>? onExplore;
+
+  @override
+  Widget build(BuildContext context) {
+    final albums = tracks.map((track) => track.album).where((value) => value.isNotEmpty && value != 'Álbum desconocido').toSet().length;
+    final artists = tracks.map((track) => track.artist).where((value) => value.isNotEmpty && value != 'Artista desconocido').toSet().length;
+    final genres = tracks.map((track) => track.genre).where((value) => value.trim().isNotEmpty).toSet().length;
+    final categories = <(String, String, IconData, Color)>[
+      ('Favoritos', '$favoritesCount canciones', Icons.favorite_rounded, const Color(0xFF754D69)),
+      ('Álbumes', '$albums colecciones', Icons.album_rounded, const Color(0xFF485C78)),
+      ('Artistas', '$artists artistas', Icons.person_rounded, const Color(0xFF66558A)),
+      ('Géneros', '$genres géneros locales', Icons.graphic_eq_rounded, const Color(0xFF80634C)),
+      ('Listas', 'Tus listas personales', Icons.queue_music_rounded, const Color(0xFF496E68)),
+      ('Todo', tracks.length.toString() + ' canciones', Icons.library_music_rounded, const Color(0xFF555B70)),
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      children: [
+        const Text('Explorar tu música', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 5),
+        Text('Descubre lo que ya tienes guardado en tu dispositivo', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+        const SizedBox(height: 16),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: categories.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.65,
+          ),
+          itemBuilder: (context, index) {
+            final item = categories[index];
+            return Material(
+              color: item.$4,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onExplore == null ? null : () => onExplore!(item.$1),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Icon(item.$3, color: Colors.white, size: 25),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(item.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                      Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+                    ]),
+                  ]),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
