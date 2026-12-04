@@ -282,6 +282,10 @@ class MainActivity : FlutterActivity() {
     ) {
         val status = getSharedPreferences("musica_playback_status", MODE_PRIVATE)
         val activeRequest = status.getString("request_id", null)
+        if (activeRequest != null && activeRequest != requestId) {
+            result.error("playback_superseded", "La solicitud fue reemplazada por otra reproducción", null)
+            return
+        }
         if (activeRequest == requestId) {
             when (status.getString("state", "buffering")) {
                 "playing" -> {
