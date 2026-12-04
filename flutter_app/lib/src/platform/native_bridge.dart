@@ -16,12 +16,19 @@ class NativeBridge {
       final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
       final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
           .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
+      // An empty native snapshot is meaningful: the selected SAF folder may
+      // have been cleared or may need its first scan. Do not replace it with a
+      // potentially stale SQLite snapshot, which would make refresh() believe
+      // the folder is already indexed and skip that first scan.
       if (tracks.isNotEmpty) {
         await LocalMusicDatabase.instance.saveLibrary(tracks);
-        return tracks;
       }
-    } catch (_) {}
-    return LocalMusicDatabase.instance.loadLibrary();
+      return tracks;
+    } catch (_) {
+      // SQLite remains a recovery fallback only when the native channel is
+      // temporarily unavailable, not when Android reports a valid empty cache.
+      return LocalMusicDatabase.instance.loadLibrary();
+    }
   }
 
   static Future<List<MusicTrack>> scan() async {
