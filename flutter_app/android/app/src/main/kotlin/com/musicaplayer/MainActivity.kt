@@ -381,52 +381,36 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun deduplicateTracks(tracks: List<Map<String, Any>>): List<Map<String, Any>> {
+        // A physical file is identified by its SAF URI, not by its tags.
+        // Two different files may intentionally contain the same recording,
+        // so title/artist/duration fingerprints must never collapse them.
         val indexByUri = HashMap<String, Int>()
-        val indexByFingerprint = HashMap<String, Int>()
         val unique = mutableListOf<MutableMap<String, Any>>()
         val placeholders = setOf(
             "", "0", "sin título", "artista desconocido", "álbum desconocido"
         )
 
-        fun mergeMetadata(target: MutableMap<String, Any>, incoming: Map<String, Any>) {
-            incoming.forEach { (key, value) ->
-                if (key == "uri") return@forEach
-                val current = target[key]?.toString()?.trim().orEmpty()
-                val next = value.toString().trim()
-                val currentIsPlaceholder = current.lowercase() in placeholders
-                val nextIsUseful = next.isNotEmpty() && next.lowercase() !in placeholders
-                if (current.isEmpty() || (currentIsPlaceholder && nextIsUseful)) {
-                    target[key] = value
-                }
-            }
-        }
-
         tracks.forEach { track ->
             val uri = track["uri"]?.toString().orEmpty()
             if (uri.isBlank()) return@forEach
-
-            val title = track["title"]?.toString().orEmpty().trim().lowercase()
-            val artist = track["artist"]?.toString().orEmpty().trim().lowercase()
-            val album = track["album"]?.toString().orEmpty().trim().lowercase()
-            val format = track["format"]?.toString().orEmpty().trim().lowercase()
-            val duration = (track["durationMs"] as? Number)?.toLong() ?: 0L
-            // Do not include file size: SAF providers may report 0 even when
-            val fingerprint = if (duration > 0L && title.isNotBlank()) {
-                listOf(title, artist, album, format, duration.toString()).joinToString("|")
-            } else {
-                uri
-            }
-
-            val existingIndex = indexByUri[uri] ?: indexByFingerprint[fingerprint]
+            val normalizedUri = Uri.parse(uri).normalizeScheme().toString()
+            val existingIndex = indexByUri[normalizedUri]
             if (existingIndex != null) {
-                mergeMetadata(unique[existingIndex], track)
-                indexByUri[uri] = existingIndex
-                indexByFingerprint[fingerprint] = existingIndex
+                val target = unique[existingIndex]
+                track.forEach { (key, value) ->
+                    if (key == "uri") return@forEach
+                    val current = target[key]?.toString()?.trim().orEmpty()
+                    val next = value.toString().trim()
+                    if (current.isEmpty() ||
+                        (current.lowercase() in placeholders && next.isNotEmpty() &&
+                            next.lowercase() !in placeholders)
+                    ) {
+                        target[key] = value
+                    }
+                }
             } else {
-                val newIndex = unique.size
+                indexByUri[normalizedUri] = unique.size
                 unique += track.toMutableMap()
-                indexByUri[uri] = newIndex
-                indexByFingerprint[fingerprint] = newIndex
             }
         }
         return unique
@@ -493,7 +477,19 @@ class MainActivity : FlutterActivity() {
                 // cannot validate a cache entry, so metadata is read again.
                 val metadata = if (old != null && modified > 0L && size > 0L &&
                     old.optLong("modified") == modified && old.optLong("size") == size
-                ) old else readMetadata(file, extension, modified, size)
+                ) {
+                    old
+                } else {
+                    // Keep the previous usable catalog entry if Android's
+                    // metadata retriever cannot parse a damaged or uncommon file.
+                    // The file remains visible and can still be tried by Media3.
+                    readMetadata(file, extension, modified, size) ?: old?.let { cached ->
+                        JSONObject(cached.toString()).apply {
+                            put("modified", modified)
+                            put("size", size)
+                        }
+                    }
+                }
 
                 if (metadata != null) {
                     persisted.put(metadata)
