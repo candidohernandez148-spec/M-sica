@@ -86,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }),
       const SizedBox(height: 24),
-      _sectionHeader(context, 'Escuchado recientemente'),
+      _sectionHeader(context, 'Escuchado recientemente', onViewAll: () => onShortcut('Recientes'), viewAllKey: 'home-view-all-recents'),
       if (recentTracks.isEmpty)
         const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('Las canciones que reproduzcas aparecerán aquí.', style: TextStyle(color: Colors.white60)))
       else SizedBox(height: 166, child: ListView.separated(scrollDirection: Axis.horizontal,
@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ])));
         })),
       const SizedBox(height: 24),
-      _sectionHeader(context, 'Tus álbumes'),
+      _sectionHeader(context, 'Tus álbumes', onViewAll: () => onShortcut('Álbumes'), viewAllKey: 'home-view-all-albums'),
       FutureBuilder<List<LibraryCollection>>(
         future: albumsFuture,
         builder: (context, snapshot) {
@@ -122,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
             }));
         }),
       const SizedBox(height: 24),
-      _sectionHeader(context, 'Artistas que escuchas'),
+      _sectionHeader(context, 'Artistas que escuchas', onViewAll: () => onShortcut('Artistas'), viewAllKey: 'home-view-all-artists'),
       FutureBuilder<List<LibraryCollection>>(
         future: artistsFuture,
         builder: (context, snapshot) {
@@ -151,9 +151,37 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  Widget _sectionHeader(BuildContext context, String title) => Padding(
+  Widget _sectionHeader(
+    BuildContext context,
+    String title, {
+    VoidCallback? onViewAll,
+    String? viewAllKey,
+  }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        if (onViewAll != null)
+          TextButton(
+            key: viewAllKey == null ? null : ValueKey(viewAllKey),
+            onPressed: onViewAll,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white70,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: const Size(0, 32),
+            ),
+            child: const Text('Ver todo'),
+          ),
+      ],
+    ),
   );
 }
 
