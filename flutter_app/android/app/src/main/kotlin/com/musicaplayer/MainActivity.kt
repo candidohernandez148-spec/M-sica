@@ -769,10 +769,10 @@ class MainActivity : FlutterActivity() {
             }
             val results = scanMetadataExecutor.invokeAll(tasks)
             metadataBatchWallMs += android.os.SystemClock.elapsedRealtime() - batchStartedAt
-            results.forEachIndexed { index, future ->
-                val candidate = batch[index]
+            for (resultIndex in results.indices) {
+                val candidate = batch[resultIndex]
                 val outcome = try {
-                    future.get()
+                    results[resultIndex].get()
                 } catch (error: Exception) {
                     recordNativeDiagnostic("scanCandidate", error)
                     throw IllegalStateException(
