@@ -68,12 +68,20 @@ pub extern "C" fn musica_flac_find_comment(
                 if value_end > block.len() { return 0; }
                 let entry = &block[cursor..value_end];
                 if let Some(separator) = entry.iter().position(|byte| *byte == b'=') {
-                    if entry[..separator].eq_ignore_ascii_case(key_bytes) {
+                    let field = &entry[..separator];
+                    let matches_key = field.eq_ignore_ascii_case(key_bytes)
+                        || (field.len() > key_bytes.len()
+                            && field[..key_bytes.len()].eq_ignore_ascii_case(key_bytes)
+                            && matches!(field[key_bytes.len()], b'-' | b'['));
+                    if matches_key {
                         let value = &entry[separator + 1..];
-                        if !output.is_null() && output_capacity >= value.len() {
-                            unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), output, value.len()); }
+                        // Ignore empty duplicate fields and continue looking for a usable value.
+                        if !value.is_empty() {
+                            if !output.is_null() && output_capacity >= value.len() {
+                                unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), output, value.len()); }
+                            }
+                            return value.len();
                         }
-                        return value.len();
                     }
                 }
                 cursor = value_end;
