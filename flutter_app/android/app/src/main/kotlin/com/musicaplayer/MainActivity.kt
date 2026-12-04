@@ -7,6 +7,8 @@ import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.media.MediaMetadataRetriever
+import android.provider.MediaStore
+import android.content.ContentUris
 import android.graphics.BitmapFactory
 import java.io.File
 import java.io.FileOutputStream
@@ -33,7 +35,9 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.musicaplayer/native").setMethodCallHandler { call, result ->
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
-                "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
+                "hasFolder" -> result.success(
+                    prefs.getString("tree_uri", null) != null || hasMediaAudioPermission()
+                )
                 "requestMediaPermission" -> requestMediaPermission(result)
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
@@ -55,7 +59,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "scanLibrary" -> scanExecutor.execute {
                     try {
-                        val rows = scanFolder()
+                        val rows = scanLibrarySources()
                         runOnUiThread { result.success(rows) }
                     } catch (error: Exception) {
                         runOnUiThread { result.error("scan_failed", error.message, null) }
@@ -293,6 +297,113 @@ class MainActivity : FlutterActivity() {
         } finally {
             try { retriever.release() } catch (_: Exception) { }
         }
+    }
+
+    private fun hasMediaAudioPermission(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return Build.VERSION.SDK_INT < 23 ||
+            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun scanLibrarySources(): List<Map<String, Any>> {
+        val selectedFolderTracks = scanFolder()
+        val deviceTracks = if (hasMediaAudioPermission()) scanMediaStoreAudio() else emptyList()
+        val combined = (deviceTracks + selectedFolderTracks).distinctBy { it["uri"]?.toString() }
+
+        if (hasMediaAudioPermission()) {
+            val persisted = JSONArray()
+            combined.forEach { track ->
+                persisted.put(JSONObject().apply {
+                    listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist").forEach { key ->
+                        put(key, track[key]?.toString() ?: "")
+                    }
+                    put("durationMs", (track["durationMs"] as? Number)?.toInt() ?: 0)
+                    put("trackNumber", (track["trackNumber"] as? Number)?.toInt() ?: 0)
+                    // MediaStore metadata is refreshed on each explicit scan.
+                    put("modified", 0)
+                    put("size", 0)
+                })
+            }
+            prefs.edit().putString("tracks_cache", persisted.toString()).apply()
+        }
+        return combined
+    }
+
+    private fun scanMediaStoreAudio(): List<Map<String, Any>> {
+        val supportedExtensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aiff")
+        val volumes = if (Build.VERSION.SDK_INT >= 29) {
+            MediaStore.getExternalVolumeNames(this)
+        } else {
+            setOf("external")
+        }
+        val tracks = mutableListOf<Map<String, Any>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.YEAR,
+            MediaStore.Audio.Media.TRACK
+        )
+
+        volumes.forEach { volume ->
+            val collection = if (Build.VERSION.SDK_INT >= 29) {
+                MediaStore.Audio.Media.getContentUri(volume)
+            } else {
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            }
+            try {
+                contentResolver.query(
+                    collection,
+                    projection,
+                    null,
+                    null,
+                    "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+                )?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                    val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
+                    val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+                    while (cursor.moveToNext()) {
+                        val displayName = cursor.getString(nameColumn) ?: continue
+                        val extension = displayName.substringAfterLast('.', "").lowercase()
+                        if (extension !in supportedExtensions) continue
+                        val id = cursor.getLong(idColumn)
+                        val uri = ContentUris.withAppendedId(collection, id).toString()
+                        val rawTrack = cursor.getString(trackColumn).orEmpty()
+                        tracks += mapOf(
+                            "uri" to uri,
+                            "title" to cursor.getString(titleColumn).orEmpty().ifBlank {
+                                displayName.substringBeforeLast('.')
+                            },
+                            "artist" to cursor.getString(artistColumn).orEmpty().ifBlank { "Artista desconocido" },
+                            "album" to cursor.getString(albumColumn).orEmpty().ifBlank { "Álbum desconocido" },
+                            "durationMs" to cursor.getLong(durationColumn).coerceAtLeast(0L).toInt(),
+                            "format" to extension,
+                            "year" to cursor.getString(yearColumn).orEmpty(),
+                            "genre" to "",
+                            "albumArtist" to "",
+                            "trackNumber" to rawTrack.substringBefore('/').toIntOrNull() ?: 0
+                        )
+                    }
+                }
+            } catch (_: SecurityException) {
+                // A removable volume can be unavailable or not granted by Android.
+            } catch (_: Exception) {
+                // Ignore one unavailable volume and continue scanning the others.
+            }
+        }
+        return tracks
     }
 
     private fun scanFolder(): List<Map<String, Any>> {
