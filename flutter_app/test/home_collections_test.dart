@@ -5,21 +5,13 @@ import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/home_screen.dart';
 
 void main() {
-  Future<void> pumpUntilFound(
-    WidgetTester tester,
-    Finder finder, {
-    int maxFrames = 30,
-  }) async {
-    for (var frame = 0; frame < maxFrames; frame++) {
-      if (finder.evaluate().isNotEmpty) return;
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(finder, findsOneWidget,
-        reason: 'El resultado no apareció dentro del límite de espera.');
-  }
-
   testWidgets('Inicio abre directamente el detalle del álbum seleccionado',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     const track = MusicTrack(
       uri: 'content://music/home-album',
       title: 'Canción del álbum',
@@ -53,11 +45,8 @@ void main() {
       ))),
     ));
 
-    await tester.scrollUntilVisible(
-      find.text('Álbum desde Inicio'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(find.text('Álbum desde Inicio'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Álbum desde Inicio'));
 
     expect(openedCollection?.title, 'Álbum desde Inicio');
@@ -99,11 +88,8 @@ void main() {
       ))),
     ));
 
-    await tester.scrollUntilVisible(
-      find.text('Artista directo'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(find.text('Artista directo'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Artista directo'));
 
     expect(openedCollection?.title, 'Artista directo');
