@@ -1,32 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:musica/src/data/local_music_database.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/home_screen.dart';
 import 'package:musica/src/screens/search_screen.dart';
 
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
-
-  setUp(() async {
-    await LocalMusicDatabase.instance.close();
-    final root = await getDatabasesPath();
-    await deleteDatabase(p.join(root, 'musica_library.db'));
-  });
-
-  tearDown(() => LocalMusicDatabase.instance.close());
-
-  // Search results are backed by asynchronous SQLite I/O. Do not use
-  // pumpAndSettle here: the loading indicator animates continuously while
-  // the query is pending, so global settling can wait forever. Pump a
-  // bounded number of frames and fail with a useful message if no result
-  // appears.
+  // Search results are asynchronous. Avoid pumpAndSettle because the loading
+  // indicator animates continuously while a query is pending.
   Future<void> pumpUntilFound(
     WidgetTester tester,
     Finder finder, {
@@ -77,26 +57,25 @@ void main() {
 
   testWidgets('Búsqueda reutiliza la carátula y la actualiza al cambiar de pista',
       (tester) async {
-    final database = LocalMusicDatabase.instance;
-    await database.saveLibrary(const [
-      MusicTrack(
-        uri: 'content://music/alpha',
-        title: 'Alpha Song',
-        artist: 'Alpha Artist',
-        album: 'Alpha Album',
-      ),
-      MusicTrack(
-        uri: 'content://music/beta',
-        title: 'Beta Song',
-        artist: 'Beta Artist',
-        album: 'Beta Album',
-      ),
-    ]);
+    const alpha = MusicTrack(
+      uri: 'content://music/alpha',
+      title: 'Alpha Song',
+      artist: 'Alpha Artist',
+      album: 'Alpha Album',
+    );
+    const beta = MusicTrack(
+      uri: 'content://music/beta',
+      title: 'Beta Song',
+      artist: 'Beta Artist',
+      album: 'Beta Album',
+    );
 
     var artworkLoads = 0;
     SearchScreen buildScreen() => SearchScreen(
           tracks: const [],
           onPlay: (_) {},
+          onSearchTracks: (query) async =>
+              query.toLowerCase() == 'alpha' ? [alpha] : [beta],
           onLoadArtwork: (_) async {
             artworkLoads++;
             return null;
@@ -121,17 +100,6 @@ void main() {
 
   testWidgets('Inicio abre directamente el detalle del álbum seleccionado',
       (tester) async {
-    final database = LocalMusicDatabase.instance;
-    await database.saveLibrary(const [
-      MusicTrack(
-        uri: 'content://music/home-album',
-        title: 'Canción del álbum',
-        artist: 'Artista local',
-        albumArtist: 'Artista local',
-        album: 'Álbum desde Inicio',
-      ),
-    ]);
-
     LibraryCollection? openedCollection;
     var openedAsArtist = true;
     await tester.pumpWidget(MaterialApp(
@@ -165,17 +133,6 @@ void main() {
 
   testWidgets('Inicio abre directamente el detalle del artista seleccionado',
       (tester) async {
-    final database = LocalMusicDatabase.instance;
-    await database.saveLibrary(const [
-      MusicTrack(
-        uri: 'content://music/home-artist',
-        title: 'Canción del artista',
-        artist: 'Artista directo',
-        albumArtist: 'Artista directo',
-        album: 'Disco del artista',
-      ),
-    ]);
-
     LibraryCollection? openedCollection;
     var openedAsArtist = false;
     await tester.pumpWidget(MaterialApp(
