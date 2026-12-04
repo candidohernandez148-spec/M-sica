@@ -10,6 +10,8 @@ Future<void> scrollToVisible(WidgetTester tester, Finder target) async {
     attempts++;
   }
   expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
 }
 
 void main() {
