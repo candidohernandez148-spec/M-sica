@@ -377,13 +377,13 @@ void main() {
   });
 
 
-  testWidgets('usa la portada de la canción como fondo desenfocado del reproductor', (tester) async {
+  testWidgets('usa la portada como fondo aunque llegue después de abrir el reproductor', (tester) async {
     const track = MusicTrack(
       uri: 'content://track/background-art',
       title: 'Fondo con portada',
       artist: 'Artista',
-      artworkPath: '/tmp/musica-test-cover.jpg',
     );
+    var requests = 0;
 
     await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
       track: track,
@@ -402,9 +402,15 @@ void main() {
       onShuffle: () {},
       onRepeat: (_) {},
       onPlayQueueItem: (_) {},
+      onLoadArtwork: (uri) async {
+        expect(uri, track.uri);
+        requests++;
+        return '/tmp/musica-test-cover.jpg';
+      },
     )));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
+    expect(requests, 2); // backdrop and foreground share the coordinator in-app.
     expect(find.byKey(const ValueKey('player-background-artwork')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
