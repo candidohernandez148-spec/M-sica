@@ -10,7 +10,7 @@ import java.util.Locale
  * text frames plus USLT/SYLT lyrics. Audio payload bytes are never parsed here.
  */
 internal object Id3MetadataParser {
-    private const val MAX_TAG_BYTES = 16 * 1024 * 1024
+    const val MAX_TAG_BYTES = 16 * 1024 * 1024
 
     fun parse(data: ByteArray): Map<String, String> {
         if (data.size < 10 || data[0] != 0x49.toByte() ||
