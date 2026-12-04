@@ -52,6 +52,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
+                "folderInfo" -> result.success(readFolderInfo())
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
@@ -289,6 +290,15 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun readFolderInfo(): Map<String, Any>? {
+        val raw = prefs.getString("tree_uri", null) ?: return null
+        val folder = DocumentFile.fromTreeUri(this, Uri.parse(raw)) ?: return null
+        return mapOf(
+            "name" to (folder.name?.takeIf { it.isNotBlank() } ?: "Carpeta seleccionada"),
+            "isDirectory" to folder.isDirectory
+        )
     }
 
     private fun readCachedLibrary(): List<Map<String, Any>> {
