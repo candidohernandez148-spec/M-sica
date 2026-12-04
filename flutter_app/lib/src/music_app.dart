@@ -160,6 +160,18 @@ class _ShellState extends State<_Shell> {
     setState(() => playlists = next);
     await NativeBridge.savePlaylists(next);
   }
+  Future<void> moveTrackInPlaylist(String name, MusicTrack track, int offset) async {
+    final next = Map<String, List<String>>.from(playlists);
+    final items = List<String>.from(next[name] ?? <String>[]);
+    final current = items.indexOf(track.uri);
+    final target = current + offset;
+    if (current < 0 || target < 0 || target >= items.length) return;
+    items.removeAt(current);
+    items.insert(target, track.uri);
+    next[name] = items;
+    setState(() => playlists = next);
+    await NativeBridge.savePlaylists(next);
+  }
   Future<void> removeFromPlaylist(String name, MusicTrack track) async {
     final next = Map<String, List<String>>.from(playlists);
     final items = List<String>.from(next[name] ?? <String>[]);
@@ -425,7 +437,7 @@ class _ShellState extends State<_Shell> {
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist),
       SettingsScreen(
         hasFolder: hasFolder,
         onChooseFolder: chooseFolder,
