@@ -372,6 +372,18 @@ class _ShellState extends State<_Shell> {
     DiagnosticsService.instance.record('completed', operation: 'playItems', durationMs: diagnosticsWatch.elapsedMilliseconds,
       details: <String, Object?>{'queueSize': queue.length});
   }
+  Future<void> addToQueue(MusicTrack track) async {
+    if (currentQueue.isEmpty || playing == null) {
+      await play(track);
+      return;
+    }
+    if (currentQueue.length >= 100) return;
+    await NativeBridge.addToQueue(track);
+    if (!mounted) return;
+    setState(() => currentQueue = [...currentQueue, track]);
+    playbackRevision.value++;
+  }
+
   Future<void> removeQueueItem(int index) async {
     if (index < 0 || index >= currentQueue.length || currentQueue.length <= 1) return;
     final currentUri = playing?.uri;
@@ -562,7 +574,7 @@ class _ShellState extends State<_Shell> {
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
       SettingsScreen(
         hasFolder: hasFolder,
         folderLabel: folderName,
