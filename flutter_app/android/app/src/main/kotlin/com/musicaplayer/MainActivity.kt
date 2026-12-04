@@ -12,6 +12,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
+import java.security.MessageDigest
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -354,7 +355,13 @@ class MainActivity : FlutterActivity() {
     private fun loadArtwork(rawUri: String): String? {
         val directory = File(cacheDir, "embedded_artwork")
         if (!directory.exists()) directory.mkdirs()
-        val target = File(directory, rawUri.hashCode().toUInt().toString() + ".jpg")
+        val source = Uri.parse(rawUri)
+        val document = DocumentFile.fromSingleUri(this, source)
+        val revision = "${document?.lastModified() ?: 0L}:${document?.length() ?: 0L}"
+        val cacheKey = MessageDigest.getInstance("SHA-256")
+            .digest("$rawUri|$revision".toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val target = File(directory, "$cacheKey.jpg")
         if (target.isFile && target.length() > 0) return target.absolutePath
         val retriever = MediaMetadataRetriever()
         return try {
@@ -398,14 +405,15 @@ class MainActivity : FlutterActivity() {
             if (existingIndex != null) {
                 val target = unique[existingIndex]
                 track.forEach { (key, value) ->
-                    if (key == "uri") return@forEach
-                    val current = target[key]?.toString()?.trim().orEmpty()
-                    val next = value.toString().trim()
-                    if (current.isEmpty() ||
-                        (current.lowercase() in placeholders && next.isNotEmpty() &&
-                            next.lowercase() !in placeholders)
-                    ) {
-                        target[key] = value
+                    if (key != "uri") {
+                        val current = target[key]?.toString()?.trim().orEmpty()
+                        val next = value.toString().trim()
+                        if (current.isEmpty() ||
+                            (current.lowercase() in placeholders && next.isNotEmpty() &&
+                                next.lowercase() !in placeholders)
+                        ) {
+                            target[key] = value
+                        }
                     }
                 }
             } else {
