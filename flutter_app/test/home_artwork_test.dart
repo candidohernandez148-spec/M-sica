@@ -36,6 +36,8 @@ void main() {
             artworkLoads++;
             return null;
           },
+          // This test covers artwork reuse, not SQLite collection loading.
+          loadCollections: (_) async => <LibraryCollection>[],
         );
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: buildScreen())));
     await tester.pump(const Duration(milliseconds: 100));
