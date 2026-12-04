@@ -7,7 +7,7 @@ import 'collection_detail_screen.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
     required this.playlists, required this.onPlay, required this.onChooseFolder,
-    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork});
+    required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
   final String initialFilter;
@@ -19,6 +19,8 @@ class LibraryScreen extends StatefulWidget {
   final void Function(String, MusicTrack) onAddToPlaylist;
   final ValueChanged<List<MusicTrack>> onPlayPlaylist;
   final Future<String?> Function(String uri) onLoadArtwork;
+  final void Function(String oldName, String newName)? onRenamePlaylist;
+  final ValueChanged<String>? onDeletePlaylist;
   @override State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
@@ -166,8 +168,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
       return ExpansionTile(
         leading: const Icon(Icons.queue_music, color: Color(0xFFB6A0E8)),
         title: Text(entry.key), subtitle: Text('${tracks.length} canciones'),
-        trailing: IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
-          onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
+            onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks)),
+          PopupMenuButton<String>(
+            tooltip: 'Opciones de lista',
+            onSelected: (action) {
+              if (action == 'rename') _renamePlaylist(entry.key);
+              if (action == 'delete') _deletePlaylist(entry.key);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Cambiar nombre'))),
+              PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline), title: Text('Eliminar lista'))),
+            ],
+          ),
+        ]),
         children: [
           ...tracks.map(_trackTile),
           if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
@@ -175,6 +190,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       );
     }).toList());
+  }
+
+  Future<void> _renamePlaylist(String oldName) async {
+    final controller = TextEditingController(text: oldName);
+    final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Cambiar nombre de lista'),
+      content: TextField(controller: controller, autofocus: true, textCapitalization: TextCapitalization.sentences),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Guardar')),
+      ],
+    ));
+    controller.dispose();
+    final clean = name?.trim() ?? '';
+    if (clean.isNotEmpty && clean != oldName) widget.onRenamePlaylist?.call(oldName, clean);
+  }
+
+  Future<void> _deletePlaylist(String name) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Eliminar lista'),
+      content: Text('¿Quieres eliminar "$name"? Las canciones originales no se borrarán.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
+      ],
+    ));
+    if (confirmed == true) widget.onDeletePlaylist?.call(name);
   }
 
   Future<void> _chooseTrackForPlaylist(String playlist) async {
