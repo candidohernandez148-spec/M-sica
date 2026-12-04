@@ -176,7 +176,7 @@ internal class AiffExtractor : Extractor {
                     foundCommon = true
                     val remaining = chunkSize - bytesToRead
                     if (remaining > 0) input.skipFully(remaining)
-                    if (chunkSize and 1L != 0L) input.skipFully(1L)
+                    if ((chunkSize and 1L) != 0L) input.skipFully(1L)
                 }
                 "SSND" -> {
                     if (!foundCommon || chunkSize < 8L) {
