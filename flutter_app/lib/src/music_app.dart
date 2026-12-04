@@ -43,6 +43,9 @@ const int maxPlaybackQueueTracks = 1000;
   );
 }
 
+int playbackQueueIndexOf(List<MusicTrack> queue, MusicTrack track) =>
+    queue.indexWhere((queued) => queued.uri == track.uri);
+
 List<MusicTrack> restoreQueueWithLibrary(
   List<MusicTrack> savedQueue,
   List<MusicTrack> library,
@@ -586,6 +589,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> addToQueue(MusicTrack track) async {
     if (currentQueue.isEmpty || playing == null) {
       await play(track);
+      return;
+    }
+    if (playbackQueueIndexOf(currentQueue, track) >= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Esta canción ya está en A continuación.')),
+      );
       return;
     }
     if (currentQueue.length >= maxPlaybackQueueTracks) {
