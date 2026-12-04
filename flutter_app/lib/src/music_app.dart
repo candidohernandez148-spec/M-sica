@@ -786,20 +786,22 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     lastAutoScrollIndex = active;
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (!lyricsScrollController.hasClients) return;
-                      final target = (active * 76.0 -
+                      final target = (active * 96.0 -
                           lyricsScrollController.position.viewportDimension / 2 + 29)
                           .clamp(0.0, lyricsScrollController.position.maxScrollExtent);
                       lyricsScrollController.animateTo(target,
                         duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
                     });
                   }
+                  const lyricRowExtent = 96.0;
                   return ListView.builder(
                     controller: lyricsScrollController,
-                    itemExtent: 76,
+                    itemExtent: lyricRowExtent,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     itemCount: rows.length,
                     itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-                      child: Center(child: Text(rows[index].text, maxLines: 2,
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                      child: Center(child: Text(rows[index].text, maxLines: 3,
                         overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
                         style: TextStyle(fontSize: index == active ? 19 : 16,
                           height: 1.35, fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
