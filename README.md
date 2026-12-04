@@ -8,7 +8,7 @@ Música es un reproductor Android centrado en una biblioteca de audio local. La 
 
 ## Estado de la migración
 
-La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
+La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
 
 ## Principios y alcance
 
