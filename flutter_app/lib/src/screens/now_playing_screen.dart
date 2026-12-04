@@ -21,6 +21,8 @@ class NowPlayingScreen extends StatelessWidget {
     required this.onShuffle,
     required this.onRepeat,
     required this.onPlayQueueItem,
+    this.onRemoveQueueItem,
+    this.onMoveQueueItem,
   });
 
   final MusicTrack track;
@@ -35,6 +37,8 @@ class NowPlayingScreen extends StatelessWidget {
   final VoidCallback onShuffle;
   final ValueChanged<int> onRepeat;
   final ValueChanged<int> onPlayQueueItem;
+  final ValueChanged<int>? onRemoveQueueItem;
+  final void Function(int from, int to)? onMoveQueueItem;
 
   String _time(int ms) {
     final seconds = (ms ~/ 1000).clamp(0, 1 << 30);
@@ -167,7 +171,26 @@ class NowPlayingScreen extends StatelessWidget {
                             style: TextStyle(fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                               color: active ? const Color(0xFFB6A0E8) : null)),
                         subtitle: Text(item.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                        trailing: active ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFB6A0E8), size: 18) : Text(_time(item.durationMs), style: const TextStyle(fontSize: 11)),
+                        trailing: active
+                            ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFB6A0E8), size: 18)
+                            : Row(mainAxisSize: MainAxisSize.min, children: [
+                                Text(_time(item.durationMs), style: const TextStyle(fontSize: 11)),
+                                PopupMenuButton<String>(
+                                  tooltip: 'Opciones de cola',
+                                  icon: const Icon(Icons.more_vert_rounded, size: 19),
+                                  onSelected: (action) {
+                                    if (action == 'remove') onRemoveQueueItem?.call(index);
+                                    if (action == 'up' && index > 0) onMoveQueueItem?.call(index, index - 1);
+                                    if (action == 'down' && index < queue.length - 1) onMoveQueueItem?.call(index, index + 1);
+                                  },
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('Mover arriba')),
+                                    PopupMenuItem(value: 'down', enabled: index < queue.length - 1, child: const Text('Mover abajo')),
+                                    const PopupMenuDivider(),
+                                    const PopupMenuItem(value: 'remove', child: Text('Quitar de la cola')),
+                                  ],
+                                ),
+                              ]),
                         onTap: () => onPlayQueueItem(index),
                       );
                     }),
