@@ -53,7 +53,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       if (a.trackNumber > 0 && b.trackNumber > 0) return a.trackNumber.compareTo(b.trackNumber);
       return a.title.toLowerCase().compareTo(b.title.toLowerCase());
     });
-    final album = !widget.isArtist && ordered.isNotEmpty ? ordered.first.album : '';
     final artist = widget.isArtist ? widget.title : (ordered.isNotEmpty ? (ordered.first.albumArtist.isNotEmpty ? ordered.first.albumArtist : ordered.first.artist) : '');
     final albumCount = ordered.map((track) => track.album.trim()).where((name) => name.isNotEmpty).toSet().length;
     return Scaffold(
