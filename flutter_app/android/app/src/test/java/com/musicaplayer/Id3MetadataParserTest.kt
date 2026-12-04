@@ -105,7 +105,7 @@ class Id3MetadataParserTest {
 
     @Test
     fun readsUnsynchronizedLyrics() {
-        val uslt = byteArrayOf(3) + "eng".toByteArray() + byteArrayOf(0) +
+        val uslt = byteArrayOf(3) + "eng".toByteArray() +
             "Descripción".toByteArray() + byteArrayOf(0) + "Primera línea\nSegunda línea".toByteArray()
         val result = Id3MetadataParser.parse(tag(frame("USLT", uslt)))
 
