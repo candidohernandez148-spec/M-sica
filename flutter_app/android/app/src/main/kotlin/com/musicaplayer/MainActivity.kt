@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.util.UUID
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import java.io.File
@@ -181,8 +184,10 @@ class MainActivity : FlutterActivity() {
                 "playQueue" -> {
                     requestNotificationPermissionIfNeeded()
                     val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
-                    if (uris.isEmpty()) { result.error("empty_queue", "La cola está vacía", null) }
-                    else {
+                    if (uris.isEmpty()) {
+                        result.error("empty_queue", "La cola está vacía", null)
+                    } else {
+                        val requestId = UUID.randomUUID().toString()
                         val intent = Intent(this, MusicaPlaybackService::class.java).apply {
                             action = MusicaPlaybackService.PLAY
                             putStringArrayListExtra("uris", uris)
@@ -190,23 +195,34 @@ class MainActivity : FlutterActivity() {
                             putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
                             putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
                             putExtra("index", call.argument<Int>("index") ?: 0)
+                            putExtra(MusicaPlaybackService.EXTRA_REQUEST_ID, requestId)
                         }
-                        startForegroundService(intent)
-                        result.success(null)
+                        try {
+                            startForegroundService(intent)
+                            awaitPlaybackStart(requestId, result, 0)
+                        } catch (error: Exception) {
+                            result.error("playback_start_failed", error.message ?: error.toString(), null)
+                        }
                     }
                 }
                 "play" -> {
                     val raw = call.argument<String>("uri")
                     if (raw.isNullOrBlank()) result.error("invalid_uri", "URI vacía", null)
                     else {
+                        val requestId = UUID.randomUUID().toString()
                         val i = Intent(this, MusicaPlaybackService::class.java).apply {
                             action = MusicaPlaybackService.PLAY
                             data = Uri.parse(raw)
                             putExtra("title", call.argument<String>("title"))
                             putExtra("artist", call.argument<String>("artist"))
+                            putExtra(MusicaPlaybackService.EXTRA_REQUEST_ID, requestId)
                         }
-                        startForegroundService(i)
-                        result.success(null)
+                        try {
+                            startForegroundService(i)
+                            awaitPlaybackStart(requestId, result, 0)
+                        } catch (error: Exception) {
+                            result.error("playback_start_failed", error.message ?: error.toString(), null)
+                        }
                     }
                 }
                 "skipNext" -> {
@@ -252,6 +268,47 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * Do not report a successful play request until Media3 confirms that the
+     * selected source is actually rendering. This prevents Flutter's optimistic
+     * mini-player state from masking SAF/provider and decoder failures.
+     */
+    private fun awaitPlaybackStart(
+        requestId: String,
+        result: MethodChannel.Result,
+        attempt: Int
+    ) {
+        val status = getSharedPreferences("musica_playback_status", MODE_PRIVATE)
+        val activeRequest = status.getString("request_id", null)
+        if (activeRequest == requestId) {
+            when (status.getString("state", "buffering")) {
+                "playing" -> {
+                    result.success(null)
+                    return
+                }
+                "error" -> {
+                    result.error(
+                        "playback_failed",
+                        status.getString("error", "Media3 no pudo reproducir este archivo"),
+                        status.getString("details", null)
+                    )
+                    return
+                }
+            }
+        }
+        if (attempt >= 200) {
+            result.error(
+                "playback_timeout",
+                "Media3 no confirmó la reproducción en 20 segundos",
+                mapOf("requestId" to requestId, "lastState" to status.getString("state", "unknown"))
+            )
+            return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            awaitPlaybackStart(requestId, result, attempt + 1)
+        }, 100L)
     }
 
     private fun chooseFolder(result: MethodChannel.Result) {
