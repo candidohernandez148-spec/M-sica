@@ -7,6 +7,7 @@ class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
   static Future<bool> chooseFolder() async => await _channel.invokeMethod<bool>('chooseFolder') ?? false;
   static Future<bool> hasFolder() async => await _channel.invokeMethod<bool>('hasFolder') ?? false;
+  static Future<Map<Object?, Object?>?> playbackSnapshot() => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot');
   static Future<List<MusicTrack>> cachedLibrary() async {
     final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
     return (rows ?? const []).whereType<Map<Object?, Object?>>().map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
