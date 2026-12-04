@@ -2,9 +2,12 @@
 
 Biblioteca nativa Android (`cdylib`) conectada desde Dart mediante FFI.
 
-La versión **0.5.0** refuerza el análisis de bloques Vorbis Comment de FLAC y la extracción de letras incrustadas:
+La versión **0.5.0** analiza los campos Vorbis Comment usados por la biblioteca local y extrae letras incrustadas:
 
-- Cuenta comentarios y extrae campos como `LYRICS`, `UNSYNCEDLYRICS`, `SYNCEDLYRICS` y variantes con idioma.
+- Extrae título, artista, álbum, artista del álbum, fecha/año, género, pista/disco, compositor, letrista, letras, comentario, sello, copyright, BPM, catálogo, código de barras e ISRC.
+- La integración Flutter solicita los metadatos FLAC a través del acceso SAF de Android y entrega el bloque a Rust durante el escaneo, en lotes de hasta tres archivos.
+- Los valores válidos de Rust actualizan el catálogo local; los valores de Android se conservan como alternativa cuando Rust no está disponible o el bloque está dañado.
+- Los metadatos se vuelven a analizar con Rust cuando el archivo FLAC se detecta como nuevo o modificado, no en cada apertura de la biblioteca.
 - Busca las letras preferidas en una sola pasada por el bloque de comentarios.
 - Valida los límites y longitudes de los bloques antes de leerlos.
 - La caché LRU compara los bytes exactos de los metadatos, no solo un hash, para evitar que una colisión entregue letras de otra pista.
