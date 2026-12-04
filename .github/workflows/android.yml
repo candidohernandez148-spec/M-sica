@@ -51,6 +51,13 @@ jobs:
       - name: Fetch official Media3 FFmpeg extension source
         run: |
           git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
+          # Keep the included Media3 build-logic toolchain aligned with the host app.
+          sed -i \
+            -e 's/androidGradlePlugin = "9.0.1"/androidGradlePlugin = "9.3.1"/' \
+            -e 's/kotlinComposeCompiler = "2.2.0"/kotlinComposeCompiler = "2.4.20"/' \
+            -e 's/kotlinGradlePlugin = "2.2.0"/kotlinGradlePlugin = "2.4.20"/' \
+            media3/gradle/libs.versions.toml
+          grep -E 'androidGradlePlugin =|kotlinComposeCompiler =|kotlinGradlePlugin =' media3/gradle/libs.versions.toml
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > media3/local.properties
           FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
           git clone --depth 1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_MODULE_PATH/jni/ffmpeg"
