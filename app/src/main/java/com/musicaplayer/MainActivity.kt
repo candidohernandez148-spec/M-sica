@@ -786,14 +786,14 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         val normalizedQuery = if (activeTab == "Buscar") query.trim() else ""
         when {
             normalizedQuery.isBlank() -> tracks
-            normalizedQuery == "__MUSICA_FAVORITES__" ->
+            normalizedQuery.equals("Favoritos", ignoreCase = true) ->
                 tracks.filter { it.uri.toString() in favoriteUris }
-            normalizedQuery == "__MUSICA_FORMAT_FLAC__" ->
+            normalizedQuery.equals("FLAC", ignoreCase = true) ->
                 tracks.filter { track ->
                     track.codec?.contains("flac", ignoreCase = true) == true ||
                         track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("flac", true)
                 }
-            normalizedQuery == "__MUSICA_FORMAT_MP3__" ->
+            normalizedQuery.equals("MP3", ignoreCase = true) ->
                 tracks.filter { track ->
                     track.codec?.contains("mp3", ignoreCase = true) == true ||
                         track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("mp3", true)
