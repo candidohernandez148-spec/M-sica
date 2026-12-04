@@ -871,7 +871,23 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     backgroundColor: Color(0xFF292B31),
                     valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
                   ),
-                Expanded(child: IndexedStack(index: tab, children: pages)),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragEnd: (details) {
+                      final velocity = details.primaryVelocity ?? 0;
+                      if (velocity.abs() < 350) return;
+                      setState(() {
+                        if (velocity < 0 && tab < pages.length - 1) {
+                          tab++;
+                        } else if (velocity > 0 && tab > 0) {
+                          tab--;
+                        }
+                      });
+                    },
+                    child: IndexedStack(index: tab, children: pages),
+                  ),
+                ),
               ]),
       ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
