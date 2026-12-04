@@ -98,6 +98,9 @@ class DiagnosticsService {
         'maxMs': sorted.last,
       };
     });
+    final nativeErrors = nativeDiagnostics?['events'] is List
+        ? nativeDiagnostics!['events'] as List
+        : const <Object?>[];
     return const JsonEncoder.withIndent('  ').convert(<String, Object?>{
       'report': 'Música · diagnóstico temporal de pruebas',
       'generatedAt': DateTime.now().toIso8601String(),
@@ -112,10 +115,12 @@ class DiagnosticsService {
       },
       'nativeErrors': nativeDiagnostics?['events'] ?? const <Object?>[],
       'summaryByOperation': summary,
-      'errorCount': errors.length,
+      'errorCount': errors.length + nativeErrors.length,
+      'flutterErrorCount': errors.length,
+      'nativeErrorCount': nativeErrors.length,
       'errors': errors,
       'recentEvents': _events,
-      'privacy': 'Informe local. No contiene audio ni rutas completas de canciones.',
+      'privacy': 'Informe local. No incluye contenido de audio; los mensajes técnicos pueden contener referencias del proveedor de almacenamiento.',
     });
   }
 
