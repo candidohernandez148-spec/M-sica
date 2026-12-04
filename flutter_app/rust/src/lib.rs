@@ -255,7 +255,7 @@ mod tests {
         let entries: [&[u8]; 3] = [
             b"UNSYNCEDLYRICS=plain text",
             b"LYRICS[eng]=preferred lyrics",
-            b"SYNCEDLYRICS=\[00:01.00\]synced lyrics",
+            b"SYNCEDLYRICS=[00:01.00]synced lyrics",
         ];
         let mut block = Vec::new();
         block.extend_from_slice(&4u32.to_le_bytes());
@@ -272,7 +272,7 @@ mod tests {
         let length = musica_flac_find_lyrics(
             flac.as_ptr(), flac.len(), output.as_mut_ptr(), output.len()
         );
-        assert_eq!(&output[..length], b"\\[00:01.00\\]synced lyrics");
+        assert_eq!(&output[..length], b"[00:01.00]synced lyrics");
     }
 
     #[test]
