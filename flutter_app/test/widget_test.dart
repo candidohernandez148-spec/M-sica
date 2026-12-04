@@ -107,6 +107,9 @@ void main() {
       // before the test process exits.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+      // Let the debounced diagnostics write finish after async startup work
+      // has been cancelled by disposing the app shell.
+      await tester.pump(const Duration(milliseconds: 300));
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
     }
