@@ -9,7 +9,7 @@ class _SearchScreenState extends State<SearchScreen> {
   String query = '';
   @override Widget build(BuildContext context) {
     final q = query.trim().toLowerCase();
-    final found = q.isEmpty ? <MusicTrack>[] : widget.tracks.where((t) => (t.title + ' ' + t.artist + ' ' + t.album + ' ' + t.format).toLowerCase().contains(q)).toList();
+    final found = q.isEmpty ? <MusicTrack>[] : widget.tracks.where((t) => (t.title + ' ' + t.artist + ' ' + t.album + ' ' + t.format + ' ' + t.genre + ' ' + t.year).toLowerCase().contains(q)).toList();
     return Column(children: [
       Padding(padding: const EdgeInsets.all(16), child: TextField(onChanged: (v) => setState(() => query = v),
         decoration: InputDecoration(hintText: '¿Qué quieres escuchar?', prefixIcon: const Icon(Icons.search),
