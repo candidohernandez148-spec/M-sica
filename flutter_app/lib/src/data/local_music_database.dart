@@ -15,9 +15,10 @@ class LocalMusicDatabase {
     final root = await getDatabasesPath();
     final db = await openDatabase(
       p.join(root, 'musica_library.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
+        await _createNormalizedTables(db);
         await db.execute('''
           CREATE TABLE tracks (
             uri TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
@@ -25,11 +26,11 @@ class LocalMusicDatabase {
             format TEXT NOT NULL DEFAULT '', year TEXT NOT NULL DEFAULT '',
             genre TEXT NOT NULL DEFAULT '', album_artist TEXT NOT NULL DEFAULT '',
             track_number INTEGER NOT NULL DEFAULT 0, artwork_path TEXT,
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL, artist_id INTEGER, album_id INTEGER,
+            genre_id INTEGER
           )
         ''');
-        await db.execute('CREATE INDEX idx_tracks_artist ON tracks(artist)');
-        await db.execute('CREATE INDEX idx_tracks_album ON tracks(album)');
+        await _createLibraryIndexes(db);
         await db.execute('CREATE TABLE favorites (uri TEXT PRIMARY KEY)');
         await db.execute('CREATE TABLE recent_tracks (uri TEXT PRIMARY KEY, played_at INTEGER NOT NULL)');
         await db.execute('''
@@ -47,6 +48,29 @@ class LocalMusicDatabase {
         ''');
         await db.execute('CREATE INDEX idx_playlist_tracks_uri ON playlist_tracks(uri)');
         await db.execute('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createNormalizedTables(db);
+          await db.execute('ALTER TABLE tracks ADD COLUMN artist_id INTEGER');
+          await db.execute('ALTER TABLE tracks ADD COLUMN album_id INTEGER');
+          await db.execute('ALTER TABLE tracks ADD COLUMN genre_id INTEGER');
+          final rows = await db.query('tracks');
+          for (final row in rows) {
+            final artistName = row['artist'] as String? ?? '';
+            final artistId = await _ensureArtist(db, artistName);
+            final rawAlbumArtist = row['album_artist'] as String? ?? '';
+            final albumArtistId = await _ensureArtist(
+                db, rawAlbumArtist.trim().isEmpty ? artistName : rawAlbumArtist);
+            final albumId = await _ensureAlbum(db, row['album'] as String? ?? '',
+                albumArtistId, row['year'] as String? ?? '');
+            final genreId = await _ensureGenre(db, row['genre'] as String? ?? '');
+            await db.update('tracks', {
+              'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
+            }, where: 'uri = ?', whereArgs: [row['uri']]);
+          }
+          await _createLibraryIndexes(db);
+        }
       },
     );
     _database = db;
@@ -73,20 +97,24 @@ class LocalMusicDatabase {
         )
       ''');
       await txn.delete('scanned_track_uris');
-      final batch = txn.batch();
       for (final track in tracks) {
         if (track.uri.isEmpty) continue;
-        batch.insert('scanned_track_uris', {'uri': track.uri},
+        final artistId = await _ensureArtist(txn, track.artist);
+        final albumArtistId = await _ensureArtist(txn,
+            track.albumArtist.trim().isEmpty ? track.artist : track.albumArtist);
+        final albumId = await _ensureAlbum(txn, track.album, albumArtistId, track.year);
+        final genreId = await _ensureGenre(txn, track.genre);
+        await txn.insert('scanned_track_uris', {'uri': track.uri},
             conflictAlgorithm: ConflictAlgorithm.ignore);
-        batch.insert('tracks', {
+        await txn.insert('tracks', {
           'uri': track.uri, 'title': track.title, 'artist': track.artist,
           'album': track.album, 'duration_ms': track.durationMs,
           'format': track.format, 'year': track.year, 'genre': track.genre,
           'album_artist': track.albumArtist, 'track_number': track.trackNumber,
           'artwork_path': track.artworkPath, 'updated_at': now,
+          'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
-      await batch.commit(noResult: true);
       await txn.execute('''
         DELETE FROM tracks
         WHERE uri NOT IN (SELECT uri FROM scanned_track_uris)
@@ -177,4 +205,72 @@ class LocalMusicDatabase {
       }
     });
   }
+}
+
+
+Future<int> _ensureArtist(DatabaseExecutor db, String rawName) async {
+  final name = rawName.trim().isEmpty ? 'Artista desconocido' : rawName.trim();
+  final key = name.toLowerCase();
+  await db.insert('artists', {'name': name, 'normalized_name': key},
+      conflictAlgorithm: ConflictAlgorithm.ignore);
+  final row = (await db.query('artists', columns: ['id'],
+      where: 'normalized_name = ?', whereArgs: [key], limit: 1)).first;
+  return row['id']! as int;
+}
+
+Future<int> _ensureAlbum(DatabaseExecutor db, String rawTitle,
+    int albumArtistId, String rawYear) async {
+  final title = rawTitle.trim().isEmpty ? 'Álbum desconocido' : rawTitle.trim();
+  final year = rawYear.trim();
+  final key = title.toLowerCase();
+  await db.insert('albums', {
+    'title': title, 'normalized_title': key,
+    'album_artist_id': albumArtistId, 'year': year,
+  }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  final row = (await db.query('albums', columns: ['id'],
+      where: 'normalized_title = ? AND album_artist_id = ? AND year = ?',
+      whereArgs: [key, albumArtistId, year], limit: 1)).first;
+  return row['id']! as int;
+}
+
+Future<int> _ensureGenre(DatabaseExecutor db, String rawName) async {
+  final name = rawName.trim().isEmpty ? 'Sin género' : rawName.trim();
+  final key = name.toLowerCase();
+  await db.insert('genres', {'name': name, 'normalized_name': key},
+      conflictAlgorithm: ConflictAlgorithm.ignore);
+  final row = (await db.query('genres', columns: ['id'],
+      where: 'normalized_name = ?', whereArgs: [key], limit: 1)).first;
+  return row['id']! as int;
+}
+
+Future<void> _createNormalizedTables(DatabaseExecutor db) async {
+  await db.execute('''
+    CREATE TABLE artists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL, normalized_name TEXT NOT NULL UNIQUE
+    )
+  ''');
+  await db.execute('''
+    CREATE TABLE albums (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL, normalized_title TEXT NOT NULL,
+      album_artist_id INTEGER NOT NULL, year TEXT NOT NULL DEFAULT '',
+      UNIQUE(normalized_title, album_artist_id, year),
+      FOREIGN KEY(album_artist_id) REFERENCES artists(id)
+    )
+  ''');
+  await db.execute('''
+    CREATE TABLE genres (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL, normalized_name TEXT NOT NULL UNIQUE
+    )
+  ''');
+}
+
+Future<void> _createLibraryIndexes(DatabaseExecutor db) async {
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist)');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album)');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id)');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id)');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_genre_id ON tracks(genre_id)');
 }
