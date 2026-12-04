@@ -147,6 +147,12 @@ class _ShellState extends State<_Shell> {
           currentQueue.asMap().entries.any((entry) =>
               entry.key >= queue.length || entry.value.uri != queue[entry.key].uri);
       if (!sameTrack || paused != nextPaused || queueChanged || positionDrifted) {
+        final nextRecentUris = !sameTrack
+            ? <String>[
+                selected.uri,
+                ...recentUris.where((uri) => uri != selected.uri),
+              ].take(30).toList()
+            : recentUris;
         setState(() {
           playing = nextPlaying;
           paused = nextPaused;
@@ -155,7 +161,9 @@ class _ShellState extends State<_Shell> {
           if (!sameTrack || nextPaused || positionDrifted) {
             positionMs = snapshotPosition ?? 0;
           }
+          if (!sameTrack) recentUris = nextRecentUris;
         });
+        if (!sameTrack) await NativeBridge.saveRecentUris(nextRecentUris);
         playbackRevision.value++;
       }
       if (!sameTrack && nextPlaying.artworkPath == null) {
