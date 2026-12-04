@@ -167,7 +167,7 @@ fun MusicaHomeScreen(
                                             when (shortcut) {
                                                 "Favoritos" -> onOpenSection("Favoritos")
                                                 "Mixes diarios" -> selectedHomeFilter = "Mixes diarios"
-                                                "Recientes" -> if (recentTracks.isNotEmpty()) onPlayPlaylist(recentTracks)
+                                                "Recientes" -> selectedHomeFilter = "Recientes"
                                                 "Álbumes" -> onOpenSection("Álbumes")
                                                 "Artistas" -> onOpenSection("Artistas")
                                                 else -> onOpenSection("Pistas")
