@@ -692,6 +692,16 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           });
           positionNotifier.value = previousPosition;
           playbackRevision.value++;
+          final detail = error.toString();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                detail.length > 220
+                    ? 'No se pudo reproducir la canción. Revisa el diagnóstico de la aplicación.'
+                    : 'No se pudo reproducir la canción: $detail',
+              ),
+            ),
+          );
         }
         return;
       }
