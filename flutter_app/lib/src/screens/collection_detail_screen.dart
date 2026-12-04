@@ -49,6 +49,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final artworkSize = (MediaQuery.sizeOf(context).width - 48)
+        .clamp(0.0, 176.0).toDouble();
     final ordered = [...widget.tracks]..sort((a, b) {
       if (a.trackNumber > 0 && b.trackNumber > 0) return a.trackNumber.compareTo(b.trackNumber);
       return a.title.toLowerCase().compareTo(b.title.toLowerCase());
@@ -67,17 +69,17 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 final path = snapshot.data;
                 final shape = BoxDecoration(
                   color: const Color(0xFF292631),
-                  borderRadius: BorderRadius.circular(widget.isArtist ? 88 : 18),
+                  borderRadius: BorderRadius.circular(widget.isArtist ? artworkSize / 2 : 18),
                 );
                 if (path == null || path.isEmpty) {
-                  return Container(width: 176, height: 176, decoration: shape,
+                  return Container(width: artworkSize, height: artworkSize, decoration: shape,
                     child: Icon(widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
-                      size: 86, color: const Color(0xFFD6C8F4)));
+                      size: artworkSize * .49, color: const Color(0xFFD6C8F4)));
                 }
                 return ClipRRect(
                   borderRadius: BorderRadius.circular(widget.isArtist ? 88 : 18),
-                  child: Image.file(File(path), width: 176, height: 176, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(width: 176, height: 176, decoration: shape,
+                  child: Image.file(File(path), width: artworkSize, height: artworkSize, fit: BoxFit.cover, cacheWidth: 352, cacheHeight: 352,
+                    errorBuilder: (_, __, ___) => Container(width: artworkSize, height: artworkSize, decoration: shape,
                       child: Icon(widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
                         size: 86, color: const Color(0xFFD6C8F4)))),
                 );
