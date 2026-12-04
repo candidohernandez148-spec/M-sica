@@ -1,11 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../data/local_music_database.dart';
 import '../models/track.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.tracks, required this.onPlay});
+  const SearchScreen({super.key, required this.tracks, required this.onPlay, required this.onLoadArtwork});
   final List<MusicTrack> tracks;
   final ValueChanged<MusicTrack> onPlay;
+  final Future<String?> Function(String uri) onLoadArtwork;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -71,7 +73,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     itemBuilder: (context, index) {
                       final track = found[index];
                       return ListTile(
-                        leading: const Icon(Icons.music_note),
+                        leading: _SearchArtwork(uri: track.uri, onLoadArtwork: widget.onLoadArtwork),
                         title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
                         onTap: () => widget.onPlay(track),
@@ -83,4 +85,55 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     ]);
   }
+}
+
+class _SearchArtwork extends StatefulWidget {
+  const _SearchArtwork({required this.uri, required this.onLoadArtwork});
+  final String uri;
+  final Future<String?> Function(String uri) onLoadArtwork;
+
+  @override
+  State<_SearchArtwork> createState() => _SearchArtworkState();
+}
+
+class _SearchArtworkState extends State<_SearchArtwork> {
+  late Future<String?> artworkFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    artworkFuture = widget.onLoadArtwork(widget.uri);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SearchArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri) {
+      artworkFuture = widget.onLoadArtwork(widget.uri);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: artworkFuture,
+    builder: (context, snapshot) {
+      final path = snapshot.data;
+      if (path == null || path.isEmpty) {
+        return const CircleAvatar(child: Icon(Icons.music_note));
+      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
+          File(path),
+          width: 48,
+          height: 48,
+          fit: BoxFit.cover,
+          cacheWidth: 128,
+          cacheHeight: 128,
+          errorBuilder: (_, __, ___) =>
+              const CircleAvatar(child: Icon(Icons.music_note)),
+        ),
+      );
+    },
+  );
 }
