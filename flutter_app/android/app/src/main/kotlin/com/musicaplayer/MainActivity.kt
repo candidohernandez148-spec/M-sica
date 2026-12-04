@@ -42,6 +42,11 @@ class MainActivity : FlutterActivity() {
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
+                "clearDiagnostics" -> {
+                    getSharedPreferences("musica_diagnostics", MODE_PRIVATE).edit()
+                        .remove("native_events").apply()
+                    result.success(true)
+                }
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
