@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:musica/src/music_app.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('Música muestra navegación principal', (tester) async {
@@ -23,55 +28,30 @@ void main() {
       const MusicTrack(uri: 'content://track/2', title: 'Segunda'),
     ];
     List<MusicTrack>? receivedQueue;
-
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: LibraryScreen(
-          tracks: tracks,
-          favorites: <String>{},
-          initialFilter: 'Listas',
-          playlists: const {'Mi lista': ['content://track/1', 'content://track/2']},
-          onPlay: (_) {},
-          onChooseFolder: () {},
-          onFavorite: (_) {},
-          onCreatePlaylist: (_) {},
-          onAddToPlaylist: (_, __) {},
-          onPlayPlaylist: (queue) => receivedQueue = queue,
-          onLoadArtwork: (_) async => null,
-        ),
-      ),
-    ));
-
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: LibraryScreen(
+      tracks: tracks, favorites: <String>{}, initialFilter: 'Listas',
+      playlists: const {'Mi lista': ['content://track/1', 'content://track/2']},
+      onPlay: (_) {}, onChooseFolder: () {}, onFavorite: (_) {},
+      onCreatePlaylist: (_) {}, onAddToPlaylist: (_, __) {},
+      onPlayPlaylist: (queue) => receivedQueue = queue,
+      onLoadArtwork: (_) async => null,
+    ))));
     await tester.tap(find.byTooltip('Reproducir lista'));
     expect(receivedQueue, hasLength(2));
     expect(receivedQueue!.map((track) => track.title), ['Primera', 'Segunda']);
   });
+
   testWidgets('La carátula de una colección se solicita una sola vez al reconstruir', (tester) async {
     var artworkLoads = 0;
-    const track = MusicTrack(
-      uri: 'content://track/artwork',
-      title: 'Canción',
-      artist: 'Artista',
-      album: 'Álbum',
-    );
-    final screen = CollectionDetailScreen(
-      title: 'Álbum',
-      tracks: const [track],
-      isArtist: false,
-      onPlay: (_) {},
-      onPlayTrack: (_) {},
-      onLoadArtwork: (_) async {
-        artworkLoads++;
-        return null;
-      },
-    );
-
+    const track = MusicTrack(uri: 'content://track/artwork', title: 'Canción',
+      artist: 'Artista', album: 'Álbum');
+    final screen = CollectionDetailScreen(title: 'Álbum', tracks: const [track],
+      isArtist: false, onPlay: (_) {}, onPlayTrack: (_) {},
+      onLoadArtwork: (_) async { artworkLoads++; return null; });
     await tester.pumpWidget(MaterialApp(home: screen));
     await tester.pump();
     await tester.pumpWidget(MaterialApp(home: screen));
     await tester.pump();
-
     expect(artworkLoads, 1);
   });
-
 }
