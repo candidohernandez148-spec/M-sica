@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,4 +172,68 @@ void main() {
     await tester.pump();
     expect(artworkLoads, 1);
   });
+
+  testWidgets('el minirreproductor aparece antes de que termine la orden nativa', (tester) async {
+    final playStarted = Completer<void>();
+    final finishPlay = Completer<void>();
+    const trackData = <String, Object?>{
+      'uri': 'content://track/instant-mini-player',
+      'title': 'Canción de prueba',
+      'artist': 'Artista local',
+      'album': 'Álbum local',
+      'durationMs': 180000,
+      'format': 'flac',
+    };
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_nativeChannel, (call) async {
+      switch (call.method) {
+        case 'hasFolder':
+          return true;
+        case 'folderInfo':
+          return <String, Object?>{'name': 'Tarjeta SD'};
+        case 'cachedLibrary':
+        case 'scanLibrary':
+          return <Object?>[trackData];
+        case 'playbackSnapshot':
+          return null;
+        case 'playQueue':
+          if (!playStarted.isCompleted) playStarted.complete();
+          await finishPlay.future;
+          return null;
+        case 'loadArtwork':
+          return null;
+        default:
+          return null;
+      }
+    });
+
+    try {
+      await tester.pumpWidget(const MusicaApp());
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byIcon(Icons.library_music_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Canción de prueba'), findsOneWidget);
+
+      await tester.tap(find.text('Canción de prueba'));
+      await playStarted.future;
+      await tester.pump();
+
+      // Media3 is intentionally still pending here. The Flutter mini player
+      // must already expose the selected track and its playback controls.
+      expect(find.byTooltip('Pausar'), findsOneWidget);
+      expect(find.text('Canción de prueba'), findsWidgets);
+
+      finishPlay.complete();
+      await tester.pumpAndSettle();
+    } finally {
+      if (!finishPlay.isCompleted) finishPlay.complete();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_nativeChannel, null);
+    }
+  });
+
 }
