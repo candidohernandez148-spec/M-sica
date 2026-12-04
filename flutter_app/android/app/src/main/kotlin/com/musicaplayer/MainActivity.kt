@@ -569,15 +569,37 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun flacMetadataFallback(
+        file: DocumentFile, comments: Map<String, String>, modified: Long, size: Long
+    ): JSONObject? {
+        if (comments.isEmpty()) return null
+        fun tag(vararg keys: String): String? =
+            keys.firstNotNullOfOrNull { key -> comments[key]?.takeIf { it.isNotBlank() } }
+        return JSONObject().apply {
+            put("uri", file.uri.toString())
+            put("title", tag("TITLE") ?: file.name?.substringBeforeLast('.') ?: "Sin título")
+            put("artist", tag("ARTIST") ?: "Artista desconocido")
+            put("album", tag("ALBUM") ?: "Álbum desconocido")
+            put("durationMs", 0)
+            put("format", "flac")
+            put("year", tag("DATE", "YEAR", "ORIGINALDATE") ?: "")
+            put("genre", tag("GENRE") ?: "")
+            put("albumArtist", tag("ALBUMARTIST", "ALBUM_ARTIST", "ENSEMBLE") ?: "")
+            put("trackNumber", tag("TRACKNUMBER", "TRACK")?.substringBefore('/')?.toIntOrNull() ?: 0)
+            put("modified", modified)
+            put("size", size)
+        }
+    }
+
     private fun readMetadata(
         file: DocumentFile, extension: String, modified: Long, size: Long
     ): JSONObject? {
         val retriever = MediaMetadataRetriever()
+        val flacComments = if (extension == "flac") {
+            readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
+        } else emptyMap()
         return try {
             retriever.setDataSource(this, file.uri)
-            val flacComments = if (extension == "flac") {
-                readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
-            } else emptyMap()
             fun tag(vararg keys: String): String? =
                 keys.firstNotNullOfOrNull { key -> flacComments[key]?.takeIf { it.isNotBlank() } }
             val retrieverTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
@@ -604,8 +626,11 @@ class MainActivity : FlutterActivity() {
                 put("size", size)
             }
         } catch (error: Exception) {
-            recordNativeDiagnostic("readTrackMetadata", error)
-            null
+            val fallback = if (extension == "flac") {
+                flacMetadataFallback(file, flacComments, modified, size)
+            } else null
+            if (fallback == null) recordNativeDiagnostic("readTrackMetadata", error)
+            fallback
         } finally {
             try { retriever.release() } catch (_: Exception) { }
         }
