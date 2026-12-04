@@ -314,6 +314,22 @@ class _ShellState extends State<_Shell> {
             onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
             onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
             onFavorite: () => toggleFavorite(current),
+            shuffleEnabled: shuffleEnabled,
+            repeatMode: repeatMode,
+            onShuffle: () async {
+              final enabled = !shuffleEnabled;
+              await NativeBridge.setShuffle(enabled);
+              if (mounted) setState(() => shuffleEnabled = enabled);
+              playbackRevision.value++;
+            },
+            onRepeat: (mode) async {
+              await NativeBridge.setRepeatMode(mode);
+              if (mounted) setState(() => repeatMode = mode);
+              playbackRevision.value++;
+            },
+            onPlayQueueItem: (index) => playItems(
+              currentQueue, index, playlist: playingPlaylist,
+            ),
           );
         },
       ),
