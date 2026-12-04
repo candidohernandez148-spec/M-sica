@@ -41,7 +41,7 @@ class _ShellState extends State<_Shell> {
     loadPlaylists();
     loadRecent();
     refresh();
-    playbackSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) => syncPlaybackSnapshot());
+    playbackSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || paused || playing == null || playing!.durationMs <= 0) return;
       setState(() => positionMs = (positionMs + 1000).clamp(0, playing!.durationMs).toInt());
