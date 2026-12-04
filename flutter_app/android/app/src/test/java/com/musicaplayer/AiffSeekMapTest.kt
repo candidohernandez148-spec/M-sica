@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(androidx.media3.common.util.UnstableApi::class)
 class AiffSeekMapTest {
     @Test
     fun reportsDurationAndSampleAlignedSeekPositions() {
