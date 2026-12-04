@@ -46,8 +46,7 @@ class MusicaPlaybackService : MediaSessionService() {
         val extractorsFactory = ExtractorsFactory {
             DefaultExtractorsFactory().createExtractors() + AiffExtractor()
         }
-        val mediaSourceFactory = DefaultMediaSourceFactory(this)
-            .setExtractorsFactory(extractorsFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(this, extractorsFactory)
         val p = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
