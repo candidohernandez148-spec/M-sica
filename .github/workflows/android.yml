@@ -67,28 +67,36 @@ jobs:
         run: flutter pub get
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      # Each suite runs in its own process so a hang or failure is isolated.
-      # always() lets the remaining suites run and report independently.
+      # Cada suite corre por separado y guarda el log completo, diagnóstico y código de salida.
+      # if: always() permite recopilar resultados de todas las suites aunque alguna falle.
       - name: Test Flutter - navigation and library
         if: always()
         timeout-minutes: 3
-        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/widget_test.dart --concurrency=1 --reporter expanded --timeout 90s
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación y biblioteca" test/widget_test.dart
       - name: Test Flutter - Home artwork cache
         if: always()
         timeout-minutes: 3
-        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/home_artwork_test.dart --concurrency=1 --reporter expanded --timeout 90s
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Caché de carátulas de Inicio" test/home_artwork_test.dart
       - name: Test Flutter - Search artwork cache
         if: always()
         timeout-minutes: 3
-        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/search_artwork_test.dart --concurrency=1 --reporter expanded --timeout 90s
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Caché de carátulas de Búsqueda" test/search_artwork_test.dart
       - name: Test Flutter - Home album and artist navigation
         if: always()
         timeout-minutes: 3
-        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/home_collections_test.dart --concurrency=1 --reporter expanded --timeout 90s
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación a álbumes y artistas" test/home_collections_test.dart
       - name: Test Flutter - loading animation
         if: always()
         timeout-minutes: 3
-        run: timeout --foreground --signal=TERM --kill-after=10s 2m flutter test test/search_animation_test.dart --concurrency=1 --reporter expanded --timeout 90s
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Animación de carga" test/search_animation_test.dart
+      - name: Upload complete Flutter test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Musica-flutter-test-diagnostics
+          path: ${{ runner.temp }}/flutter-test-reports/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build debug APK
         run: flutter build apk --debug
       - name: Upload debug APK
