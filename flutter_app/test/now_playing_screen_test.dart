@@ -141,6 +141,69 @@ void main() {
     expect(removed, 1);
   });
 
+  testWidgets('deslizar el reproductor cambia de canción', (tester) async {
+    const track = MusicTrack(uri: 'content://track/swipe', title: 'Swipe', artist: 'Artista');
+    var previous = 0;
+    var next = 0;
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () => previous++,
+      onNext: () => next++,
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+
+    await tester.drag(find.byKey(const ValueKey('player-swipe-area')), const Offset(-180, 0));
+    await tester.pump();
+    expect(next, 1);
+    await tester.drag(find.byKey(const ValueKey('player-swipe-area')), const Offset(180, 0));
+    await tester.pump();
+    expect(previous, 1);
+  });
+
+  testWidgets('deslizar una canción no activa para quitarla de A continuación', (tester) async {
+    const first = MusicTrack(uri: 'content://track/active-swipe', title: 'Activa', artist: 'Artista');
+    const second = MusicTrack(uri: 'content://track/remove-swipe', title: 'Quitar', artist: 'Artista');
+    int? removed;
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: first,
+      queue: const [first, second],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+      onRemoveQueueItem: (index) => removed = index,
+    )));
+
+    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/remove-swipe'));
+    await tester.ensureVisible(secondRow);
+    await tester.pumpAndSettle();
+    await tester.drag(secondRow, const Offset(-240, 0));
+    await tester.pumpAndSettle();
+    expect(removed, 1);
+  });
+
   testWidgets('la cola carga las portadas de sus canciones visibles', (tester) async {
     const first = MusicTrack(
       uri: 'content://track/queue-art-1',
