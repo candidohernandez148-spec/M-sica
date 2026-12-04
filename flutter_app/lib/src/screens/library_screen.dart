@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import '../models/track.dart';
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.tracks, required this.favorites,
+  const LibraryScreen({super.key, required this.tracks, required this.favorites, required this.initialFilter,
     required this.playlists, required this.onPlay, required this.onChooseFolder,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist});
   final List<MusicTrack> tracks;
   final Set<String> favorites;
+  final String initialFilter;
   final Map<String, List<String>> playlists;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onChooseFolder;
@@ -18,7 +19,12 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  String filter = 'Todo';
+  late String filter;
+  @override void initState() { super.initState(); filter = widget.initialFilter; }
+  @override void didUpdateWidget(covariant LibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialFilter != widget.initialFilter) filter = widget.initialFilter;
+  }
   final filters = const ['Todo', 'Favoritos', 'Listas', 'Álbumes', 'Artistas', 'Géneros'];
 
   Future<void> _createPlaylist() async {
