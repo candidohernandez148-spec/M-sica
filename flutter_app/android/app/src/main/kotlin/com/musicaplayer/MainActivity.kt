@@ -448,13 +448,45 @@ class MainActivity : FlutterActivity() {
             try {
                 FileOutputStream(target).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
             } finally { bitmap.recycle() }
-            if (target.isFile && target.length() > 0) target.absolutePath else null
+            if (target.isFile && target.length() > 0) {
+                pruneArtworkCache(directory, target)
+                target.absolutePath
+            } else null
         } catch (error: Exception) {
             recordNativeDiagnostic("loadArtwork", error)
             null
         } finally {
             try { retriever.release() } catch (_: Exception) { }
         }
+    }
+
+    /**
+     * Keep the on-disk thumbnail cache bounded. A user may have thousands of
+     * songs and embedded covers; retaining every decoded cover forever can
+     * quietly consume substantial app-private storage.
+     */
+    private fun pruneArtworkCache(directory: File, newest: File) {
+        val files = directory.listFiles { file ->
+            file.isFile && file.extension.equals("jpg", ignoreCase = true)
+        } ?: return
+        val maxEntries = 384
+        val maxBytes = 64L * 1024L * 1024L
+        var totalBytes = files.sumOf { it.length() }
+        var remaining = files.size
+        if (remaining <= maxEntries && totalBytes <= maxBytes) return
+
+        files.asSequence()
+            .filter { it != newest }
+            .sortedBy { it.lastModified() }
+            .forEach { candidate ->
+                if (remaining > maxEntries || totalBytes > maxBytes) {
+                    val size = candidate.length()
+                    if (candidate.delete()) {
+                        remaining--
+                        totalBytes -= size
+                    }
+                }
+            }
     }
 
     private fun deduplicateTracks(tracks: List<Map<String, Any>>): List<Map<String, Any>> {
