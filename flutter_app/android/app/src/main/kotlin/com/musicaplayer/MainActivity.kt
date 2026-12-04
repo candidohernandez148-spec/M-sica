@@ -694,7 +694,7 @@ class MainActivity : FlutterActivity() {
                     ((header[7].toInt() and 0x7f) shl 14) or
                     ((header[8].toInt() and 0x7f) shl 7) or
                     (header[9].toInt() and 0x7f)
-                if (tagSize > MAX_ID3_TAG_BYTES) return emptyMap()
+                if (tagSize > Id3MetadataParser.MAX_TAG_BYTES) return emptyMap()
                 val payload = ByteArray(tagSize)
                 if (!readFullyOrFalse(input, payload)) return emptyMap()
                 val tag = ByteArray(10 + tagSize)
