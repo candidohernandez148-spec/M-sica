@@ -158,7 +158,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       // Calling setState here would rebuild every tab (including off-screen
       // lists and artwork) once per second.
       positionMs = (positionMs + 1000).clamp(0, current.durationMs).toInt();
-      playbackRevision.value++;
+      positionNotifier.value = positionMs;
     });
   }
   @override
