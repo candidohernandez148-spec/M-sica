@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override Widget build(BuildContext context) {
     final shortcuts = [
       ('Favoritos', Icons.favorite, const Color(0xFF382634)),
-      ('Mixes locales', Icons.auto_awesome, const Color(0xFF292B43)),
+      ('Listas', Icons.queue_music_rounded, const Color(0xFF292B43)),
       ('Recientes', Icons.history, const Color(0xFF3B2D27)),
       ('Álbumes', Icons.album, const Color(0xFF263746)),
       ('Artistas', Icons.person, const Color(0xFF3B3345)),
