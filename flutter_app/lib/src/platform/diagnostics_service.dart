@@ -129,6 +129,7 @@ class DiagnosticsService {
         'sdkInt': nativeDiagnostics?['sdkInt'],
       },
       'nativeErrors': nativeDiagnostics?['events'] ?? const <Object?>[],
+      'lastNativeScan': nativeDiagnostics?['lastScan'] ?? const <String, Object?>{},
       'summaryByOperation': summary,
       'errorCount': errors.length + nativeErrors.length,
       'flutterErrorCount': errors.length,
