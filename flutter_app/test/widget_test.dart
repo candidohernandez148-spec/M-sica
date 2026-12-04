@@ -37,6 +37,30 @@ void main() {
         [first.uri, secondInLibrary.uri]);
   });
 
+  test('restaura los metadatos completos de la cola desde la biblioteca', () {
+    const libraryTrack = MusicTrack(
+      uri: 'content://track/one', title: 'Canción completa',
+      artist: 'Artista', album: 'Álbum', durationMs: 245000,
+      format: 'FLAC', genre: 'Rock', lyrics: 'Letra incrustada',
+    );
+    const savedTrack = MusicTrack(
+      uri: 'content://track/one', title: 'Canción', artist: 'Artista',
+    );
+    const externalTrack = MusicTrack(
+      uri: 'content://track/external', title: 'Pista externa',
+    );
+
+    final restored = restoreQueueWithLibrary(
+      [savedTrack, externalTrack], [libraryTrack],
+    );
+
+    expect(restored.first.title, 'Canción completa');
+    expect(restored.first.durationMs, 245000);
+    expect(restored.first.format, 'FLAC');
+    expect(restored.first.lyrics, 'Letra incrustada');
+    expect(restored.last.uri, externalTrack.uri);
+  });
+
   testWidgets('Música muestra navegación principal', (tester) async {
     // The real Android channel is unavailable in widget tests. Return a
     // deterministic empty library and no active playback so startup work and
