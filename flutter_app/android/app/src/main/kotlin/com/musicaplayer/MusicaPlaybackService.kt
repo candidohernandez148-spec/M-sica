@@ -78,7 +78,26 @@ class MusicaPlaybackService : MediaSessionService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
+        // Explicitly advertise the three transport controls to Android System UI.
+        // Android 13+ builds the lock-screen/media card from the MediaSession,
+        // so relying only on inferred Player actions can leave controls absent
+        // on some controller implementations.
+        val mediaButtons = listOf(
+            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .setSlots(CommandButton.SLOT_BACK)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_PLAY)
+                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+                .setSlots(CommandButton.SLOT_CENTRAL)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .setSlots(CommandButton.SLOT_FORWARD)
+                .build()
+        )
         val builder = MediaSession.Builder(this, p)
+            .setMediaButtonPreferences(mediaButtons)
         if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
         session = builder.build()
         restorePlaybackState(p)
