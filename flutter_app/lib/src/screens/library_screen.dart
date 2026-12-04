@@ -96,7 +96,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         leading: const Icon(Icons.queue_music, color: Color(0xFFB6A0E8)),
         title: Text(entry.key), subtitle: Text('${tracks.length} canciones'),
         trailing: IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
-          onPressed: tracks.isEmpty ? null : () => widget.onPlay(tracks.first)),
+          onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks)),
         children: [
           ...tracks.map(_trackTile),
           if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
