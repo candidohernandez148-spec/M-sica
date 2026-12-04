@@ -1,7 +1,7 @@
 name: musica
 description: Reproductor de música local para Android.
 publish_to: none
-version: 2.0.0+2000
+version: 0.4.0+4000
 environment:
   sdk: ">=3.5.0 <4.0.0"
 dependencies:
