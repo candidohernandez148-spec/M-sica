@@ -312,7 +312,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
     if (widget.onAddToQueue == null) return tile;
     return Dismissible(
-      key: ValueKey('library-add-${playlistName ?? 'library'}-${track.uri}'),
+      key: ValueKey('library-add-${playlistName ?? "library"}-${track.uri}'),
       direction: DismissDirection.startToEnd,
       confirmDismiss: (_) async {
         widget.onAddToQueue?.call(track);
