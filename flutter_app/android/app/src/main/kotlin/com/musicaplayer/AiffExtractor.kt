@@ -200,6 +200,8 @@ internal class AiffExtractor : Extractor {
                     dataEnd = dataStart + dataRemaining
                     targetSampleBytes = maxOf(bytesPerFrame, sampleRate * bytesPerFrame / 10)
                     val seekableFrames = minOf(totalFrames, dataRemaining / bytesPerFrame)
+                    durationUs = Util.scaleLargeTimestamp(seekableFrames, C.MICROS_PER_SECOND, sampleRate.toLong())
+                    track?.durationUs(durationUs)
                     output?.seekMap(AiffSeekMap(dataStart, seekableFrames, bytesPerFrame, sampleRate))
                     initialized = true
                     return
