@@ -755,6 +755,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             onPlayQueueItem: (index) => playItems(
               currentQueue, index, playlist: playingPlaylist,
             ),
+            onLoadArtwork: NativeBridge.loadArtwork,
             onRemoveQueueItem: removeQueueItem,
             onMoveQueueItem: moveQueueItem,
           );
