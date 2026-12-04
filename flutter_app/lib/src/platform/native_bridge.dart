@@ -45,11 +45,10 @@ class NativeBridge {
         final rows = await _channel.invokeMethod<List<Object?>>('cachedLibrary');
         final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
             .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
-        if (tracks.isNotEmpty) {
-          // Do not block first paint on SQLite normalization. scan() queues
-          // its authoritative snapshot behind this cache write.
-          unawaited(_persistLibrarySnapshot(tracks));
-        }
+        // Android's SAF cache is already durable. Rewriting the complete
+        // SQLite catalog on every launch duplicates the next scan's work and
+        // delays incremental reconciliation on large SD-card libraries.
+        // scan() persists the authoritative snapshot after the SAF pass.
         return tracks;
       } catch (_) {
         return LocalMusicDatabase.instance.loadLibrary();
