@@ -715,11 +715,8 @@ class MainActivity : FlutterActivity() {
             } ?: throw IllegalStateException("El proveedor SAF no devolvió el listado")
             return entries to false
         } catch (queryError: Exception) {
-            val directory = if (directoryUri == treeUri) {
-                DocumentFile.fromTreeUri(this, treeUri)
-            } else {
-                DocumentFile.fromSingleUri(this, directoryUri)
-            } ?: throw IllegalStateException("No se pudo abrir un directorio SAF", queryError)
+            val directory = DocumentFile.fromTreeUri(this, directoryUri)
+                ?: throw IllegalStateException("No se pudo abrir un directorio SAF", queryError)
 
             try {
                 val fallback = directory.listFiles().mapNotNull { file ->
