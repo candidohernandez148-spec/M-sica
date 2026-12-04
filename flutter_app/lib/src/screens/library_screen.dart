@@ -23,6 +23,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       for (final track in visible) { grouped.putIfAbsent(track.album, () => []).add(track); }
     } else if (filter == 'Artistas') {
       for (final track in visible) { grouped.putIfAbsent(track.artist, () => []).add(track); }
+    } else if (filter == 'Géneros') {
+      for (final track in visible) { grouped.putIfAbsent(track.genre.isEmpty ? 'Sin género' : track.genre, () => []).add(track); }
     }
     return Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(18, 18, 12, 8), child: Row(children: [
@@ -40,9 +42,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const Icon(Icons.folder_open, size: 44), const SizedBox(height: 12), const Text('No hay canciones todavía'),
         const Text('Elige la carpeta de música o tarjeta SD.', textAlign: TextAlign.center),
         FilledButton.icon(onPressed: widget.onChooseFolder, icon: const Icon(Icons.folder), label: const Text('Elegir carpeta')),
-      ])) : filter == 'Álbumes' || filter == 'Artistas'
+      ])) : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
         ? ListView(children: grouped.entries.map((entry) => ExpansionTile(
-            leading: Icon(filter == 'Álbumes' ? Icons.album : Icons.person, color: const Color(0xFFB6A0E8)),
+            leading: Icon(filter == 'Álbumes' ? Icons.album : filter == 'Artistas' ? Icons.person : Icons.library_music, color: const Color(0xFFB6A0E8)),
             title: Text(entry.key.isEmpty ? 'Sin clasificar' : entry.key),
             subtitle: Text('${entry.value.length} canciones'),
             children: entry.value.map((t) => _trackTile(t)).toList(),
