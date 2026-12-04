@@ -510,7 +510,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         // synchronization wait for MediaMetadataRetriever or bitmap I/O.
         unawaited(() async {
           try {
-            final artwork = await loadArtwork(selected.uri);
+            final artwork = await DiagnosticsService.instance.measure(
+        'miniPlayerArtwork', () => loadArtwork(selected.uri),
+      );
             if (mounted &&
                 playing?.uri == selected.uri &&
                 playing?.artworkPath == null &&
@@ -584,6 +586,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
     // Update Flutter first so the mini player is visible immediately. Media3
     // prepares the selected local file asynchronously after this visual update.
+    final miniPlayerWatch = Stopwatch()..start();
     if (mounted) {
       setState(() {
         playing = selected;
@@ -595,6 +598,14 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         recentUris = nextRecentUris;
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      miniPlayerWatch.stop();
+      DiagnosticsService.instance.record(
+        'completed', operation: 'miniPlayerVisible',
+        durationMs: miniPlayerWatch.elapsedMilliseconds,
+        details: <String, Object?>{'queueSize': playbackQueue.length},
+      );
+    });
     positionNotifier.value = 0;
     playbackRevision.value++;
 
@@ -714,7 +725,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackRevision.value++;
   }
 
-  Future<void> skipTrack(int offset) async {
+  Future<void> skipTrack(int offset) => DiagnosticsService.instance.measure(
+    'skipTrack', () async {
     if (tracks.isEmpty || playing == null) return;
     if (currentQueue.isNotEmpty) {
       if (offset < 0) {
@@ -728,7 +740,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       final next = current < 0 ? 0 : (current + offset + tracks.length) % tracks.length;
       await play(tracks[next]);
     }
-  }
+  });
   Future<void> showLyrics() async {
     final track = playing;
     if (track == null) return;
@@ -815,11 +827,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     );
     lyricsScrollController.dispose();
   }
-  Future<void> togglePlayback() async {
-    if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
-    if (mounted) setState(() => paused = !paused);
-    playbackRevision.value++;
-  }
+  Future<void> togglePlayback() => DiagnosticsService.instance.measure(
+    'togglePlayback', () async {
+      if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
+      if (mounted) setState(() => paused = !paused);
+      playbackRevision.value++;
+    },
+  );
   Future<void> seekTo(int value) async {
     final duration = playing?.durationMs ?? 0;
     final target = value.clamp(0, duration > 0 ? duration : 0).toInt();
@@ -831,18 +845,34 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   void openNowPlaying() {
     final track = playing;
     if (track == null) return;
+    final playerOpenWatch = Stopwatch()..start();
+    var playerFrameRecorded = false;
     Navigator.of(context).push(PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 360),
       reverseTransitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (_, __, ___) => ValueListenableBuilder<int>(
         valueListenable: playbackRevision,
         builder: (context, _, child) {
+          if (!playerFrameRecorded) {
+            playerFrameRecorded = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              playerOpenWatch.stop();
+              DiagnosticsService.instance.record(
+                'completed', operation: 'openFullPlayer',
+                durationMs: playerOpenWatch.elapsedMilliseconds,
+                details: <String, Object?>{'queueSize': currentQueue.length},
+              );
+            });
+          }
           final current = playing ?? track;
           return NowPlayingScreen(
             track: current, queue: currentQueue, currentQueueIndex: currentQueueIndex,
             positionMs: positionMs, positionListenable: positionNotifier, isPaused: paused,
-            onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
-            onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
+            onToggle: () => DiagnosticsService.instance.measure('fullPlayerToggle', togglePlayback),
+            onPrevious: () => DiagnosticsService.instance.measure('fullPlayerPrevious', () => skipTrack(-1)),
+            onNext: () => DiagnosticsService.instance.measure('fullPlayerNext', () => skipTrack(1)),
+            onSeek: (value) => DiagnosticsService.instance.measure('fullPlayerSeek', () => seekTo(value)),
+            onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
             onFavorite: () => toggleFavorite(current),
             shuffleEnabled: shuffleEnabled,
             repeatMode: repeatMode,
@@ -860,7 +890,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             onPlayQueueItem: (index) => playItems(
               currentQueue, index, playlist: playingPlaylist,
             ),
-            onLoadArtwork: loadArtwork,
+            onLoadArtwork: (uri) => DiagnosticsService.instance.measure(
+              'fullPlayerArtwork', () => loadArtwork(uri),
+            ),
             onRemoveQueueItem: removeQueueItem,
             onMoveQueueItem: moveQueueItem,
           );
@@ -1060,21 +1092,21 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       constraints: const BoxConstraints.tightFor(width: 36, height: 40),
                       padding: EdgeInsets.zero,
                       tooltip: 'Anterior',
-                      onPressed: () => skipTrack(-1),
+                      onPressed: () => DiagnosticsService.instance.measure('miniPlayerPrevious', () => skipTrack(-1)),
                       icon: const Icon(Icons.skip_previous_rounded, size: 22),
                     ),
                     IconButton(
                       constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                       padding: EdgeInsets.zero,
                       tooltip: paused ? 'Reanudar' : 'Pausar',
-                      onPressed: togglePlayback,
+                      onPressed: () => DiagnosticsService.instance.measure('miniPlayerToggle', togglePlayback),
                       icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 25),
                     ),
                     IconButton(
                       constraints: const BoxConstraints.tightFor(width: 36, height: 40),
                       padding: EdgeInsets.zero,
                       tooltip: 'Siguiente',
-                      onPressed: () => skipTrack(1),
+                      onPressed: () => DiagnosticsService.instance.measure('miniPlayerNext', () => skipTrack(1)),
                       icon: const Icon(Icons.skip_next_rounded, size: 22),
                     ),
                   ]),
