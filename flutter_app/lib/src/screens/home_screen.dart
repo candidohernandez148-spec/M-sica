@@ -5,7 +5,7 @@ import '../data/local_music_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork});
+    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
   final ValueChanged<MusicTrack> onPlay;
@@ -13,6 +13,7 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<String> onShortcut;
   final void Function(LibraryCollection collection, bool isArtist) onOpenCollection;
   final Future<String?> Function(String uri) onLoadArtwork;
+  final Future<List<LibraryCollection>> Function(String kind)? loadCollections;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -43,8 +44,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _loadCollections() {
-    albumsFuture = LocalMusicDatabase.instance.loadCollections('Álbumes');
-    artistsFuture = LocalMusicDatabase.instance.loadCollections('Artistas');
+    final loader = widget.loadCollections ?? LocalMusicDatabase.instance.loadCollections;
+    albumsFuture = loader('Álbumes');
+    artistsFuture = loader('Artistas');
   }
 
   String get greeting {
