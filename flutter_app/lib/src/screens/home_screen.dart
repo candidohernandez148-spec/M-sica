@@ -1,15 +1,17 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
 import '../data/local_music_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    required this.onPlay, required this.onLibrary, required this.onShortcut});
+    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onLoadArtwork});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onLibrary;
   final ValueChanged<String> onShortcut;
+  final Future<String?> Function(String uri) onLoadArtwork;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ValueChanged<MusicTrack> get onPlay => widget.onPlay;
   VoidCallback get onLibrary => widget.onLibrary;
   ValueChanged<String> get onShortcut => widget.onShortcut;
+  Future<String?> Function(String uri) get onLoadArtwork => widget.onLoadArtwork;
 
   @override
   void initState() {
@@ -86,8 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
         itemBuilder: (_, i) {
           final track = recentTracks[i];
           return SizedBox(width: 118, child: InkWell(onTap: () => onPlay(track), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
+            _HomeArtwork(uri: track.uri, size: 118, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.album),
             const SizedBox(height: 8), Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           ])));
@@ -108,8 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (_, i) {
               final album = albums[i];
               return SizedBox(width: 118, child: InkWell(onTap: () => onShortcut('Álbumes'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
+                _HomeArtwork(uri: album.tracks.first.uri, size: 118, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.album),
                 const SizedBox(height: 8), Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                 Text(album.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
               ])));
@@ -131,8 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (_, i) {
               final artist = artists[i];
               return SizedBox(width: 104, child: InkWell(onTap: () => onShortcut('Artistas'), child: Column(children: [
-                Container(width: 82, height: 82, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF302B3C)),
-                  child: const Icon(Icons.person, size: 38, color: Color(0xFFD6C8F4))),
+                _HomeArtwork(uri: artist.tracks.first.uri, size: 82, isCircle: true, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.person),
                 const SizedBox(height: 8), Text(artist.title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
               ])));
             }));
@@ -149,5 +149,81 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _sectionHeader(BuildContext context, String title) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+  );
+}
+
+class _HomeArtwork extends StatefulWidget {
+  const _HomeArtwork({
+    required this.uri,
+    required this.size,
+    required this.onLoadArtwork,
+    required this.fallbackIcon,
+    this.isCircle = false,
+  });
+
+  final String uri;
+  final double size;
+  final bool isCircle;
+  final Future<String?> Function(String uri) onLoadArtwork;
+  final IconData fallbackIcon;
+
+  @override
+  State<_HomeArtwork> createState() => _HomeArtworkState();
+}
+
+class _HomeArtworkState extends State<_HomeArtwork> {
+  late Future<String?> artworkFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    artworkFuture = widget.onLoadArtwork(widget.uri);
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri) {
+      artworkFuture = widget.onLoadArtwork(widget.uri);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = widget.isCircle
+        ? BorderRadius.circular(widget.size / 2)
+        : BorderRadius.circular(12);
+    return FutureBuilder<String?>(
+      future: artworkFuture,
+      builder: (context, snapshot) {
+        final path = snapshot.data;
+        if (path != null && path.isNotEmpty) {
+          return ClipRRect(
+            borderRadius: radius,
+            child: Image.file(
+              File(path),
+              width: widget.size,
+              height: widget.size,
+              fit: BoxFit.cover,
+              cacheWidth: 256,
+              cacheHeight: 256,
+              errorBuilder: (_, __, ___) => _placeholder(radius),
+            ),
+          );
+        }
+        return _placeholder(radius);
+      },
+    );
+  }
+
+  Widget _placeholder(BorderRadius radius) => Container(
+    width: widget.size,
+    height: widget.size,
+    decoration: BoxDecoration(
+      color: const Color(0xFF292B34),
+      borderRadius: radius,
+    ),
+    child: Icon(widget.fallbackIcon, size: widget.size * 0.4,
+      color: const Color(0xFFB6A0E8)),
   );
 }
