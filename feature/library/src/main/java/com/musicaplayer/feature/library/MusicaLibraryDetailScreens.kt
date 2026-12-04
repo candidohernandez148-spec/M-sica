@@ -110,8 +110,12 @@ fun MusicaAlbumDetailScreen(
 @Composable
 fun MusicaArtistDetailScreen(
     artistName: String,
+    tracks: List<LocalMusicTrack>,
     albums: List<Pair<Pair<String, String>, List<LocalMusicTrack>>>,
+    favoriteUris: Set<String>,
     onBack: () -> Unit,
+    onFavorite: (LocalMusicTrack) -> Unit,
+    onPlay: (LocalMusicTrack) -> Unit,
     onShuffle: () -> Unit,
     onOpenAlbum: (Pair<String, String>) -> Unit,
     modifier: Modifier = Modifier
@@ -135,7 +139,7 @@ fun MusicaArtistDetailScreen(
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text("ARTISTA", color = MusicaColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Text(artistName, color = MusicaColors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    Text("${albums.size} álbumes · ${albums.sumOf { it.second.size }} canciones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                    Text("${albums.size} álbumes · ${tracks.size} canciones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                 }
             }
         }
@@ -148,8 +152,20 @@ fun MusicaArtistDetailScreen(
             }
         }
         if (albums.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Este artista todavía no tiene álbumes en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
+            if (tracks.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Este artista todavía no tiene canciones en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(tracks, key = { it.uri.toString() }) { track ->
+                        MusicaTrackRow(
+                            track,
+                            isFavorite = track.uri.toString() in favoriteUris,
+                            onFavorite = { onFavorite(track) }
+                        ) { onPlay(track) }
+                    }
+                }
             }
         } else {
             MusicaAlbumGrid(albums, onOpenAlbum, Modifier.weight(1f))
