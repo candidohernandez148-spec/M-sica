@@ -143,6 +143,57 @@ class LocalMusicDatabase {
     });
   }
 
+  /// Reads collection membership from normalized SQLite relations rather
+  /// than rebuilding album/artist/genre groups from display strings.
+  Future<List<LibraryCollection>> loadCollections(String kind) async {
+    final db = await database;
+    final String sql;
+    switch (kind) {
+      case 'Álbumes':
+        sql = '''
+          SELECT tracks.*, albums.id AS collection_id,
+            albums.title AS collection_title,
+            artists.name AS collection_artist
+          FROM tracks
+          INNER JOIN albums ON albums.id = tracks.album_id
+          LEFT JOIN artists ON artists.id = albums.album_artist_id
+          ORDER BY albums.title COLLATE NOCASE, tracks.track_number, tracks.title COLLATE NOCASE
+        ''';
+      case 'Artistas':
+        sql = '''
+          SELECT tracks.*, artists.id AS collection_id,
+            artists.name AS collection_title, '' AS collection_artist
+          FROM tracks
+          INNER JOIN albums ON albums.id = tracks.album_id
+          INNER JOIN artists ON artists.id = albums.album_artist_id
+          ORDER BY artists.name COLLATE NOCASE, tracks.album COLLATE NOCASE, tracks.track_number
+        ''';
+      case 'Géneros':
+        sql = '''
+          SELECT tracks.*, genres.id AS collection_id,
+            genres.name AS collection_title, '' AS collection_artist
+          FROM tracks
+          INNER JOIN genres ON genres.id = tracks.genre_id
+          ORDER BY genres.name COLLATE NOCASE, tracks.title COLLATE NOCASE
+        ''';
+      default:
+        throw ArgumentError.value(kind, 'kind', 'Colección no compatible');
+    }
+    final rows = await db.rawQuery(sql);
+    final grouped = <int, LibraryCollection>{};
+    for (final row in rows) {
+      final id = row['collection_id'] as int;
+      final collection = grouped.putIfAbsent(id, () => LibraryCollection(
+        id: id,
+        title: row['collection_title'] as String? ?? '',
+        artist: row['collection_artist'] as String? ?? '',
+        tracks: <MusicTrack>[],
+      ));
+      collection.tracks.add(MusicTrack.fromMap(row));
+    }
+    return grouped.values.toList(growable: false);
+  }
+
   Future<List<MusicTrack>> loadLibrary() async {
     final db = await database;
     final rows = await db.query('tracks', orderBy: 'title COLLATE NOCASE');
@@ -294,4 +345,14 @@ Future<void> _createLibraryIndexes(DatabaseExecutor db) async {
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_genre_id ON tracks(genre_id)');
+}
+
+/// A collection backed by a normalized SQLite entity row.
+class LibraryCollection {
+  LibraryCollection({required this.id, required this.title, required this.artist,
+    required this.tracks});
+  final int id;
+  final String title;
+  final String artist;
+  final List<MusicTrack> tracks;
 }
