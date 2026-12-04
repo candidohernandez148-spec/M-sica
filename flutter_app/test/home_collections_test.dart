@@ -37,7 +37,7 @@ void main() {
     var openedAsArtist = true;
 
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(
+      home: Scaffold(body: Material(child: HomeScreen(
         tracks: const [track],
         recentTracks: const [],
         onPlay: (_) {},
@@ -50,7 +50,7 @@ void main() {
         onLoadArtwork: (_) async => null,
         loadCollections: (kind) async =>
             kind == 'Álbumes' ? [album] : const [],
-      ),
+      ))),
     ));
 
     await tester.scrollUntilVisible(
@@ -83,7 +83,7 @@ void main() {
     var openedAsArtist = false;
 
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(
+      home: Scaffold(body: Material(child: HomeScreen(
         tracks: const [track],
         recentTracks: const [],
         onPlay: (_) {},
@@ -96,7 +96,7 @@ void main() {
         onLoadArtwork: (_) async => null,
         loadCollections: (kind) async =>
             kind == 'Artistas' ? [artist] : const [],
-      ),
+      ))),
     ));
 
     await tester.scrollUntilVisible(
