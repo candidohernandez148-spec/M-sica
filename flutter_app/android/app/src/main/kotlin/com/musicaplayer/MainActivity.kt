@@ -436,8 +436,11 @@ class MainActivity : FlutterActivity() {
     private fun scanLibrarySources(): List<Map<String, Any>> = scanFolder()
 
     private fun scanFolder(): List<Map<String, Any>> {
-        val raw = prefs.getString("tree_uri", null) ?: return emptyList()
-        val root = DocumentFile.fromTreeUri(this, Uri.parse(raw)) ?: return emptyList()
+        val raw = prefs.getString("tree_uri", null)
+            ?: throw IllegalStateException("No hay una carpeta de música seleccionada")
+        val root = DocumentFile.fromTreeUri(this, Uri.parse(raw))
+            ?: throw IllegalStateException("No se pudo abrir la carpeta SAF guardada")
+
         val previous = JSONArray(prefs.getString("tracks_cache", "[]"))
         val cache = HashMap<String, JSONObject>()
         for (index in 0 until previous.length()) {
@@ -445,30 +448,49 @@ class MainActivity : FlutterActivity() {
             val uri = item.optString("uri")
             if (uri.isNotBlank()) cache[uri] = item
         }
+
         val found = mutableListOf<Map<String, Any>>()
         val visitedDirectories = mutableSetOf<String>()
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
+        val pendingDirectories = java.util.ArrayDeque<DocumentFile>()
         val extensions = setOf("flac", "mp3", "alac", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
+        pendingDirectories.addLast(root)
 
-        fun walk(directory: DocumentFile) {
-            // SAF providers can expose the same directory through repeated document entries.
-            if (!visitedDirectories.add(directory.uri.normalizeScheme().toString())) return
-            directory.listFiles().forEach { file ->
+        // Iterative breadth-first traversal avoids stack overflows on deeply nested
+        // SD-card folders. A failed directory listing aborts the snapshot so that
+        // an incomplete SAF traversal can never erase valid cached library entries.
+        while (pendingDirectories.isNotEmpty()) {
+            val directory = pendingDirectories.removeFirst()
+            val directoryKey = directory.uri.normalizeScheme().toString()
+            if (!visitedDirectories.add(directoryKey)) continue
+
+            val children = try {
+                directory.listFiles()
+            } catch (error: Exception) {
+                recordNativeDiagnostic("listSafDirectory", error)
+                throw IllegalStateException(
+                    "No se pudo leer una carpeta de la biblioteca; se conservó la biblioteca anterior",
+                    error
+                )
+            }
+
+            for (file in children) {
                 if (file.isDirectory) {
-                    walk(file)
-                    return@forEach
+                    pendingDirectories.addLast(file)
+                    continue
                 }
+
                 val extension = file.name?.substringAfterLast('.', "")?.lowercase() ?: ""
-                if (!file.isFile || extension !in extensions) return@forEach
+                if (!file.isFile || extension !in extensions) continue
 
                 val uri = file.uri.toString()
-                if (!visitedFiles.add(file.uri.normalizeScheme().toString())) return@forEach
+                if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
                 val modified = file.lastModified()
                 val size = file.length()
                 val old = cache[uri]
-                // Some SAF document providers report 0 for size/lastModified.
-                // Those values cannot safely validate a cached entry, so re-read metadata.
+                // Some SAF providers report 0 for size/lastModified. Those values
+                // cannot validate a cache entry, so metadata is read again.
                 val metadata = if (old != null && modified > 0L && size > 0L &&
                     old.optLong("modified") == modified && old.optLong("size") == size
                 ) old else readMetadata(file, extension, modified, size)
@@ -492,7 +514,6 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        walk(root)
         val uniqueTracks = deduplicateTracks(found)
         val uniqueUris = uniqueTracks.mapNotNull { it["uri"]?.toString() }.toSet()
         val uniqueCache = JSONArray()
@@ -500,6 +521,7 @@ class MainActivity : FlutterActivity() {
             val item = persisted.optJSONObject(index) ?: continue
             if (item.optString("uri") in uniqueUris) uniqueCache.put(item)
         }
+        // Commit only after every directory was listed successfully.
         prefs.edit().putString("tracks_cache", uniqueCache.toString()).apply()
         return uniqueTracks
     }
