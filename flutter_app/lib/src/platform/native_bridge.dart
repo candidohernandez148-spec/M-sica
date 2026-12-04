@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/local_music_database.dart';
 import '../models/track.dart';
 import 'diagnostics_service.dart';
+import 'rust_engine.dart';
 
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
@@ -59,8 +60,51 @@ class NativeBridge {
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
       final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
-      final tracks = (rows ?? const []).whereType<Map<Object?, Object?>>()
-          .map(MusicTrack.fromMap).where((t) => t.uri.isNotEmpty).toList();
+      final rawRows = (rows ?? const []).whereType<Map<Object?, Object?>>()
+          .map((row) => Map<Object?, Object?>.from(row)).toList();
+
+      // SAF/Kotlin opens the selected documents; Rust parses the embedded
+      // Vorbis Comment fields. Small batches bound concurrent reads and memory.
+      // Keep Android's metadata whenever Rust is unavailable or a file is invalid.
+      if (RustEngine.instance.available) {
+        final flacRows = rawRows.where((row) =>
+            row['format']?.toString().toLowerCase() == 'flac' &&
+            row['uri']?.toString().isNotEmpty == true).toList();
+        for (var start = 0; start < flacRows.length; start += 3) {
+          final batch = flacRows.skip(start).take(3);
+          await Future.wait(batch.map((row) async {
+            try {
+              final bytes = await readFlacMetadata(row['uri'].toString());
+              if (bytes == null || bytes.isEmpty) return;
+              final tags = RustEngine.instance.extractFlacTags(bytes);
+              if (tags.isEmpty) return;
+              final merged = <String, String>{};
+              final existing = row['tags'];
+              if (existing is Map) {
+                for (final entry in existing.entries) {
+                  merged[entry.key.toString()] = entry.value.toString();
+                }
+              }
+              merged.addAll(tags);
+              row['tags'] = merged;
+              for (final entry in tags.entries) {
+                if (entry.key == 'trackNumber') {
+                  row[entry.key] = int.tryParse(entry.value.split('/').first.trim()) ?? row[entry.key];
+                } else {
+                  row[entry.key] = entry.value;
+                }
+              }
+            } catch (error, stack) {
+              DiagnosticsService.instance.captureError(
+                error, stack, source: 'rust_flac_metadata',
+              );
+            }
+          }));
+        }
+      }
+
+      final tracks = rawRows.map(MusicTrack.fromMap)
+          .where((track) => track.uri.isNotEmpty).toList();
       await _persistLibrarySnapshot(tracks);
       return tracks;
     });
