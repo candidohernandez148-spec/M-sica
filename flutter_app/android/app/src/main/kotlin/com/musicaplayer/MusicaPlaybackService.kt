@@ -209,6 +209,9 @@ class MusicaPlaybackService : MediaSessionService() {
             val index = saved.optInt("index", 0).coerceIn(0, items.lastIndex)
             val position = saved.optLong("positionMs", 0L).coerceAtLeast(0L)
             val resume = saved.optBoolean("playWhenReady", false)
+            target.shuffleModeEnabled = saved.optBoolean("shuffleEnabled", false)
+            target.repeatMode = saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
+                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
             target.setMediaItems(items, index, position)
             target.prepare()
             if (resume) {
