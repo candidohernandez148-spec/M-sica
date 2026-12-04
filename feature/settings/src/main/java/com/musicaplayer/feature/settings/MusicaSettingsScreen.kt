@@ -96,12 +96,6 @@ fun MusicaSettingsScreen(
                 enabled = uiPreferences.dynamicColors,
                 onToggle = { onUiPreferencesChange(uiPreferences.copy(dynamicColors = it)) }
             )
-            SettingsChoiceRow(
-                title = "Diseño de compositores y audiolibros",
-                selected = uiPreferences.detailLayout,
-                options = listOf("list" to "Lista", "grid" to "Cuadrícula"),
-                onSelected = { onUiPreferencesChange(uiPreferences.copy(detailLayout = it)) }
-            )
             SettingsAction("Exportar estilo", "Guardar el tema como archivo local para compartirlo", onClick = onExportStyle)
             SettingsAction("Importar estilo", "Aplicar un archivo de estilo de Música", onClick = onImportStyle)
             Text(
