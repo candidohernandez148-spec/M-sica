@@ -290,7 +290,7 @@ class MainActivity : FlutterActivity() {
                     "album" to item.optString("album", "Álbum desconocido")
                 )
             }
-            if (queue.isEmpty()) null else mapOf(
+            mapOf(
                 "queue" to queue,
                 "index" to snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex),
                 "positionMs" to snapshot.optLong("positionMs", 0L).coerceAtLeast(0L),
