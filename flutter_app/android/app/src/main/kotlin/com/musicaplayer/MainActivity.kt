@@ -304,8 +304,18 @@ class MainActivity : FlutterActivity() {
                 )
             }
         }
+        val lastScan = try {
+            JSONObject(diagnosticPrefs.getString("last_scan_stats", "{}") ?: "{}")
+                .let { stats ->
+                    if (stats.length() == 0) null
+                    else stats.keys().asSequence().associateWith { key -> stats.opt(key) }
+                }
+        } catch (_: Exception) {
+            null
+        }
         return mapOf(
             "events" to rows,
+            "lastScan" to (lastScan ?: emptyMap<String, Any>()),
             "appVersion" to (packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"),
             "manufacturer" to Build.MANUFACTURER,
             "model" to Build.MODEL,
@@ -637,6 +647,14 @@ class MainActivity : FlutterActivity() {
             if (uri.isNotBlank()) cache[uri] = item
         }
 
+        val scanStartedAt = android.os.SystemClock.elapsedRealtime()
+        var directoriesVisited = 0
+        var audioFilesVisited = 0
+        var cacheHits = 0
+        var metadataReads = 0
+        var metadataFailures = 0
+        var directoryListingMs = 0L
+        var metadataReadMs = 0L
         val found = mutableListOf<Map<String, Any>>()
         val visitedDirectories = mutableSetOf<String>()
         val visitedFiles = mutableSetOf<String>()
@@ -651,6 +669,7 @@ class MainActivity : FlutterActivity() {
             val directory = pendingDirectories.removeFirst()
             val directoryKey = directory.uri.normalizeScheme().toString()
             if (!visitedDirectories.add(directoryKey)) continue
+            directoriesVisited++
             if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
                 val error = SecurityException("No se puede leer el directorio SAF: $directoryKey")
                 recordNativeDiagnostic("validateSafDirectory", error)
@@ -660,6 +679,7 @@ class MainActivity : FlutterActivity() {
                 )
             }
 
+            val listingStartedAt = android.os.SystemClock.elapsedRealtime()
             val children = try {
                 directory.listFiles()
             } catch (error: Exception) {
@@ -670,6 +690,7 @@ class MainActivity : FlutterActivity() {
                 )
             }
 
+            directoryListingMs += android.os.SystemClock.elapsedRealtime() - listingStartedAt
             for (file in children) {
                 if (file.isDirectory) {
                     pendingDirectories.addLast(file)
@@ -681,6 +702,7 @@ class MainActivity : FlutterActivity() {
 
                 val uri = file.uri.toString()
                 if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
+                audioFilesVisited++
                 val modified = file.lastModified()
                 val size = file.length()
                 val old = cache[uri]
@@ -689,12 +711,18 @@ class MainActivity : FlutterActivity() {
                 val metadataNeedsRefresh = !(old != null && modified > 0L && size > 0L &&
                     old.optLong("modified") == modified && old.optLong("size") == size)
                 val metadata = if (!metadataNeedsRefresh) {
+                    cacheHits++
                     old!!
                 } else {
                     // Keep the previous usable catalog entry if Android's
                     // metadata retriever cannot parse a damaged or uncommon file.
                     // The file remains visible and can still be tried by Media3.
-                    readMetadata(file, extension, modified, size) ?: old?.let { cached ->
+                    metadataReads++
+                    val metadataStartedAt = android.os.SystemClock.elapsedRealtime()
+                    val parsed = readMetadata(file, extension, modified, size)
+                    metadataReadMs += android.os.SystemClock.elapsedRealtime() - metadataStartedAt
+                    if (parsed == null && old == null) metadataFailures++
+                    parsed ?: old?.let { cached ->
                         JSONObject(cached.toString()).apply {
                             put("modified", modified)
                             put("size", size)
@@ -750,6 +778,19 @@ class MainActivity : FlutterActivity() {
         }
         // Commit only after every directory was listed successfully.
         prefs.edit().putString("tracks_cache", uniqueCache.toString()).apply()
+        val scanStats = JSONObject().apply {
+            put("completedAt", System.currentTimeMillis())
+            put("durationMs", android.os.SystemClock.elapsedRealtime() - scanStartedAt)
+            put("directoriesVisited", directoriesVisited)
+            put("audioFilesVisited", audioFilesVisited)
+            put("cacheHits", cacheHits)
+            put("metadataReads", metadataReads)
+            put("metadataFailures", metadataFailures)
+            put("directoryListingMs", directoryListingMs)
+            put("metadataReadMs", metadataReadMs)
+            put("returnedTracks", uniqueTracks.size)
+        }
+        prefs.edit().putString("last_scan_stats", scanStats.toString()).apply()
         return uniqueTracks
     }
 
