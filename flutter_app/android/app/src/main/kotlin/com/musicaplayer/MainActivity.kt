@@ -110,6 +110,21 @@ class MainActivity : FlutterActivity() {
                     })
                     result.success(null)
                 }
+                "setShuffle" -> {
+                    startService(Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.SHUFFLE
+                        putExtra("enabled", call.argument<Boolean>("enabled") ?: false)
+                    })
+                    result.success(null)
+                }
+                "setRepeatMode" -> {
+                    val mode = (call.argument<Int>("mode") ?: 0).coerceIn(0, 2)
+                    startService(Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.REPEAT
+                        putExtra("mode", mode)
+                    })
+                    result.success(null)
+                }
                 "pause", "resume" -> {
                     val action = if (call.method == "pause") MusicaPlaybackService.PAUSE else MusicaPlaybackService.RESUME
                     startService(Intent(this, MusicaPlaybackService::class.java).setAction(action))
