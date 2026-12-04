@@ -237,7 +237,6 @@ class _ShellState extends State<_Shell> {
         setState(() {
           tracks = latest;
           hasFolder = true;
-          folderName = selectedFolderName;
           loading = false;
         });
       }
