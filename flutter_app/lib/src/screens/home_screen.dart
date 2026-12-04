@@ -73,7 +73,7 @@ class HomeScreen extends StatelessWidget {
         itemCount: albums.length > 12 ? 12 : albums.length, separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, i) {
           final entry = albums.entries.elementAt(i);
-          return SizedBox(width: 118, child: InkWell(onTap: () => onPlay(entry.value), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return SizedBox(width: 118, child: InkWell(onTap: () => onShortcut('Álbumes'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
               child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
             const SizedBox(height: 8), Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -87,7 +87,7 @@ class HomeScreen extends StatelessWidget {
         itemCount: artists.length > 12 ? 12 : artists.length, separatorBuilder: (_, __) => const SizedBox(width: 14),
         itemBuilder: (_, i) {
           final entry = artists.entries.elementAt(i);
-          return SizedBox(width: 104, child: InkWell(onTap: () => onPlay(entry.value), child: Column(children: [
+          return SizedBox(width: 104, child: InkWell(onTap: () => onShortcut('Artistas'), child: Column(children: [
             Container(width: 82, height: 82, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF302B3C)),
               child: const Icon(Icons.person, size: 38, color: Color(0xFFD6C8F4))),
             const SizedBox(height: 8), Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
