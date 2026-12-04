@@ -16,6 +16,10 @@ class NowPlayingScreen extends StatelessWidget {
     required this.onLyrics,
     required this.onFavorite,
     required this.isFavorite,
+    required this.shuffleEnabled,
+    required this.repeatMode,
+    required this.onShuffle,
+    required this.onRepeat,
   });
 
   final MusicTrack track;
@@ -25,6 +29,10 @@ class NowPlayingScreen extends StatelessWidget {
   final VoidCallback onToggle, onPrevious, onNext, onLyrics, onFavorite;
   final ValueChanged<int> onSeek;
   final bool isFavorite;
+  final bool shuffleEnabled;
+  final int repeatMode;
+  final VoidCallback onShuffle;
+  final ValueChanged<int> onRepeat;
 
   String _time(int ms) {
     final seconds = (ms ~/ 1000).clamp(0, 1 << 30);
@@ -100,6 +108,21 @@ class NowPlayingScreen extends StatelessWidget {
                 Text(_time(track.durationMs), style: const TextStyle(fontSize: 12)),
               ]),
               const SizedBox(height: 10),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                IconButton(
+                  tooltip: shuffleEnabled ? 'Desactivar aleatorio' : 'Activar aleatorio',
+                  onPressed: onShuffle,
+                  color: shuffleEnabled ? const Color(0xFFB6A0E8) : Colors.white70,
+                  icon: const Icon(Icons.shuffle_rounded),
+                ),
+                IconButton(
+                  tooltip: repeatMode == 0 ? 'Activar repetición' : repeatMode == 1 ? 'Repetir cola' : 'Desactivar repetición',
+                  onPressed: () => onRepeat((repeatMode + 1) % 3),
+                  color: repeatMode == 0 ? Colors.white70 : const Color(0xFFB6A0E8),
+                  icon: Icon(repeatMode == 1 ? Icons.repeat_one_rounded : Icons.repeat_rounded),
+                ),
+              ]),
+              const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                 IconButton(onPressed: onPrevious, iconSize: 34, icon: const Icon(Icons.skip_previous_rounded)),
                 FilledButton(
