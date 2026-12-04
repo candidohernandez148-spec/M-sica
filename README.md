@@ -4,11 +4,11 @@ música es un reproductor Android centrado en una biblioteca de audio local, con
 
 - **Flutter / Dart:** interfaz, navegación, Inicio, Buscar, Biblioteca, Ajustes y mini reproductor.
 - **Kotlin / Android:** acceso a carpetas mediante Storage Access Framework (SAF), lectura local de pistas y reproducción Media3/ExoPlayer mediante un servicio Android.
-- **Rust:** motor nativo para analizar metadatos FLAC y ejecutar procesamiento de biblioteca mediante FFI.
+- **Rust:** biblioteca nativa mediante FFI para analizar comentarios Vorbis de FLAC y extraer letras incrustadas; no decodifica audio.
 
 ## Estado de la migración
 
-La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
+La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio; Kotlin combina los tags FLAC (título, artista, álbum, año, género, artista del álbum y número de pista) con los metadatos de Android. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración funcional de todas las capacidades avanzadas de la aplicación anterior sigue en curso y debe verificarse antes de considerarlas terminadas.
 
 ## Experiencia de usuario
 
@@ -18,7 +18,7 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 
 - Biblioteca local limitada exclusivamente a la carpeta elegida por el usuario, incluida tarjeta SD cuando Android permite el acceso SAF; no se mezcla con otras ubicaciones.
 - Reproducción sin conexión; no se cargan archivos de audio a servidores.
-- Formatos detectados actualmente por el escáner: FLAC, MP3, ALAC (normalmente en contenedor M4A), WAV, OGG, OPUS, M4A, AAC y AIFF/AIF. La reproducción efectiva depende del decodificador disponible en el dispositivo.
+- Formatos detectados por el escáner: FLAC, MP3, ALAC, WAV, OGG, OPUS, M4A, AAC y AIFF/AIF. Media3 utiliza los extractores y decodificadores disponibles en Android para FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg, AAC y M4A con AAC. ALAC (también dentro de algunos M4A) y AIFF/AIF aún requieren integrar y validar un decodificador adicional; detección no significa reproducción garantizada.
 - Sin cuentas, anuncios, streaming, descargas de música, listas M3U/M3U8 ni letras LRC externas.
 - Las letras se muestran únicamente cuando están incrustadas en los comentarios FLAC compatibles (`LYRICS` o `UNSYNCEDLYRICS`); no se consultan fuentes externas ni archivos LRC.
 - Internet se reservará para funciones complementarias opcionales, nunca como requisito para reproducir música local.
@@ -27,7 +27,7 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 
 - Flutter presenta las pantallas y conserva el estado de navegación.
 - Kotlin mantiene permisos SAF, URI persistentes, lectura de metadatos Android y el servicio MediaSession.
-- Rust se compila como biblioteca nativa Android (cdylib) y se conecta mediante Dart FFI.
+- Rust se compila como biblioteca nativa Android (cdylib) y se conecta mediante Dart FFI para analizar tags/letras FLAC; el audio continúa en Media3 y Rust todavía no es un decodificador.
 - La comunicación Flutter-Kotlin utiliza MethodChannel.
 
 ## Requisitos y compilación
