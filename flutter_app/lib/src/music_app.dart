@@ -88,12 +88,18 @@ class _ShellState extends State<_Shell> {
     playbackRevision.value++;
     await NativeBridge.saveFavorites(next);
   }
-  Future<void> refresh() async {
+  Future<void> refresh({bool forceScan = false}) async {
     try {
       final folder = await NativeBridge.hasFolder();
       if (!folder) { if (mounted) setState(() { hasFolder = false; tracks = []; loading = false; }); return; }
       final cached = await NativeBridge.cachedLibrary();
       if (mounted) setState(() { hasFolder = true; tracks = cached; loading = false; });
+      // Keep the cached library instant on normal launches. A full SAF traversal
+      // is only needed for the first scan or when the user explicitly refreshes.
+      if (cached.isNotEmpty && !forceScan) {
+        await syncPlaybackSnapshot();
+        return;
+      }
       final latest = await NativeBridge.scan();
       if (mounted) setState(() { tracks = latest; hasFolder = true; });
       await syncPlaybackSnapshot();
@@ -156,7 +162,7 @@ class _ShellState extends State<_Shell> {
       syncingPlayback = false;
     }
   }
-  Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
+  Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(forceScan: true); }
   void openLibraryShortcut(String shortcut) {
     final filter = switch (shortcut) {
       'Favoritos' => 'Favoritos', 'Mixes locales' => 'Listas', 'Álbumes' => 'Álbumes',
@@ -256,7 +262,7 @@ class _ShellState extends State<_Shell> {
       HomeScreen(tracks: tracks, recentTracks: tracks.where((t) => recentUris.contains(t.uri)).toList(), onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut),
       SearchScreen(tracks: tracks, onPlay: play),
       LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist),
-      SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: refresh),
+      SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: () => refresh(forceScan: true)),
     ];
     return Scaffold(
       appBar: tab == 0 ? AppBar(title: const Text('MÚSICA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))) : null,
