@@ -16,6 +16,7 @@ class LibraryScreen extends StatefulWidget {
   final ValueChanged<String> onCreatePlaylist;
   final void Function(String, MusicTrack) onAddToPlaylist;
   final ValueChanged<List<MusicTrack>> onPlayPlaylist;
+  final Future<String?> Function(String uri) onLoadArtwork;
   @override State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
@@ -100,6 +101,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     isArtist: isArtist,
                     onPlay: widget.onPlayPlaylist,
                     onPlayTrack: widget.onPlay,
+                    onLoadArtwork: widget.onLoadArtwork,
                   ),
                 )),
               );
