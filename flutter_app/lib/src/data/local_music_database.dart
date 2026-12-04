@@ -53,6 +53,13 @@ class LocalMusicDatabase {
     return db;
   }
 
+  /// Closes the connection. Also allows tests to isolate database state.
+  Future<void> close() async {
+    final current = _database;
+    _database = null;
+    if (current != null) await current.close();
+  }
+
   /// Reconciles SQLite with one complete SAF snapshot. Removed files disappear
   /// from the library while favorites, recents and playlist definitions remain
   /// intact; their URI references can be restored if a file is added again.
