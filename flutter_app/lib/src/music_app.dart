@@ -703,8 +703,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   void openNowPlaying() {
     final track = playing;
     if (track == null) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
-      ValueListenableBuilder<int>(
+    Navigator.of(context).push(PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 360),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (_, __, ___) => ValueListenableBuilder<int>(
         valueListenable: playbackRevision,
         builder: (context, _, child) {
           final current = playing ?? track;
@@ -735,6 +737,23 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           );
         },
       ),
+      transitionsBuilder: (_, animation, __, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, .035),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
     ));
   }
   @override Widget build(BuildContext context) {
@@ -835,10 +854,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       duration: const Duration(milliseconds: 220),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
-                      child: ClipRRect(
+                      child: Hero(
                         key: ValueKey('mini-cover-' + playing!.uri),
-                        borderRadius: BorderRadius.circular(9),
-                        child: playing!.artworkPath == null
+                        tag: ValueKey<String>('player-artwork:${playing!.uri}'),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(9),
+                          child: playing!.artworkPath == null
                             ? Container(
                                 width: 44,
                                 height: 44,
@@ -858,6 +879,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                                   child: Icon(Icons.album_rounded, color: Color(0xFFB6A0E8)),
                                 ),
                               ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 9),
