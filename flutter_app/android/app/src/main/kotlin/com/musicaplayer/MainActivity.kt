@@ -1,6 +1,9 @@
 package com.musicaplayer
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.media.MediaMetadataRetriever
@@ -55,6 +58,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "playQueue" -> {
+                    requestNotificationPermissionIfNeeded()
                     val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
                     if (uris.isEmpty()) { result.error("empty_queue", "La cola está vacía", null) }
                     else {
@@ -90,6 +94,14 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4108)
         }
     }
 
