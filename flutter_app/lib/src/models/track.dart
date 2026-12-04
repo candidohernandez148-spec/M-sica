@@ -12,8 +12,8 @@ class MusicTrack {
     uri: m['uri'] as String? ?? '', title: m['title'] as String? ?? 'Sin título',
     artist: m['artist'] as String? ?? 'Artista desconocido',
     album: m['album'] as String? ?? 'Álbum desconocido',
-    durationMs: m['durationMs'] as int? ?? 0, format: m['format'] as String? ?? '',
+    durationMs: (m['durationMs'] as num?)?.toInt() ?? int.tryParse('${m['durationMs']}') ?? 0, format: m['format'] as String? ?? '',
     year: m['year'] as String? ?? '', genre: m['genre'] as String? ?? '',
-    albumArtist: m['albumArtist'] as String? ?? '', trackNumber: m['trackNumber'] as int? ?? 0,
+    albumArtist: m['albumArtist'] as String? ?? '', trackNumber: (m['trackNumber'] as num?)?.toInt() ?? int.tryParse('${m['trackNumber']}') ?? 0,
   );
 }
