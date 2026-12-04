@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,7 +99,11 @@ fun MusicaLibraryCategoriesScreen(
         Triple("Álbumes", "Álbumes", Color(0xFFDB2777)),
         Triple("Artistas", "Artistas", Color(0xFF0F766E)),
         Triple("Carpetas", "Carpetas", Color(0xFFD97706)),
-        Triple("Géneros", "Géneros", Color(0xFF4F46E5))
+        Triple("Géneros", "Géneros", Color(0xFF4F46E5)),
+        Triple("Compositores", "Compositores", Color(0xFF0891B2)),
+        Triple("Audiolibros", "Audiolibros", Color(0xFF64748B)),
+        Triple("Duplicados", "Duplicados", Color(0xFFB45309)),
+        Triple("Metadatos", "Metadatos", Color(0xFF475569))
     )
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -114,6 +119,10 @@ fun MusicaLibraryCategoriesScreen(
                 "Artistas" -> Icons.Default.Person
                 "Géneros" -> Icons.Default.Category
                 "Carpetas" -> Icons.Default.FolderOpen
+                "Compositores" -> Icons.Default.Person
+                "Audiolibros" -> Icons.Default.Book
+                "Duplicados" -> Icons.Default.ContentCopy
+                "Metadatos" -> Icons.Default.Edit
                 else -> Icons.Default.LibraryMusic
             }
             MusicaGlassSurface(
