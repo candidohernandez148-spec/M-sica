@@ -105,17 +105,19 @@ fun MusicaMiniPlayer(
                 }
                 .pointerInput(onOpen) {
                     var upwardDrag = 0f
+                    var opened = false
                     detectVerticalDragGestures(
-                        onDragStart = { upwardDrag = 0f },
+                        onDragStart = { upwardDrag = 0f; opened = false },
                         onVerticalDrag = { change, dragAmount ->
                             upwardDrag += dragAmount
-                            if (upwardDrag < -40.dp.toPx()) {
+                            if (!opened && upwardDrag < -40.dp.toPx()) {
+                                opened = true
                                 onOpen()
                                 change.consume()
                             }
                         },
-                        onDragEnd = { upwardDrag = 0f },
-                        onDragCancel = { upwardDrag = 0f }
+                        onDragEnd = { upwardDrag = 0f; opened = false },
+                        onDragCancel = { upwardDrag = 0f; opened = false }
                     )
                 }
                 .semantics(mergeDescendants = true) {
