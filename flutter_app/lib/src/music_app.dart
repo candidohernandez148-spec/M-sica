@@ -20,7 +20,18 @@ class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> cr
 class _ShellState extends State<_Shell> {
   int tab = 0; bool loading = true, hasFolder = false;
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
-  @override void initState() { super.initState(); refresh(); }
+  Set<String> favorites = <String>{};
+  @override void initState() { super.initState(); loadFavorites(); refresh(); }
+  Future<void> loadFavorites() async {
+    final saved = await NativeBridge.loadFavorites();
+    if (mounted) setState(() => favorites = saved);
+  }
+  Future<void> toggleFavorite(MusicTrack track) async {
+    final next = Set<String>.from(favorites);
+    if (!next.add(track.uri)) next.remove(track.uri);
+    setState(() => favorites = next);
+    await NativeBridge.saveFavorites(next);
+  }
   Future<void> refresh() async {
     try {
       final folder = await NativeBridge.hasFolder();
@@ -41,7 +52,7 @@ class _ShellState extends State<_Shell> {
     final pages = <Widget>[
       HomeScreen(tracks: tracks, onPlay: play, onLibrary: () => setState(() => tab = 2)),
       SearchScreen(tracks: tracks, onPlay: play),
-      LibraryScreen(tracks: tracks, onPlay: play, onChooseFolder: chooseFolder),
+      LibraryScreen(tracks: tracks, favorites: favorites, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite),
       SettingsScreen(hasFolder: hasFolder, onChooseFolder: chooseFolder, onRescan: refresh),
     ];
     return Scaffold(
