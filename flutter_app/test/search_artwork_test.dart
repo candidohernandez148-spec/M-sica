@@ -31,6 +31,23 @@ void main() {
   }
 
 
+  testWidgets('los resultados de búsqueda pueden añadirse a la cola', (tester) async {
+    const track = MusicTrack(uri: 'content://music/queue', title: 'Pista para cola',
+      artist: 'Artista local');
+    MusicTrack? queued;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SearchScreen(
+      tracks: const [],
+      onPlay: (_) {},
+      onAddToQueue: (value) => queued = value,
+      onSearchTracks: (_) async => [track],
+      onLoadArtwork: (_) async => null,
+    ))));
+    await tester.enterText(find.byType(TextField), 'Pista');
+    await pumpUntilFound(tester, find.text('Pista para cola'));
+    await tester.tap(find.byTooltip('Añadir a la cola'));
+    expect(queued?.uri, track.uri);
+  });
+
   testWidgets('Búsqueda reutiliza la carátula y la actualiza al cambiar de pista',
       (tester) async {
     const alpha = MusicTrack(uri: 'content://music/alpha', title: 'Alpha Song',
