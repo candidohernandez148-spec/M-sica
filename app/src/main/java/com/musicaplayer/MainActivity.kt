@@ -804,7 +804,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                         track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("mp3", true)
                 }
             quickSearchFilter != null ->
-                tracks.filter { it.genre?.equals(quickSearchFilter, ignoreCase = true) == true }
+                tracks.filter { it.genre?.trim()?.equals(quickSearchFilter, ignoreCase = true) == true }
             else -> tracks.asSequence()
                 .filter { track ->
                     listOfNotNull(track.title, track.artist, track.album, track.albumArtist,
