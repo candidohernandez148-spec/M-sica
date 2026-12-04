@@ -130,7 +130,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 put("queue", queue)
                 put("index", p.currentMediaItemIndex.coerceAtLeast(0))
                 put("positionMs", p.currentPosition.coerceAtLeast(0L))
-                put("playWhenReady", p.playWhenReady)
+                put("playWhenReady", p.playWhenReady && p.playbackState != Player.STATE_ENDED)
             }
             getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
                 .putString(SESSION_KEY, snapshot.toString())
