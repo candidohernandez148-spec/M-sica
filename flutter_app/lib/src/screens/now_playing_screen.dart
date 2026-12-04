@@ -245,8 +245,10 @@ class NowPlayingScreen extends StatelessWidget {
                     ),
                     SizedBox(height: compact ? 18 : 26),
                     Center(
-                      child: Container(
-                        width: artworkSize,
+                      child: Hero(
+                        tag: ValueKey<String>('player-artwork:${track.uri}'),
+                        child: Container(
+                          width: artworkSize,
                         height: artworkSize,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
@@ -272,6 +274,7 @@ class NowPlayingScreen extends StatelessWidget {
                                     child: Icon(Icons.album_rounded, size: 110, color: _accent),
                                   ),
                                 ),
+                          ),
                         ),
                       ),
                     ),
