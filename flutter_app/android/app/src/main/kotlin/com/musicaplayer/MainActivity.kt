@@ -738,8 +738,10 @@ class MainActivity : FlutterActivity() {
                                 skipFully(input, length + (length and 1L))
                                 continue
                             }
-                            val data = ByteArray(length.toInt())
+                            val commonSize = minOf(length, 64L).toInt()
+                            val data = ByteArray(commonSize)
                             if (!readFullyOrFalse(input, data)) break
+                            if (length > commonSize) skipFully(input, length - commonSize)
                             val frames = ((data[2].toLong() and 0xff) shl 24) or
                                 ((data[3].toLong() and 0xff) shl 16) or
                                 ((data[4].toLong() and 0xff) shl 8) or
@@ -753,6 +755,10 @@ class MainActivity : FlutterActivity() {
                             if (rate > 0) tags["DURATIONMS"] = (frames * 1000L / rate).toString()
                         }
                         "NAME", "AUTH", "ANNO", "(c) " -> {
+                            if (length > 1024L * 1024L) {
+                                skipFully(input, length + (length and 1L))
+                                continue
+                            }
                             val data = ByteArray(length.toInt())
                             if (!readFullyOrFalse(input, data)) break
                             val value = data.toString(Charsets.ISO_8859_1)
