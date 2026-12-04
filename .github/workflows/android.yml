@@ -117,6 +117,10 @@ jobs:
           path: ${{ runner.temp }}/flutter-test-reports/
           if-no-files-found: warn
           retention-days: 14
+      - name: Test Android Kotlin metadata parser
+        if: always()
+        timeout-minutes: 5
+        run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
       - name: Build debug APK
         run: flutter build apk --debug
       - name: Upload debug APK
