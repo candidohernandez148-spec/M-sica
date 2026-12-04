@@ -69,6 +69,7 @@ class NativeBridge {
       if (RustEngine.instance.available) {
         final flacRows = rawRows.where((row) =>
             row['format']?.toString().toLowerCase() == 'flac' &&
+            row['metadataNeedsRust'] == true &&
             row['uri']?.toString().isNotEmpty == true).toList();
         for (var start = 0; start < flacRows.length; start += 3) {
           final batch = flacRows.skip(start).take(3);
