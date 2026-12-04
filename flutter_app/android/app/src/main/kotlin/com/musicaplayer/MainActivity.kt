@@ -238,8 +238,10 @@ class MainActivity : FlutterActivity() {
             }
             row["durationMs"] = item.optInt("durationMs", 0)
             row["trackNumber"] = item.optInt("trackNumber", 0)
+            val size = item.optLong("size", 0L)
+            if (size > 0L) row["size"] = size
             row
-        }
+        }.let(::deduplicateTracks)
     }
 
     private fun readFlacMetadata(rawUri: String): ByteArray? {
@@ -325,7 +327,7 @@ class MainActivity : FlutterActivity() {
 
             // A stable file fingerprint catches the same media exposed once by
             // MediaStore and again by the selected SAF tree, despite different URIs.
-            val fingerprint = if (size > 0L && duration > 0L && title.isNotBlank()) {
+            val fingerprint = if (duration > 0L && title.isNotBlank()) {
                 listOf(title, artist, album, format, duration.toString(), size.toString())
                     .joinToString("|")
             } else {
@@ -351,7 +353,7 @@ class MainActivity : FlutterActivity() {
                     put("trackNumber", (track["trackNumber"] as? Number)?.toInt() ?: 0)
                     // MediaStore metadata is refreshed on each explicit scan.
                     put("modified", 0)
-                    put("size", 0)
+                    put("size", (track["size"] as? Number)?.toLong() ?: 0L)
                 })
             }
             prefs.edit().putString("tracks_cache", persisted.toString()).apply()
@@ -494,7 +496,13 @@ class MainActivity : FlutterActivity() {
 
         walk(root)
         val uniqueTracks = deduplicateTracks(found)
-        prefs.edit().putString("tracks_cache", persisted.toString()).apply()
+        val uniqueUris = uniqueTracks.mapNotNull { it["uri"]?.toString() }.toSet()
+        val uniqueCache = JSONArray()
+        for (index in 0 until persisted.length()) {
+            val item = persisted.optJSONObject(index) ?: continue
+            if (item.optString("uri") in uniqueUris) uniqueCache.put(item)
+        }
+        prefs.edit().putString("tracks_cache", uniqueCache.toString()).apply()
         return uniqueTracks
     }
 
