@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
+import '../data/local_music_database.dart';
 import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -23,10 +24,29 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   late String filter;
-  @override void initState() { super.initState(); filter = widget.initialFilter; }
+  Future<List<LibraryCollection>>? collectionFuture;
+  @override void initState() {
+    super.initState();
+    filter = widget.initialFilter;
+    _updateCollectionFuture(filter);
+  }
   @override void didUpdateWidget(covariant LibraryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialFilter != widget.initialFilter) filter = widget.initialFilter;
+    if (oldWidget.initialFilter != widget.initialFilter) {
+      filter = widget.initialFilter;
+      _updateCollectionFuture(filter);
+    }
+  }
+
+  void _updateCollectionFuture(String value) {
+    collectionFuture = const ['Álbumes', 'Artistas', 'Géneros'].contains(value)
+        ? LocalMusicDatabase.instance.loadCollections(value)
+        : null;
+  }
+
+  void _selectFilter(String value) {
+    setState(() => filter = value);
+    _updateCollectionFuture(value);
   }
   final filters = const ['Todo', 'Favoritos', 'Listas', 'Álbumes', 'Artistas', 'Géneros'];
 
@@ -47,14 +67,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override Widget build(BuildContext context) {
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
     final visible = filter == 'Favoritos' ? favoriteTracks : widget.tracks;
-    final grouped = <String, List<MusicTrack>>{};
-    if (filter == 'Álbumes') {
-      for (final track in visible) { grouped.putIfAbsent(track.album, () => []).add(track); }
-    } else if (filter == 'Artistas') {
-      for (final track in visible) { grouped.putIfAbsent(track.albumArtist.isNotEmpty ? track.albumArtist : track.artist, () => []).add(track); }
-    } else if (filter == 'Géneros') {
-      for (final track in visible) { grouped.putIfAbsent(track.genre.isEmpty ? 'Sin género' : track.genre, () => []).add(track); }
-    }
     return Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(18, 18, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
@@ -64,7 +76,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       SizedBox(height: 48, child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: filters.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) => ChoiceChip(label: Text(filters[i]), selected: filter == filters[i],
-          onSelected: (_) => setState(() => filter = filters[i])))),
+          onSelected: (_) => _selectFilter(filters[i])))),
       Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : filter == 'Listas'
           ? '${widget.playlists.length} listas locales' : '${widget.tracks.length} canciones · Local',
@@ -75,39 +87,66 @@ class _LibraryScreenState extends State<LibraryScreen> {
         FilledButton.icon(onPressed: widget.onChooseFolder, icon: const Icon(Icons.folder), label: const Text('Elegir carpeta')),
       ])) : filter == 'Listas' ? _playlistList()
         : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
-          ? ListView(children: grouped.entries.map((entry) {
-              final isAlbum = filter == 'Álbumes';
-              final isArtist = filter == 'Artistas';
-              final collectionTracks = entry.value;
-              return ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-                leading: _CollectionArtwork(
-                  uri: collectionTracks.first.uri,
-                  isArtist: isArtist,
-                  size: 52,
-                  onLoadArtwork: widget.onLoadArtwork,
-                  fallbackIcon: isArtist ? Icons.person : isAlbum ? Icons.album : Icons.library_music,
-                ),
-                title: Text(entry.key.isEmpty ? 'Sin clasificar' : entry.key,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text('${collectionTracks.length} canciones' +
-                  (isAlbum && collectionTracks.first.artist.isNotEmpty ? ' · ${collectionTracks.first.artist}' : '')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => CollectionDetailScreen(
-                    title: entry.key.isEmpty ? 'Sin clasificar' : entry.key,
-                    tracks: collectionTracks,
-                    isArtist: isArtist,
-                    onPlay: widget.onPlayPlaylist,
-                    onPlayTrack: widget.onPlay,
-                    onLoadArtwork: widget.onLoadArtwork,
-                  ),
-                )),
-              );
-            }).toList())
+          ? _collectionList()
+
           : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : 'No hay canciones'))
           : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) => _trackTile(visible[i]))),
     ]);
+  }
+
+  Widget _collectionList() {
+    return FutureBuilder<List<LibraryCollection>>(
+      future: collectionFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('No se pudieron cargar las colecciones'));
+        }
+        final collections = snapshot.data ?? const <LibraryCollection>[];
+        if (collections.isEmpty) {
+          return Center(child: Text(filter == 'Álbumes'
+              ? 'Aún no hay álbumes locales'
+              : filter == 'Artistas' ? 'Aún no hay artistas locales'
+              : 'Aún no hay géneros locales'));
+        }
+        final isAlbum = filter == 'Álbumes';
+        final isArtist = filter == 'Artistas';
+        return ListView.builder(
+          itemCount: collections.length,
+          itemBuilder: (context, index) {
+            final collection = collections[index];
+            final collectionTracks = collection.tracks;
+            return ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+              leading: _CollectionArtwork(
+                uri: collectionTracks.first.uri,
+                isArtist: isArtist,
+                size: 52,
+                onLoadArtwork: widget.onLoadArtwork,
+                fallbackIcon: isArtist ? Icons.person : isAlbum ? Icons.album : Icons.library_music,
+              ),
+              title: Text(collection.title.isEmpty ? 'Sin clasificar' : collection.title,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${collectionTracks.length} canciones' +
+                (isAlbum && collection.artist.isNotEmpty ? ' · ${collection.artist}' : '')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => CollectionDetailScreen(
+                  title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
+                  tracks: collectionTracks,
+                  isArtist: isArtist,
+                  onPlay: widget.onPlayPlaylist,
+                  onPlayTrack: widget.onPlay,
+                  onLoadArtwork: widget.onLoadArtwork,
+                ),
+              )),
+            );
+          },
+        );
+      },
+    );
   }
 
   Widget _playlistList() {
