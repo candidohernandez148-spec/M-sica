@@ -267,10 +267,17 @@ class _ShellState extends State<_Shell> {
       final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
       final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
       if (savedQueue.isEmpty) {
-        if (shuffleEnabled != nextShuffle || repeatMode != nextRepeat) {
-          if (mounted) setState(() {
+        final needsUpdate = shuffleEnabled != nextShuffle || repeatMode != nextRepeat ||
+            currentQueue.isNotEmpty || playing != null;
+        if (needsUpdate && mounted) {
+          setState(() {
             shuffleEnabled = nextShuffle;
             repeatMode = nextRepeat;
+            currentQueue = [];
+            playing = null;
+            paused = true;
+            positionMs = 0;
+            playingPlaylist = false;
           });
           playbackRevision.value++;
         }
