@@ -63,14 +63,15 @@ class _HomeScreenState extends State<HomeScreen> {
       ('Artistas', Icons.person, const Color(0xFF3B3345)),
       ('Canciones', Icons.music_note, const Color(0xFF34313B)),
     ];
-    return ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 28), children: [
-      Text(greeting, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+    final compactWidth = MediaQuery.sizeOf(context).width < 380;
+    return ListView(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, compactWidth ? 16 : 18, 28), children: [
+      Text(greeting, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: compactWidth ? 27 : 30, fontWeight: FontWeight.w800)),
       const SizedBox(height: 4),
       Text('Tu música, en un solo lugar', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
       const SizedBox(height: 20),
       GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
         itemCount: shortcuts.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2, mainAxisSpacing: 9, crossAxisSpacing: 9, childAspectRatio: 2.7),
+          crossAxisCount: 2, mainAxisSpacing: 9, crossAxisSpacing: 9, childAspectRatio: compactWidth ? 2.35 : 2.7),
         itemBuilder: (context, index) {
           final item = shortcuts[index];
           return Material(color: item.$3, borderRadius: BorderRadius.circular(12),
