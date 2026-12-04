@@ -345,7 +345,8 @@ class _ShellState extends State<_Shell> {
   void openLibraryShortcut(String shortcut) {
     final filter = switch (shortcut) {
       'Favoritos' => 'Favoritos', 'Recientes' => 'Recientes', 'Mixes locales' => 'Listas', 'Listas' => 'Listas',
-      'Álbumes' => 'Álbumes', 'Artistas' => 'Artistas', 'Géneros' => 'Géneros', _ => 'Todo',
+      'Álbumes' => 'Álbumes', 'Artistas' => 'Artistas', 'Géneros' => 'Géneros',
+      'FLAC Lossless' => 'FLAC', 'MP3' => 'MP3', _ => 'Todo',
     };
     setState(() { libraryFilter = filter; tab = 2; });
   }
