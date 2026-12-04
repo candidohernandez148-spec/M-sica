@@ -142,6 +142,7 @@ class _ShellState extends State<_Shell> {
             positionMs = rawPosition is num ? rawPosition.toInt().clamp(0, selected.durationMs > 0 ? selected.durationMs : 1 << 30).toInt() : 0;
           }
         });
+        playbackRevision.value++;
       }
       if (!sameTrack && nextPlaying.artworkPath == null) {
         final artwork = await NativeBridge.loadArtwork(selected.uri);
@@ -238,7 +239,7 @@ class _ShellState extends State<_Shell> {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
       ValueListenableBuilder<int>(
         valueListenable: playbackRevision,
-        builder: (context, revision, child) {
+        builder: (context, _, child) {
           final current = playing ?? track;
           return NowPlayingScreen(
             track: current, queue: currentQueue, positionMs: positionMs, isPaused: paused,
@@ -261,7 +262,19 @@ class _ShellState extends State<_Shell> {
       appBar: tab == 0 ? AppBar(title: const Text('MÚSICA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))) : null,
       body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (playing != null) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Card(child: ListTile(
+        if (playing != null) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Card(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+          ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            child: LinearProgressIndicator(
+              value: playing!.durationMs > 0
+                ? (positionMs / playing!.durationMs).clamp(0.0, 1.0)
+                : null,
+              minHeight: 2,
+              backgroundColor: Colors.white12,
+              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
+            )),
+          ListTile(
           onTap: openNowPlaying,
           leading: playing!.artworkPath == null
             ? const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34)
@@ -274,7 +287,8 @@ class _ShellState extends State<_Shell> {
             IconButton(tooltip: paused ? 'Reanudar' : 'Pausar', onPressed: togglePlayback, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
             IconButton(tooltip: 'Siguiente', onPressed: () => skipTrack(1), icon: const Icon(Icons.skip_next)),
           ]),
-        ))),
+        ),
+        ]))),
         NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v), destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
           NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
