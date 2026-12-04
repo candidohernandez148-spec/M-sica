@@ -182,11 +182,12 @@ class MainActivity : FlutterActivity() {
         return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val row = mutableMapOf<String, Any>()
-            listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist", "trackNumber").forEach { key ->
+            listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist").forEach { key ->
                 val value = item.optString(key, "")
                 if (value.isNotEmpty()) row[key] = value
             }
             row["durationMs"] = item.optInt("durationMs", 0)
+            row["trackNumber"] = item.optInt("trackNumber", 0)
             row
         }
     }
