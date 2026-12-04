@@ -70,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Text('Tu música, en un solo lugar', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
       const SizedBox(height: 20),
       GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-        itemCount: shortcuts.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        itemCount: shortcuts.length, gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2, mainAxisSpacing: 9, crossAxisSpacing: 9, childAspectRatio: compactWidth ? 2.35 : 2.7),
         itemBuilder: (context, index) {
           final item = shortcuts[index];
