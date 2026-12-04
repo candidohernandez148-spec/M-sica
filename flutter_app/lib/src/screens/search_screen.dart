@@ -4,10 +4,21 @@ import '../data/local_music_database.dart';
 import '../models/track.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.tracks, required this.onPlay, required this.onLoadArtwork});
+  const SearchScreen({
+    super.key,
+    required this.tracks,
+    required this.onPlay,
+    required this.onLoadArtwork,
+    this.onSearchTracks,
+  });
+
   final List<MusicTrack> tracks;
   final ValueChanged<MusicTrack> onPlay;
   final Future<String?> Function(String uri) onLoadArtwork;
+
+  /// Optional search source for deterministic widget tests or alternate
+  /// local catalog providers. Production defaults to the SQLite library.
+  final Future<List<MusicTrack>> Function(String query)? onSearchTracks;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -20,9 +31,13 @@ class _SearchScreenState extends State<SearchScreen> {
   void _search(String value) {
     query = value;
     final clean = value.trim();
-    searchFuture = clean.isEmpty
-        ? null
-        : LocalMusicDatabase.instance.searchTracks(clean);
+    if (clean.isEmpty) {
+      searchFuture = null;
+      return;
+    }
+    final searchTracks =
+        widget.onSearchTracks ?? LocalMusicDatabase.instance.searchTracks;
+    searchFuture = searchTracks(clean);
   }
 
   @override
@@ -62,20 +77,27 @@ class _SearchScreenState extends State<SearchScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (snapshot.hasError) {
-                    return const Center(child: Text('No se pudo buscar en la biblioteca'));
+                    return const Center(
+                        child: Text('No se pudo buscar en la biblioteca'));
                   }
                   final found = snapshot.data ?? const <MusicTrack>[];
                   if (found.isEmpty) {
-                    return const Center(child: Text('No encontramos resultados'));
+                    return const Center(
+                        child: Text('No encontramos resultados'));
                   }
                   return ListView.builder(
                     itemCount: found.length,
                     itemBuilder: (context, index) {
                       final track = found[index];
                       return ListTile(
-                        leading: _SearchArtwork(uri: track.uri, onLoadArtwork: widget.onLoadArtwork),
-                        title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        leading: _SearchArtwork(
+                          uri: track.uri,
+                          onLoadArtwork: widget.onLoadArtwork,
+                        ),
+                        title: Text(track.title,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(track.artist,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                         onTap: () => widget.onPlay(track),
                       );
                     },
@@ -115,25 +137,25 @@ class _SearchArtworkState extends State<_SearchArtwork> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
-    future: artworkFuture,
-    builder: (context, snapshot) {
-      final path = snapshot.data;
-      if (path == null || path.isEmpty) {
-        return const CircleAvatar(child: Icon(Icons.music_note));
-      }
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.file(
-          File(path),
-          width: 48,
-          height: 48,
-          fit: BoxFit.cover,
-          cacheWidth: 128,
-          cacheHeight: 128,
-          errorBuilder: (_, __, ___) =>
-              const CircleAvatar(child: Icon(Icons.music_note)),
-        ),
+        future: artworkFuture,
+        builder: (context, snapshot) {
+          final path = snapshot.data;
+          if (path == null || path.isEmpty) {
+            return const CircleAvatar(child: Icon(Icons.music_note));
+          }
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.file(
+              File(path),
+              width: 48,
+              height: 48,
+              fit: BoxFit.cover,
+              cacheWidth: 128,
+              cacheHeight: 128,
+              errorBuilder: (_, __, ___) =>
+                  const CircleAvatar(child: Icon(Icons.music_note)),
+            ),
+          );
+        },
       );
-    },
-  );
 }
