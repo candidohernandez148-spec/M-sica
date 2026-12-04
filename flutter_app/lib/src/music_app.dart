@@ -33,6 +33,7 @@ class _ShellState extends State<_Shell> {
   Timer? playbackSyncTimer;
   Timer? positionTimer;
   int positionMs = 0;
+  final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   bool syncingPlayback = false;
   @override void initState() {
     super.initState();
@@ -44,11 +45,13 @@ class _ShellState extends State<_Shell> {
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || paused || playing == null || playing!.durationMs <= 0) return;
       setState(() => positionMs = (positionMs + 1000).clamp(0, playing!.durationMs).toInt());
+      playbackRevision.value++;
     });
   }
   @override void dispose() {
     playbackSyncTimer?.cancel();
     positionTimer?.cancel();
+    playbackRevision.dispose();
     super.dispose();
   }
   Future<void> loadFavorites() async {
@@ -82,6 +85,7 @@ class _ShellState extends State<_Shell> {
     final next = Set<String>.from(favorites);
     if (!next.add(track.uri)) next.remove(track.uri);
     setState(() => favorites = next);
+    playbackRevision.value++;
     await NativeBridge.saveFavorites(next);
   }
   Future<void> refresh() async {
@@ -171,6 +175,7 @@ class _ShellState extends State<_Shell> {
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
     if (mounted) setState(() { playing = selected; paused = false; positionMs = 0; currentQueue = queue; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    playbackRevision.value++;
     await NativeBridge.saveRecentUris(recentUris);
     final artwork = await NativeBridge.loadArtwork(selected.uri);
     if (mounted && playing?.uri == selected.uri && artwork != null) {
@@ -218,22 +223,32 @@ class _ShellState extends State<_Shell> {
   Future<void> togglePlayback() async {
     if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
     if (mounted) setState(() => paused = !paused);
+    playbackRevision.value++;
   }
   Future<void> seekTo(int value) async {
     final duration = playing?.durationMs ?? 0;
     final target = value.clamp(0, duration > 0 ? duration : 0).toInt();
     if (mounted) setState(() => positionMs = target);
+    playbackRevision.value++;
     await NativeBridge.seekTo(target);
   }
   void openNowPlaying() {
     final track = playing;
     if (track == null) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingScreen(
-      track: track, queue: currentQueue, positionMs: positionMs, isPaused: paused,
-      onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
-      onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(track.uri),
-      onFavorite: () => toggleFavorite(track),
-    )));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+      ValueListenableBuilder<int>(
+        valueListenable: playbackRevision,
+        builder: (context, revision, child) {
+          final current = playing ?? track;
+          return NowPlayingScreen(
+            track: current, queue: currentQueue, positionMs: positionMs, isPaused: paused,
+            onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
+            onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
+            onFavorite: () => toggleFavorite(current),
+          );
+        },
+      ),
+    ));
   }
   @override Widget build(BuildContext context) {
     final pages = <Widget>[
