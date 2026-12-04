@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity() {
                 "requestMediaPermission" -> requestMediaPermission(result)
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
+                "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
@@ -62,6 +63,7 @@ class MainActivity : FlutterActivity() {
                         val rows = scanLibrarySources()
                         runOnUiThread { result.success(rows) }
                     } catch (error: Exception) {
+                        recordNativeDiagnostic("scanLibrary", error)
                         runOnUiThread { result.error("scan_failed", error.message, null) }
                     }
                 }
@@ -200,6 +202,43 @@ class MainActivity : FlutterActivity() {
     }
 
 
+    private fun recordNativeDiagnostic(component: String, error: Throwable) {
+        try {
+            val diagnosticPrefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
+            val events = JSONArray(diagnosticPrefs.getString("native_events", "[]"))
+            events.put(JSONObject().apply {
+                put("time", System.currentTimeMillis())
+                put("component", component)
+                put("error", error.toString())
+                put("stack", error.stackTraceToString())
+            })
+            while (events.length() > 100) events.remove(0)
+            diagnosticPrefs.edit().putString("native_events", events.toString()).apply()
+        } catch (_: Exception) { }
+    }
+
+    private fun readNativeDiagnostics(): Map<String, Any> {
+        val diagnosticPrefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
+        val events = JSONArray(diagnosticPrefs.getString("native_events", "[]"))
+        val rows = (0 until events.length()).mapNotNull { index ->
+            events.optJSONObject(index)?.let { event ->
+                mapOf(
+                    "time" to event.optLong("time"),
+                    "component" to event.optString("component"),
+                    "error" to event.optString("error"),
+                    "stack" to event.optString("stack")
+                )
+            }
+        }
+        return mapOf(
+            "events" to rows,
+            "manufacturer" to Build.MANUFACTURER,
+            "model" to Build.MODEL,
+            "androidVersion" to Build.VERSION.RELEASE,
+            "sdkInt" to Build.VERSION.SDK_INT
+        )
+    }
+
     private fun readPlaybackSnapshot(): Map<String, Any>? {
         val raw = getSharedPreferences("musica_playback_session", MODE_PRIVATE)
             .getString("snapshot", null) ?: return null
@@ -268,7 +307,8 @@ class MainActivity : FlutterActivity() {
                 }
                 output.toByteArray()
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordNativeDiagnostic("readFlacMetadata", error)
             null
         }
     }
@@ -294,7 +334,8 @@ class MainActivity : FlutterActivity() {
                 FileOutputStream(target).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
             } finally { bitmap.recycle() }
             if (target.isFile && target.length() > 0) target.absolutePath else null
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordNativeDiagnostic("loadArtwork", error)
             null
         } finally {
             try { retriever.release() } catch (_: Exception) { }
@@ -529,7 +570,8 @@ class MainActivity : FlutterActivity() {
                 put("modified", modified)
                 put("size", size)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordNativeDiagnostic("readTrackMetadata", error)
             null
         } finally {
             try { retriever.release() } catch (_: Exception) { }
