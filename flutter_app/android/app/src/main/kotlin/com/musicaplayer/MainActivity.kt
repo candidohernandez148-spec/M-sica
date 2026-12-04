@@ -56,6 +56,15 @@ class MainActivity : FlutterActivity() {
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
                 "folderInfo" -> result.success(readFolderInfo())
                 "cachedLibrary" -> result.success(readCachedLibrary())
+                "updateCachedMetadata" -> {
+                    val uri = call.argument<String>("uri")
+                    val tags = call.argument<Map<String, String>>("tags")
+                    if (uri.isNullOrBlank() || tags == null) {
+                        result.error("invalid_metadata", "URI o etiquetas inválidas", null)
+                    } else {
+                        result.success(updateCachedMetadata(uri, tags))
+                    }
+                }
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
                 "clearDiagnostics" -> {
@@ -325,6 +334,41 @@ class MainActivity : FlutterActivity() {
             "name" to (folder.name?.takeIf { it.isNotBlank() } ?: "Carpeta seleccionada"),
             "isDirectory" to folder.isDirectory
         )
+    }
+
+    /**
+     * Persist Dart/Rust-enriched metadata into the SAF cache too. Without this,
+     * the first scan would show Rust tags but the next launch would restore the
+     * older Android-only cache entry.
+     */
+    private fun updateCachedMetadata(uri: String, tags: Map<String, String>): Boolean {
+        return try {
+            val array = JSONArray(prefs.getString("tracks_cache", "[]"))
+            var updated = false
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                if (item.optString("uri") != uri) continue
+                val merged = item.optJSONObject("tags") ?: JSONObject()
+                tags.forEach { (key, value) ->
+                    if (value.isNotBlank()) {
+                        merged.put(key, value)
+                        when (key) {
+                            "trackNumber" -> value.substringBefore('/').trim().toIntOrNull()
+                                ?.let { item.put(key, it) }
+                            else -> item.put(key, value)
+                        }
+                    }
+                }
+                item.put("tags", merged)
+                updated = true
+                break
+            }
+            if (updated) prefs.edit().putString("tracks_cache", array.toString()).apply()
+            updated
+        } catch (error: Exception) {
+            recordNativeDiagnostic("updateCachedMetadata", error)
+            false
+        }
     }
 
     private fun readCachedLibrary(): List<Map<String, Any>> {
