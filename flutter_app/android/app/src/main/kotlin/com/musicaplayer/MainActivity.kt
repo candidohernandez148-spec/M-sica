@@ -75,7 +75,9 @@ class MainActivity : FlutterActivity() {
                 "readRustMetadata" -> {
                     val uri = call.argument<String>("uri")
                     val format = call.argument<String>("format")?.lowercase()
-                    if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav")) {
+                    if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav") ||
+                        !isSupportedAudioDocument(Uri.parse(uri), format)
+                    ) {
                         result.success(null)
                     } else scanExecutor.execute {
                         val metadata = when (format) {
@@ -411,8 +413,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun readFlacMetadata(rawUri: String): ByteArray? {
+        val source = Uri.parse(rawUri)
+        if (!isSupportedAudioDocument(source, "flac")) return null
         return try {
-            contentResolver.openInputStream(Uri.parse(rawUri))?.use { stream ->
+            contentResolver.openInputStream(source)?.use { stream ->
                 val signature = ByteArray(4)
                 if (!readFullyOrFalse(stream, signature) ||
                     !signature.contentEquals(byteArrayOf(0x66, 0x4c, 0x61, 0x43))
@@ -458,6 +462,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun isSupportedAudioDocument(uri: Uri, expectedExtension: String? = null): Boolean {
+        val document = DocumentFile.fromSingleUri(this, uri) ?: return false
+        if (!document.isFile) return false
+        val extension = AudioFilePolicy.extensionOf(document.name) ?: return false
+        return AudioFilePolicy.isSupportedExtension(extension) &&
+            (expectedExtension == null || extension == expectedExtension)
+    }
+
     private fun readFullyOrFalse(stream: java.io.InputStream, target: ByteArray): Boolean {
         var offset = 0
         while (offset < target.size) {
@@ -484,11 +496,16 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun loadArtwork(rawUri: String): String? {
-        val directory = File(cacheDir, "embedded_artwork")
-        if (!directory.exists()) directory.mkdirs()
         val source = Uri.parse(rawUri)
         val document = DocumentFile.fromSingleUri(this, source)
-        val revision = "${document?.lastModified() ?: 0L}:${document?.length() ?: 0L}"
+        // Album artwork must come from a supported audio container; standalone
+        // image files are never scanned or opened by this path.
+        if (document?.isFile != true ||
+            !AudioFilePolicy.isSupportedAudioName(document.name)
+        ) return null
+        val directory = File(cacheDir, "embedded_artwork")
+        if (!directory.exists()) directory.mkdirs()
+        val revision = "${document.lastModified()}:${document.length()}"
         val cacheKey = MessageDigest.getInstance("SHA-256")
             .digest("$rawUri|$revision".toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
@@ -620,7 +637,6 @@ class MainActivity : FlutterActivity() {
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
         val pendingDirectories = java.util.ArrayDeque<DocumentFile>()
-        val extensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
         pendingDirectories.addLast(root)
 
         // Iterative breadth-first traversal avoids stack overflows on deeply nested
@@ -655,8 +671,8 @@ class MainActivity : FlutterActivity() {
                     continue
                 }
 
-                val extension = file.name?.substringAfterLast('.', "")?.lowercase() ?: ""
-                if (!file.isFile || extension !in extensions) continue
+                val extension = AudioFilePolicy.extensionOf(file.name) ?: continue
+                if (!file.isFile || !AudioFilePolicy.isSupportedExtension(extension)) continue
 
                 val uri = file.uri.toString()
                 if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
