@@ -530,26 +530,74 @@ class MainActivity : FlutterActivity() {
         return uniqueTracks
     }
 
+    private fun parseFlacVorbisComments(metadata: ByteArray): Map<String, String> {
+        if (metadata.size < 12 ||
+            !metadata.copyOfRange(0, 4).contentEquals(byteArrayOf(0x66, 0x4c, 0x61, 0x43))
+        ) return emptyMap()
+
+        return try {
+            val buffer = java.nio.ByteBuffer.wrap(metadata, 8, metadata.size - 8)
+                .slice().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            if (buffer.remaining() < 4) return emptyMap()
+            val vendorLength = buffer.int.toLong()
+            if (vendorLength < 0L || vendorLength > buffer.remaining() - 4L) return emptyMap()
+            buffer.position(buffer.position() + vendorLength.toInt())
+            val count = buffer.int
+            if (count < 0 || count > 100_000) return emptyMap()
+
+            val comments = linkedMapOf<String, String>()
+            repeat(count) {
+                if (buffer.remaining() < 4) return@repeat
+                val valueLength = buffer.int.toLong()
+                if (valueLength < 0L || valueLength > buffer.remaining().toLong()) return@repeat
+                val bytes = ByteArray(valueLength.toInt())
+                buffer.get(bytes)
+                val separator = bytes.indexOf('='.code.toByte())
+                if (separator <= 0 || separator == bytes.lastIndex) return@repeat
+                val key = bytes.copyOfRange(0, separator)
+                    .toString(Charsets.UTF_8).trim().uppercase()
+                val value = bytes.copyOfRange(separator + 1, bytes.size)
+                    .toString(Charsets.UTF_8).trim()
+                if (key.isNotEmpty() && value.isNotEmpty()) comments.putIfAbsent(key, value)
+            }
+            comments
+        } catch (error: Exception) {
+            recordNativeDiagnostic("parseFlacVorbisComments", error)
+            emptyMap()
+        }
+    }
+
     private fun readMetadata(
         file: DocumentFile, extension: String, modified: Long, size: Long
     ): JSONObject? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(this, file.uri)
+            val flacComments = if (extension == "flac") {
+                readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
+            } else emptyMap()
+            fun tag(vararg keys: String): String? =
+                keys.firstNotNullOfOrNull { key -> flacComments[key]?.takeIf(String::isNotBlank) }
+            val retrieverTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            val retrieverArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            val retrieverAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            val retrieverYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+            val retrieverGenre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+            val retrieverAlbumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+            val retrieverTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
             JSONObject().apply {
                 put("uri", file.uri.toString())
-                put("title", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                put("title", tag("TITLE") ?: retrieverTitle
                     ?: file.name?.substringBeforeLast('.') ?: "Sin título")
-                put("artist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                    ?: "Artista desconocido")
-                put("album", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                    ?: "Álbum desconocido")
+                put("artist", tag("ARTIST") ?: retrieverArtist ?: "Artista desconocido")
+                put("album", tag("ALBUM") ?: retrieverAlbum ?: "Álbum desconocido")
                 put("durationMs", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0)
                 put("format", extension)
-                put("year", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR) ?: "")
-                put("genre", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE) ?: "")
-                put("albumArtist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST) ?: "")
-                put("trackNumber", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.toIntOrNull() ?: 0)
+                put("year", tag("DATE", "YEAR", "ORIGINALDATE") ?: retrieverYear ?: "")
+                put("genre", tag("GENRE") ?: retrieverGenre ?: "")
+                put("albumArtist", tag("ALBUMARTIST", "ALBUM_ARTIST", "ENSEMBLE") ?: retrieverAlbumArtist ?: "")
+                put("trackNumber", (tag("TRACKNUMBER", "TRACK") ?: retrieverTrack)
+                    ?.substringBefore('/')?.toIntOrNull() ?: 0)
                 put("modified", modified)
                 put("size", size)
             }
