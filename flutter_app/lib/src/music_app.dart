@@ -200,7 +200,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> positionNotifier = ValueNotifier<int>(0);
   late final ArtworkLoadCoordinator artworkLoads =
-      ArtworkLoadCoordinator(NativeBridge.loadArtwork, maxConcurrent: 3);
+      ArtworkLoadCoordinator(NativeBridge.loadArtwork, maxConcurrent: 2);
   bool syncingPlayback = false;
   bool scanningLibrary = false;
   bool scanRequestedAgain = false;
@@ -332,21 +332,22 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           tracks = [];
           loading = false;
         });
-        await syncPlaybackSnapshot();
+        // Playback restoration is independent of folder discovery. Do not
+        // hold the initial refresh open while Android reads its session snapshot.
+        unawaited(syncPlaybackSnapshot());
         return;
       }
       final cached = await NativeBridge.cachedLibrary();
       if (mounted) setState(() { hasFolder = true; folderName = selectedFolderName; tracks = cached; loading = false; });
-      // Render the saved snapshot immediately, then reconcile the selected
-      // SAF tree in the background so newly added/changed tracks appear without
-      // making every app launch wait for metadata extraction.
+      // Render the saved snapshot immediately. Start playback restoration and
+      // incremental SAF reconciliation together instead of serializing startup
+      // behind a playback-channel round trip.
+      unawaited(syncPlaybackSnapshot());
       if (cached.isNotEmpty && !forceScan) {
-        await syncPlaybackSnapshot();
         unawaited(scanLibraryIncrementally());
         return;
       }
       await scanLibraryIncrementally();
-      await syncPlaybackSnapshot();
     } catch (error, stack) {
       DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
       if (mounted) setState(() => loading = false);
