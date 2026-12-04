@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
+import 'dart:convert';
 import '../models/track.dart';
 
 /// SQLite persistence owned by Flutter. Android SAF URIs remain the stable
@@ -15,7 +16,7 @@ class LocalMusicDatabase {
     final root = await getDatabasesPath();
     final db = await openDatabase(
       p.join(root, 'musica_library.db'),
-      version: 2,
+      version: 3,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
@@ -26,6 +27,14 @@ class LocalMusicDatabase {
             format TEXT NOT NULL DEFAULT '', year TEXT NOT NULL DEFAULT '',
             genre TEXT NOT NULL DEFAULT '', album_artist TEXT NOT NULL DEFAULT '',
             track_number INTEGER NOT NULL DEFAULT 0, artwork_path TEXT,
+            isrc TEXT NOT NULL DEFAULT '', composer TEXT NOT NULL DEFAULT '',
+            lyricist TEXT NOT NULL DEFAULT '', lyrics TEXT NOT NULL DEFAULT '',
+            comment TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '',
+            copyright TEXT NOT NULL DEFAULT '', track_total TEXT NOT NULL DEFAULT '',
+            disc_number TEXT NOT NULL DEFAULT '', disc_total TEXT NOT NULL DEFAULT '',
+            bpm TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '',
+            catalog_number TEXT NOT NULL DEFAULT '', barcode TEXT NOT NULL DEFAULT '',
+            tags_json TEXT NOT NULL DEFAULT '{}',
             updated_at INTEGER NOT NULL, artist_id INTEGER, album_id INTEGER,
             genre_id INTEGER
           )
@@ -71,6 +80,16 @@ class LocalMusicDatabase {
           }
           await _createLibraryIndexes(db);
         }
+        if (oldVersion < 3) {
+          for (final column in <String>[
+            "isrc", "composer", "lyricist", "lyrics", "comment", "publisher",
+            "copyright", "track_total", "disc_number", "disc_total", "bpm",
+            "label", "catalog_number", "barcode"
+          ]) {
+            await db.execute("ALTER TABLE tracks ADD COLUMN $column TEXT NOT NULL DEFAULT ''");
+          }
+          await db.execute("ALTER TABLE tracks ADD COLUMN tags_json TEXT NOT NULL DEFAULT '{}'");
+        }
       },
     );
     _database = db;
@@ -112,6 +131,12 @@ class LocalMusicDatabase {
           'format': track.format, 'year': track.year, 'genre': track.genre,
           'album_artist': track.albumArtist, 'track_number': track.trackNumber,
           'artwork_path': track.artworkPath, 'updated_at': now,
+          'isrc': track.isrc, 'composer': track.composer, 'lyricist': track.lyricist,
+          'lyrics': track.lyrics, 'comment': track.comment, 'publisher': track.publisher,
+          'copyright': track.copyright, 'track_total': track.trackTotal,
+          'disc_number': track.discNumber, 'disc_total': track.discTotal, 'bpm': track.bpm,
+          'label': track.label, 'catalog_number': track.catalogNumber, 'barcode': track.barcode,
+          'tags_json': jsonEncode(track.tags),
           'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
