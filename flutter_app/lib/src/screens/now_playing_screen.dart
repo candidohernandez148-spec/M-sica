@@ -35,7 +35,7 @@ class NowPlayingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = track.durationMs > 0 ? track.durationMs : 1;
-    final position = positionMs.clamp(0, duration);
+    final position = positionMs.clamp(0, duration).toInt();
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
