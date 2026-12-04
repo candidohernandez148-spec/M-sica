@@ -39,7 +39,7 @@ pub extern "C" fn musica_flac_comment_count(data: *const c_uchar, len: usize) ->
             let block = &bytes[offset..offset + size];
             let vendor = u32::from_le_bytes([block[0], block[1], block[2], block[3]]) as usize;
             let i = 4usize.saturating_add(vendor);
-            if i + 4 > block.len() { return 0; }
+            if i.checked_add(4).map_or(true, |end| end > block.len()) { return 0; }
             return u32::from_le_bytes([block[i], block[i + 1], block[i + 2], block[i + 3]]);
         }
         offset += size;
@@ -76,11 +76,11 @@ pub extern "C" fn musica_flac_find_comment(
             let block = &bytes[offset..end];
             let vendor_len = u32::from_le_bytes([block[0], block[1], block[2], block[3]]) as usize;
             let Some(mut cursor) = 4usize.checked_add(vendor_len) else { return 0; };
-            if cursor + 4 > block.len() { return 0; }
+            if cursor.checked_add(4).map_or(true, |end| end > block.len()) { return 0; }
             let count = u32::from_le_bytes([block[cursor], block[cursor + 1], block[cursor + 2], block[cursor + 3]]);
             cursor += 4;
             for _ in 0..count {
-                if cursor + 4 > block.len() { return 0; }
+                if cursor.checked_add(4).map_or(true, |end| end > block.len()) { return 0; }
                 let value_len = u32::from_le_bytes([block[cursor], block[cursor + 1], block[cursor + 2], block[cursor + 3]]) as usize;
                 cursor += 4;
                 let Some(value_end) = cursor.checked_add(value_len) else { return 0; };
