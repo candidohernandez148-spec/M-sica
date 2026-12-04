@@ -153,7 +153,7 @@ class MusicaPlaybackService : MediaSessionService() {
     companion object {
         private const val SESSION_PREFS = "musica_playback_session"
         private const val SESSION_KEY = "snapshot"
-        private const val PERSIST_INTERVAL_MS = 5_000L
+        private const val PERSIST_INTERVAL_MS = 2_000L
         const val PLAY = "com.musicaplayer.PLAY"
         const val PAUSE = "com.musicaplayer.PAUSE"
         const val RESUME = "com.musicaplayer.RESUME"
