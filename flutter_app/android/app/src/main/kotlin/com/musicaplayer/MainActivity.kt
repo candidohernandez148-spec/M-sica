@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
                 "cachedLibrary" -> result.success(readCachedLibrary())
+                "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
@@ -146,6 +147,34 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         scanExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+
+    private fun readPlaybackSnapshot(): Map<String, Any>? {
+        val raw = getSharedPreferences("musica_playback_session", MODE_PRIVATE)
+            .getString("snapshot", null) ?: return null
+        return try {
+            val snapshot = JSONObject(raw)
+            val queueJson = snapshot.optJSONArray("queue") ?: JSONArray()
+            val queue = (0 until queueJson.length()).mapNotNull { index ->
+                val item = queueJson.optJSONObject(index) ?: return@mapNotNull null
+                val uri = item.optString("uri")
+                if (uri.isBlank()) return@mapNotNull null
+                mapOf(
+                    "uri" to uri,
+                    "title" to item.optString("title", "Música"),
+                    "artist" to item.optString("artist", "Artista desconocido")
+                )
+            }
+            if (queue.isEmpty()) null else mapOf(
+                "queue" to queue,
+                "index" to snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex),
+                "positionMs" to snapshot.optLong("positionMs", 0L).coerceAtLeast(0L),
+                "playWhenReady" to snapshot.optBoolean("playWhenReady", false)
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readCachedLibrary(): List<Map<String, Any>> {
