@@ -68,11 +68,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 final path = snapshot.data;
                 final shape = BoxDecoration(
                   color: const Color(0xFF292631),
-                  borderRadius: BorderRadius.circular(widget.widget.isArtist ? 88 : 18),
+                  borderRadius: BorderRadius.circular(widget.isArtist ? 88 : 18),
                 );
                 if (path == null || path.isEmpty) {
                   return Container(width: 176, height: 176, decoration: shape,
-                    child: Icon(widget.widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
+                    child: Icon(widget.isArtist ? Icons.person_rounded : Icons.album_rounded,
                       size: 86, color: const Color(0xFFD6C8F4)));
                 }
                 return ClipRRect(
