@@ -267,12 +267,17 @@ class MainActivity : FlutterActivity() {
         return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val row = mutableMapOf<String, Any>()
-            listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist").forEach { key ->
+            listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist", "isrc", "composer", "lyricist", "lyrics", "comment", "publisher", "copyright", "trackTotal", "discNumber", "discTotal", "bpm", "label", "catalogNumber", "barcode").forEach { key ->
                 val value = item.optString(key, "")
                 if (value.isNotEmpty()) row[key] = value
             }
             row["durationMs"] = item.optInt("durationMs", 0)
             row["trackNumber"] = item.optInt("trackNumber", 0)
+            item.optJSONObject("tags")?.let { tags ->
+                row["tags"] = (tags.keys().asSequence().mapNotNull { key ->
+                    key to tags.optString(key).takeIf(String::isNotBlank)
+                }.toMap())
+            }
             val size = item.optLong("size", 0L)
             if (size > 0L) row["size"] = size
             row
@@ -512,6 +517,23 @@ class MainActivity : FlutterActivity() {
                         "genre" to metadata.optString("genre", ""),
                         "albumArtist" to metadata.optString("albumArtist", ""),
                         "trackNumber" to metadata.optInt("trackNumber", 0),
+                        "isrc" to metadata.optString("isrc", ""),
+                        "composer" to metadata.optString("composer", ""),
+                        "lyricist" to metadata.optString("lyricist", ""),
+                        "lyrics" to metadata.optString("lyrics", ""),
+                        "comment" to metadata.optString("comment", ""),
+                        "publisher" to metadata.optString("publisher", ""),
+                        "copyright" to metadata.optString("copyright", ""),
+                        "trackTotal" to metadata.optString("trackTotal", ""),
+                        "discNumber" to metadata.optString("discNumber", ""),
+                        "discTotal" to metadata.optString("discTotal", ""),
+                        "bpm" to metadata.optString("bpm", ""),
+                        "label" to metadata.optString("label", ""),
+                        "catalogNumber" to metadata.optString("catalogNumber", ""),
+                        "barcode" to metadata.optString("barcode", ""),
+                        "tags" to metadata.optJSONObject("tags")?.let { tags ->
+                            tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
+                        }.orEmpty(),
                         "size" to size
                     )
                 }
@@ -586,6 +608,21 @@ class MainActivity : FlutterActivity() {
             put("genre", tag("GENRE") ?: "")
             put("albumArtist", tag("ALBUMARTIST", "ALBUM_ARTIST", "ENSEMBLE") ?: "")
             put("trackNumber", tag("TRACKNUMBER", "TRACK")?.substringBefore('/')?.toIntOrNull() ?: 0)
+            put("isrc", tag("ISRC") ?: "")
+            put("composer", tag("COMPOSER") ?: "")
+            put("lyricist", tag("LYRICIST", "TEXT") ?: "")
+            put("lyrics", tag("SYNCEDLYRICS", "SYNCED LYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS") ?: "")
+            put("comment", tag("COMMENT", "DESCRIPTION") ?: "")
+            put("publisher", tag("PUBLISHER", "LABEL") ?: "")
+            put("copyright", tag("COPYRIGHT") ?: "")
+            put("trackTotal", tag("TRACKTOTAL", "TOTALTRACKS") ?: "")
+            put("discNumber", tag("DISCNUMBER", "DISC", "DISKNUMBER") ?: "")
+            put("discTotal", tag("DISCTOTAL", "TOTALDISCS") ?: "")
+            put("bpm", tag("BPM", "TEMPO") ?: "")
+            put("label", tag("LABEL", "PUBLISHER") ?: "")
+            put("catalogNumber", tag("CATALOGNUMBER", "CATALOGNUMBER", "CATALOG") ?: "")
+            put("barcode", tag("BARCODE", "UPC", "EAN") ?: "")
+            put("tags", JSONObject(comments))
             put("modified", modified)
             put("size", size)
         }
@@ -622,6 +659,21 @@ class MainActivity : FlutterActivity() {
                 put("albumArtist", tag("ALBUMARTIST", "ALBUM_ARTIST", "ENSEMBLE") ?: retrieverAlbumArtist ?: "")
                 put("trackNumber", (tag("TRACKNUMBER", "TRACK") ?: retrieverTrack)
                     ?.substringBefore('/')?.toIntOrNull() ?: 0)
+                put("isrc", tag("ISRC") ?: "")
+                put("composer", tag("COMPOSER") ?: "")
+                put("lyricist", tag("LYRICIST", "TEXT") ?: "")
+                put("lyrics", tag("SYNCEDLYRICS", "SYNCED LYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS") ?: "")
+                put("comment", tag("COMMENT", "DESCRIPTION") ?: "")
+                put("publisher", tag("PUBLISHER", "LABEL") ?: "")
+                put("copyright", tag("COPYRIGHT") ?: "")
+                put("trackTotal", tag("TRACKTOTAL", "TOTALTRACKS") ?: "")
+                put("discNumber", tag("DISCNUMBER", "DISC", "DISKNUMBER") ?: "")
+                put("discTotal", tag("DISCTOTAL", "TOTALDISCS") ?: "")
+                put("bpm", tag("BPM", "TEMPO") ?: "")
+                put("label", tag("LABEL", "PUBLISHER") ?: "")
+                put("catalogNumber", tag("CATALOGNUMBER", "CATALOG") ?: "")
+                put("barcode", tag("BARCODE", "UPC", "EAN") ?: "")
+                put("tags", JSONObject(flacComments))
                 put("modified", modified)
                 put("size", size)
             }
