@@ -212,7 +212,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.tap(find.byIcon(Icons.library_music_outlined));
+      // Target the navigation label, not the matching library icon in the empty-state card.
+      await tester.tap(find.text('Biblioteca'));
       // The app has a periodic playback poll; advance a bounded amount of
       // fake time instead of waiting for every animation to settle.
       for (var frame = 0; frame < 8; frame++) {
