@@ -21,6 +21,9 @@ const int maxPlaybackQueueTracks = 1000;
   List<MusicTrack> items,
   int requestedIndex,
 ) {
+  if (items.isEmpty) {
+    return (items: const <MusicTrack>[], index: 0);
+  }
   if (items.length <= maxPlaybackQueueTracks) {
     return (
       items: List<MusicTrack>.unmodifiable(items),
