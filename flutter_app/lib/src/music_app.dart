@@ -469,7 +469,10 @@ class _ShellState extends State<_Shell> {
       appBar: null,
       body: SafeArea(child: loading ? const Center(child: CircularProgressIndicator()) : IndexedStack(index: tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (playing != null) Padding(
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          child: playing != null ? Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
           child: Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
@@ -544,6 +547,7 @@ class _ShellState extends State<_Shell> {
               ),
             ]),
           ),
+          ) : const SizedBox.shrink(),
         ),
         NavigationBar(
           height: 66,
