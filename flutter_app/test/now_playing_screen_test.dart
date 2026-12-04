@@ -59,14 +59,14 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    await tester.scrollUntilVisible(find.text('Segunda'), 300);
+    await tester.scrollUntilVisible(find.text('Segunda').last, 300);
     await tester.tap(find.byTooltip('Opciones de cola').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mover abajo'));
     expect(moveFrom, 1);
     expect(moveTo, 2);
 
-    await tester.scrollUntilVisible(find.text('Segunda'), 300);
+    await tester.scrollUntilVisible(find.text('Segunda').last, 300);
     await tester.tap(find.byTooltip('Opciones de cola').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar de la cola'));
