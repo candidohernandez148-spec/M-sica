@@ -15,7 +15,7 @@ fn metadata_hash(bytes: &[u8]) -> u64 {
     for byte in bytes { hash = (hash ^ (*byte as u64)).wrapping_mul(0x100000001b3); }
     hash
 }
-static VERSION: &[u8] = b"0.3.0\0";
+static VERSION: &[u8] = b"0.4.0\0";
 #[no_mangle]
 pub extern "C" fn musica_engine_version() -> *const c_char { VERSION.as_ptr() as *const c_char }
 
