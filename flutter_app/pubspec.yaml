@@ -8,6 +8,7 @@ dependencies:
   flutter:
     sdk: flutter
   ffi: ^2.1.4
+  shared_preferences: ^2.5.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
