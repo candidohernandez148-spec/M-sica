@@ -72,6 +72,23 @@ class MainActivity : FlutterActivity() {
                         .remove("native_events").apply()
                     result.success(true)
                 }
+                "readRustMetadata" -> {
+                    val uri = call.argument<String>("uri")
+                    val format = call.argument<String>("format")?.lowercase()
+                    if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav")) {
+                        result.success(null)
+                    } else scanExecutor.execute {
+                        val metadata = when (format) {
+                            "flac" -> readFlacMetadata(uri)
+                            "ogg", "opus" -> contentResolver.openInputStream(Uri.parse(uri))
+                                ?.use(ContainerCommentParser::readOggComments)
+                            "wav" -> contentResolver.openInputStream(Uri.parse(uri))
+                                ?.use(ContainerCommentParser::readWavInfo)
+                            else -> null
+                        }
+                        runOnUiThread { result.success(metadata) }
+                    }
+                }
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
@@ -697,7 +714,7 @@ class MainActivity : FlutterActivity() {
                         "size" to size,
                         // Rust reparses only new/changed FLAC files. Cached entries
                         // already contain the previously normalized tag map.
-                        "metadataNeedsRust" to (extension == "flac" && metadataNeedsRefresh)
+                        "metadataNeedsRust" to (extension in setOf("flac", "ogg", "opus", "wav") && metadataNeedsRefresh)
                     )
                 }
             }
