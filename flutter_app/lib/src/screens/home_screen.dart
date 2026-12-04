@@ -1,23 +1,108 @@
 import 'package:flutter/material.dart';
 import '../models/track.dart';
+
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.tracks, required this.onPlay, required this.onLibrary});
-  final List<MusicTrack> tracks; final ValueChanged<MusicTrack> onPlay; final VoidCallback onLibrary;
-  String get greeting { final h = DateTime.now().hour; return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; }
-  @override Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
-    Text(greeting, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
-    const Text('Tu música, en un solo lugar'), const SizedBox(height: 20),
-    Wrap(spacing: 8, runSpacing: 8, children: ['Favoritos', 'Álbumes', 'Artistas', 'Canciones'].map((s) => ActionChip(label: Text(s), onPressed: onLibrary)).toList()),
-    const SizedBox(height: 24),
-    Row(children: [const Expanded(child: Text('Tu música', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))), TextButton(onPressed: onLibrary, child: const Text('Ver todo'))]),
-    if (tracks.isEmpty) Card(child: Padding(padding: const EdgeInsets.all(22), child: Column(children: [
-      const Icon(Icons.library_music_outlined, size: 42), const SizedBox(height: 10),
-      const Text('Tu biblioteca está lista para comenzar'),
-      const Text('Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
-      TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
-    ]))) else ...tracks.take(10).map((t) => ListTile(
-      leading: const Icon(Icons.album, color: Color(0xFFB6A0E8)), title: Text(t.title),
-      subtitle: Text(t.artist), trailing: IconButton(icon: const Icon(Icons.play_circle), onPressed: () => onPlay(t)), onTap: () => onPlay(t),
-    )),
-  ]);
+  const HomeScreen({super.key, required this.tracks, required this.recentTracks,
+    required this.onPlay, required this.onLibrary});
+  final List<MusicTrack> tracks;
+  final List<MusicTrack> recentTracks;
+  final ValueChanged<MusicTrack> onPlay;
+  final VoidCallback onLibrary;
+
+  String get greeting {
+    final hour = DateTime.now().hour;
+    return hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
+  }
+
+  @override Widget build(BuildContext context) {
+    final albums = <String, MusicTrack>{};
+    final artists = <String, MusicTrack>{};
+    for (final track in tracks) {
+      if (track.album.isNotEmpty && track.album != 'Álbum desconocido') albums.putIfAbsent(track.album, () => track);
+      if (track.artist.isNotEmpty && track.artist != 'Artista desconocido') artists.putIfAbsent(track.artist, () => track);
+    }
+    final shortcuts = [
+      ('Favoritos', Icons.favorite, const Color(0xFF382634)),
+      ('Mixes locales', Icons.auto_awesome, const Color(0xFF292B43)),
+      ('Recientes', Icons.history, const Color(0xFF3B2D27)),
+      ('Álbumes', Icons.album, const Color(0xFF263746)),
+      ('Artistas', Icons.person, const Color(0xFF3B3345)),
+      ('Canciones', Icons.music_note, const Color(0xFF34313B)),
+    ];
+    return ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 28), children: [
+      Text(greeting, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 4),
+      Text('Tu música, en un solo lugar', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
+      const SizedBox(height: 20),
+      GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+        itemCount: shortcuts.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2, mainAxisSpacing: 9, crossAxisSpacing: 9, childAspectRatio: 2.7),
+        itemBuilder: (context, index) {
+          final item = shortcuts[index];
+          return Material(color: item.$3, borderRadius: BorderRadius.circular(12),
+            child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onLibrary,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: [
+                  Icon(item.$2, color: const Color(0xFFD6C8F4), size: 22),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text(item.$1, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600))),
+                ]))),
+          );
+        }),
+      const SizedBox(height: 24),
+      _sectionHeader(context, 'Escuchado recientemente'),
+      if (recentTracks.isEmpty)
+        const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('Las canciones que reproduzcas aparecerán aquí.', style: TextStyle(color: Colors.white60)))
+      else SizedBox(height: 158, child: ListView.separated(scrollDirection: Axis.horizontal,
+        itemCount: recentTracks.take(12).length, separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, i) {
+          final track = recentTracks[i];
+          return SizedBox(width: 118, child: InkWell(onTap: () => onPlay(track), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
+            const SizedBox(height: 8), Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          ])));
+        })),
+      const SizedBox(height: 24),
+      _sectionHeader(context, 'Tus álbumes'),
+      if (albums.isEmpty) const Text('Tus álbumes aparecerán aquí cuando la biblioteca tenga música etiquetada.')
+      else SizedBox(height: 158, child: ListView.separated(scrollDirection: Axis.horizontal,
+        itemCount: albums.length > 12 ? 12 : albums.length, separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, i) {
+          final entry = albums.entries.elementAt(i);
+          return SizedBox(width: 118, child: InkWell(onTap: () => onPlay(entry.value), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 118, height: 112, decoration: BoxDecoration(color: const Color(0xFF292B34), borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.album, size: 44, color: Color(0xFFB6A0E8))),
+            const SizedBox(height: 8), Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(entry.value.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          ])));
+        })),
+      const SizedBox(height: 24),
+      _sectionHeader(context, 'Artistas que escuchas'),
+      if (artists.isEmpty) const Text('Los artistas de tu colección aparecerán aquí.')
+      else SizedBox(height: 136, child: ListView.separated(scrollDirection: Axis.horizontal,
+        itemCount: artists.length > 12 ? 12 : artists.length, separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemBuilder: (_, i) {
+          final entry = artists.entries.elementAt(i);
+          return SizedBox(width: 104, child: InkWell(onTap: () => onPlay(entry.value), child: Column(children: [
+            Container(width: 82, height: 82, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF302B3C)),
+              child: const Icon(Icons.person, size: 38, color: Color(0xFFD6C8F4))),
+            const SizedBox(height: 8), Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+          ])));
+        })),
+      if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
+        const Icon(Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
+        const Text('Tu biblioteca está lista para comenzar'),
+        const Text('Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
+        TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
+      ]))),
+    ]);
+  }
+
+  Widget _sectionHeader(BuildContext context, String title) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+  );
 }
