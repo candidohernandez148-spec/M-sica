@@ -19,8 +19,11 @@ class MusicTrack {
     uri: m['uri'] as String? ?? '', title: m['title'] as String? ?? 'Sin título',
     artist: m['artist'] as String? ?? 'Artista desconocido',
     album: m['album'] as String? ?? 'Álbum desconocido',
-    durationMs: _readInt(m['durationMs']), format: m['format'] as String? ?? '',
-    year: m['year'] as String? ?? '', genre: m['genre'] as String? ?? '',
-    albumArtist: m['albumArtist'] as String? ?? '', trackNumber: _readInt(m['trackNumber']),
+    durationMs: _readInt(m['durationMs'] ?? m['duration_ms']),
+    format: m['format'] as String? ?? '', year: m['year'] as String? ?? '',
+    genre: m['genre'] as String? ?? '',
+    albumArtist: (m['albumArtist'] ?? m['album_artist']) as String? ?? '',
+    trackNumber: _readInt(m['trackNumber'] ?? m['track_number']),
+    artworkPath: (m['artworkPath'] ?? m['artwork_path']) as String?,
   );
 }
