@@ -21,8 +21,7 @@ void main() {
     ))));
 
     Future<void> reveal(Finder finder) async {
-      await tester.scrollUntilVisible(finder, 260);
-      await tester.pumpAndSettle();
+      expect(finder, findsOneWidget);
       await tester.ensureVisible(finder);
       await tester.pumpAndSettle();
     }
@@ -62,11 +61,11 @@ void main() {
       onRepeatChanged: (_) {},
     ))));
 
-    await tester.scrollUntilVisible(find.text('Borrar historial de diagnóstico'), 260);
+    final clearButton = find.text('Borrar historial de diagnóstico');
+    expect(clearButton, findsOneWidget);
+    await tester.ensureVisible(clearButton);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Borrar historial de diagnóstico'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Borrar historial de diagnóstico'));
+    await tester.tap(clearButton);
     await tester.pumpAndSettle();
     expect(cleared, 0);
     expect(find.text('Borrar diagnóstico'), findsOneWidget);
