@@ -227,7 +227,7 @@ internal class AiffExtractor : Extractor {
     }
 }
 
-private class AiffSeekMap(
+internal class AiffSeekMap(
     private val dataStart: Long,
     private val totalFrames: Long,
     private val bytesPerFrame: Int,
