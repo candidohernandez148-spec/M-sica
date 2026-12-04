@@ -88,6 +88,11 @@ class NativeBridge {
               }
               merged.addAll(tags);
               row['tags'] = merged;
+              // Keep the native SAF cache aligned with the Rust-enriched Dart/SQLite snapshot.
+              await _channel.invokeMethod<bool>('updateCachedMetadata', {
+                'uri': row['uri'].toString(),
+                'tags': tags,
+              });
               for (final entry in tags.entries) {
                 if (entry.key == 'trackNumber') {
                   row[entry.key] = int.tryParse(entry.value.split('/').first.trim()) ?? row[entry.key];
