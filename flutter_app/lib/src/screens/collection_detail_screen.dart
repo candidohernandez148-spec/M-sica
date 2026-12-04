@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
 
@@ -9,6 +10,7 @@ class CollectionDetailScreen extends StatelessWidget {
     required this.isArtist,
     required this.onPlay,
     required this.onPlayTrack,
+    required this.onLoadArtwork,
   });
 
   final String title;
@@ -16,6 +18,7 @@ class CollectionDetailScreen extends StatelessWidget {
   final bool isArtist;
   final ValueChanged<List<MusicTrack>> onPlay;
   final ValueChanged<MusicTrack> onPlayTrack;
+  final Future<String?> Function(String uri) onLoadArtwork;
 
   @override
   Widget build(BuildContext context) {
@@ -25,20 +28,34 @@ class CollectionDetailScreen extends StatelessWidget {
     });
     final album = !isArtist && ordered.isNotEmpty ? ordered.first.album : '';
     final artist = isArtist ? title : (ordered.isNotEmpty ? (ordered.first.albumArtist.isNotEmpty ? ordered.first.albumArtist : ordered.first.artist) : '');
+    final albumCount = ordered.map((track) => track.album.trim()).where((name) => name.isNotEmpty).toSet().length;
     return Scaffold(
       appBar: AppBar(title: Text(isArtist ? 'Artista' : 'Álbum')),
       body: CustomScrollView(slivers: [
         SliverToBoxAdapter(child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(child: Container(
-              width: 176, height: 176,
-              decoration: BoxDecoration(
-                color: const Color(0xFF292631),
-                borderRadius: BorderRadius.circular(isArtist ? 88 : 18),
-              ),
-              child: Icon(isArtist ? Icons.person_rounded : Icons.album_rounded,
-                size: 86, color: const Color(0xFFD6C8F4)),
+            Center(child: FutureBuilder<String?>(
+              future: ordered.isEmpty ? Future<String?>.value(null) : onLoadArtwork(ordered.first.uri),
+              builder: (context, snapshot) {
+                final path = snapshot.data;
+                final shape = BoxDecoration(
+                  color: const Color(0xFF292631),
+                  borderRadius: BorderRadius.circular(isArtist ? 88 : 18),
+                );
+                if (path == null || path.isEmpty) {
+                  return Container(width: 176, height: 176, decoration: shape,
+                    child: Icon(isArtist ? Icons.person_rounded : Icons.album_rounded,
+                      size: 86, color: const Color(0xFFD6C8F4)));
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(isArtist ? 88 : 18),
+                  child: Image.file(File(path), width: 176, height: 176, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(width: 176, height: 176, decoration: shape,
+                      child: Icon(isArtist ? Icons.person_rounded : Icons.album_rounded,
+                        size: 86, color: const Color(0xFFD6C8F4)))),
+                );
+              },
             )),
             const SizedBox(height: 22),
             Text(title, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
@@ -48,7 +65,7 @@ class CollectionDetailScreen extends StatelessWidget {
             ),
             if (isArtist && album.isNotEmpty) Padding(
               padding: const EdgeInsets.only(top: 5),
-              child: Text(album + ' · ' + ordered.length.toString() + ' canciones', style: TextStyle(color: Colors.white.withValues(alpha: .68))),
+              child: Text('$albumCount álbumes · ${ordered.length} canciones', style: TextStyle(color: Colors.white.withValues(alpha: .68))),
             ),
             if (!isArtist) Padding(
               padding: const EdgeInsets.only(top: 5),
