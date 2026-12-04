@@ -66,7 +66,7 @@ internal object ContainerCommentParser {
             if (!readFully(input, header)) break
             val id = String(header, 0, 4, Charsets.US_ASCII)
             val size = ByteBuffer.wrap(header, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
-            if (size > MAX_PACKET.toLong()) return null
+            if (id == "LIST" && size > MAX_PACKET.toLong()) return null
             if (id == "LIST" && size >= 4) {
                 val kind = ByteArray(4)
                 if (!readFully(input, kind)) return null
@@ -106,6 +106,7 @@ internal object ContainerCommentParser {
                 }
                 if (remaining > 0) skipFully(input, remaining)
             } else if (id == "id3 ") {
+                if (size > Id3MetadataParser.MAX_TAG_BYTES.toLong()) return null
                 val data = ByteArray(size.toInt())
                 if (!readFully(input, data)) return null
                 comments.putAll(Id3MetadataParser.parse(data))
