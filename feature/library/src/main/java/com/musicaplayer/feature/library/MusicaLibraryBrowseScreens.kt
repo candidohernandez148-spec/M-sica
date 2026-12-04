@@ -100,10 +100,7 @@ fun MusicaLibraryCategoriesScreen(
         Triple("Artistas", "Artistas", Color(0xFF0F766E)),
         Triple("Carpetas", "Carpetas", Color(0xFFD97706)),
         Triple("Géneros", "Géneros", Color(0xFF4F46E5)),
-        Triple("Compositores", "Compositores", Color(0xFF0891B2)),
-        Triple("Audiolibros", "Audiolibros", Color(0xFF64748B)),
         Triple("Duplicados", "Duplicados", Color(0xFFB45309)),
-        Triple("Metadatos", "Metadatos", Color(0xFF475569))
     )
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -119,10 +116,7 @@ fun MusicaLibraryCategoriesScreen(
                 "Artistas" -> Icons.Default.Person
                 "Géneros" -> Icons.Default.Category
                 "Carpetas" -> Icons.Default.FolderOpen
-                "Compositores" -> Icons.Default.Person
-                "Audiolibros" -> Icons.Default.Book
                 "Duplicados" -> Icons.Default.ContentCopy
-                "Metadatos" -> Icons.Default.Edit
                 else -> Icons.Default.LibraryMusic
             }
             MusicaGlassSurface(
