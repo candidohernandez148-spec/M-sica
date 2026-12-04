@@ -15,6 +15,29 @@ import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/now_playing_screen.dart';
 
+const int maxPlaybackQueueTracks = 1000;
+
+({List<MusicTrack> items, int index}) limitPlaybackQueue(
+  List<MusicTrack> items,
+  int requestedIndex,
+) {
+  if (items.length <= maxPlaybackQueueTracks) {
+    return (
+      items: List<MusicTrack>.unmodifiable(items),
+      index: requestedIndex.clamp(0, items.length - 1).toInt(),
+    );
+  }
+  final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
+  // If playback starts beyond the first 1,000 tracks, begin the bounded
+  // window at the selected track so the requested song is never displaced.
+  final start = selectedIndex >= maxPlaybackQueueTracks ? selectedIndex : 0;
+  final end = (start + maxPlaybackQueueTracks).clamp(0, items.length).toInt();
+  return (
+    items: List<MusicTrack>.unmodifiable(items.sublist(start, end)),
+    index: selectedIndex - start,
+  );
+}
+
 List<MusicTrack> restoreQueueWithLibrary(
   List<MusicTrack> savedQueue,
   List<MusicTrack> library,
@@ -333,9 +356,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           .map(MusicTrack.fromMap)
           .where((track) => track.uri.isNotEmpty)
           .toList();
+      final rawIndex = snapshot['index'];
+      final requestedIndex = rawIndex is num ? rawIndex.toInt() : 0;
+      final boundedSnapshotQueue = limitPlaybackQueue(savedQueue, requestedIndex);
+      final queueSnapshot = boundedSnapshotQueue.items;
       final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
       final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
-      if (savedQueue.isEmpty) {
+      if (queueSnapshot.isEmpty) {
         final needsUpdate = shuffleEnabled != nextShuffle || repeatMode != nextRepeat ||
             currentQueue.isNotEmpty || playing != null;
         if (needsUpdate && mounted) {
@@ -355,12 +382,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         return;
       }
 
-      final rawIndex = snapshot['index'];
-      final index = ((rawIndex is num ? rawIndex.toInt() : 0))
-          .clamp(0, savedQueue.length - 1).toInt();
+      final index = boundedSnapshotQueue.index;
       // Resolve queue metadata in one pass. A nested queue × library scan
       // becomes expensive when a large SD-card library is polled every 2 s.
-      final queue = restoreQueueWithLibrary(savedQueue, tracks);
+      final queue = restoreQueueWithLibrary(queueSnapshot, tracks);
       final selected = queue[index];
       final sameTrack = playing?.uri == selected.uri;
       final nextPlaying = sameTrack ? playing! : selected;
@@ -468,8 +493,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
     if (queue.isEmpty) return;
     final diagnosticsWatch = Stopwatch()..start();
-    final startIndex = index.clamp(0, queue.length - 1).toInt();
-    final selected = queue[startIndex];
+    final boundedQueue = limitPlaybackQueue(queue, index);
+    final playbackQueue = boundedQueue.items;
+    final startIndex = boundedQueue.index;
+    final selected = playbackQueue[startIndex];
     final requestId = ++playRequestGeneration;
 
     // Save the last confirmed state in case Android rejects this request.
@@ -492,7 +519,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         playing = selected;
         paused = false;
         positionMs = 0;
-        currentQueue = queue;
+        currentQueue = playbackQueue;
         currentQueueIndex = startIndex;
         playingPlaylist = playlist;
         recentUris = nextRecentUris;
@@ -503,7 +530,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
     try {
       try {
-        await NativeBridge.playQueue(queue, startIndex);
+        await NativeBridge.playQueue(playbackQueue, startIndex);
       } catch (error, stack) {
         DiagnosticsService.instance.captureError(
           error, stack, source: 'start_playback',
@@ -547,13 +574,19 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         'completed',
         operation: 'playItems',
         durationMs: diagnosticsWatch.elapsedMilliseconds,
-        details: <String, Object?>{'queueSize': queue.length},
+        details: <String, Object?>{'queueSize': playbackQueue.length},
       );
     }
   }
   Future<void> addToQueue(MusicTrack track) async {
     if (currentQueue.isEmpty || playing == null) {
       await play(track);
+      return;
+    }
+    if (currentQueue.length >= maxPlaybackQueueTracks) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('La cola admite un máximo de 1,000 canciones.')),
+      );
       return;
     }
     await NativeBridge.addToQueue(track);
