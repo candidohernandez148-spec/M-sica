@@ -87,7 +87,7 @@ class NowPlayingScreen extends StatelessWidget {
                 onChanged: track.durationMs > 0 ? (value) => onSeek(value.round()) : null,
               ),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(_time(position), style: const TextStyle(fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
+                Text(_time(position), style: const TextStyle(fontSize: 12)),
                 Text(_time(track.durationMs), style: const TextStyle(fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
               ]),
               const SizedBox(height: 10),
