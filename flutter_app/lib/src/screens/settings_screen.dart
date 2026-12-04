@@ -3,7 +3,9 @@ import '../platform/rust_engine.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.hasFolder, required this.onChooseFolder, required this.onRescan});
   final bool hasFolder; final VoidCallback onChooseFolder, onRescan;
-  @override Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+  @override Widget build(BuildContext context) {
+    final compactWidth = MediaQuery.sizeOf(context).width < 380;
+    return ListView(padding: EdgeInsets.all(compactWidth ? 16 : 18), children: [
     const Text('Ajustes', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)), const SizedBox(height: 18),
     const Text('Biblioteca local', style: TextStyle(color: Color(0xFFB6A0E8), fontSize: 17)),
     Card(child: Column(children: [
@@ -16,5 +18,6 @@ class SettingsScreen extends StatelessWidget {
     Card(child: ListTile(leading: const Icon(Icons.memory), title: const Text('Motor Rust'),
       subtitle: Text(RustEngine.instance.available ? 'Biblioteca nativa activa · ' + RustEngine.instance.version : 'Biblioteca nativa no disponible'))),
     const SizedBox(height: 18), const Text('Sin cuentas, anuncios, streaming, descargas de música ni listas M3U.'),
-  ]);
+    ]);
+  }
 }
