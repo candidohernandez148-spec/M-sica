@@ -26,6 +26,7 @@ class NativeBridge {
   static Future<Uint8List?> readFlacMetadata(String uri) => _channel.invokeMethod<Uint8List>('readFlacMetadata', {'uri': uri});
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
   static Future<void> resume() => _channel.invokeMethod<void>('resume');
+  static Future<void> seekTo(int positionMs) => _channel.invokeMethod<void>('seekTo', {'positionMs': positionMs});
   static Future<Set<String>> loadFavorites() async {
     try {
       final prefs = await SharedPreferences.getInstance();
