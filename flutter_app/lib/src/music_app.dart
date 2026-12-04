@@ -43,7 +43,20 @@ class _ShellState extends State<_Shell> {
     } catch (_) { if (mounted) setState(() => loading = false); }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
-  Future<void> play(MusicTrack t) async { await NativeBridge.play(t); if (mounted) setState(() { playing = t; paused = false; }); }
+  Future<void> play(MusicTrack t) async {
+    final start = tracks.indexOf(t);
+    final queue = tracks.take(100).toList();
+    final index = start >= 0 && start < queue.length ? start : 0;
+    if (queue.isEmpty) return;
+    await NativeBridge.playQueue(queue, index);
+    if (mounted) setState(() { playing = t; paused = false; });
+  }
+  Future<void> skipTrack(int offset) async {
+    if (tracks.isEmpty || playing == null) return;
+    final current = tracks.indexOf(playing!);
+    final next = (current + offset + tracks.length) % tracks.length;
+    await play(tracks[next]);
+  }
   Future<void> togglePlayback() async {
     if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
     if (mounted) setState(() => paused = !paused);
@@ -63,7 +76,11 @@ class _ShellState extends State<_Shell> {
           leading: const Icon(Icons.album, color: Color(0xFFB6A0E8), size: 34),
           title: Text(playing!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(playing!.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: IconButton(onPressed: togglePlayback, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: 'Anterior', onPressed: () => skipTrack(-1), icon: const Icon(Icons.skip_previous)),
+            IconButton(tooltip: paused ? 'Reanudar' : 'Pausar', onPressed: togglePlayback, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
+            IconButton(tooltip: 'Siguiente', onPressed: () => skipTrack(1), icon: const Icon(Icons.skip_next)),
+          ]),
         ))),
         NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v), destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
