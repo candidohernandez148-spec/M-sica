@@ -233,16 +233,13 @@ class NowPlayingScreen extends StatelessWidget {
                 ),
               ),
             ),
-            if (track.artworkPath != null && track.artworkPath!.isNotEmpty)
-              Positioned.fill(
-                child: Image.file(
-                  File(track.artworkPath!),
-                  key: const ValueKey('player-background-artwork'),
-                  fit: BoxFit.cover,
-                  cacheWidth: 360,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
+            Positioned.fill(
+              child: _NowPlayingBackgroundArtwork(
+                uri: track.uri,
+                artworkPath: track.artworkPath,
+                onLoadArtwork: onLoadArtwork,
               ),
+            ),
             if (track.artworkPath != null && track.artworkPath!.isNotEmpty)
               Positioned.fill(
                 child: BackdropFilter(
@@ -531,6 +528,69 @@ class _QueueArtworkState extends State<_QueueArtwork> {
     return FutureBuilder<String?>(
       future: _artworkFuture,
       builder: (context, snapshot) => imageFor(snapshot.data),
+    );
+  }
+}
+
+class _NowPlayingBackgroundArtwork extends StatefulWidget {
+  const _NowPlayingBackgroundArtwork({
+    required this.uri,
+    required this.artworkPath,
+    required this.onLoadArtwork,
+  });
+
+  final String uri;
+  final String? artworkPath;
+  final Future<String?> Function(String uri)? onLoadArtwork;
+
+  @override
+  State<_NowPlayingBackgroundArtwork> createState() =>
+      _NowPlayingBackgroundArtworkState();
+}
+
+class _NowPlayingBackgroundArtworkState
+    extends State<_NowPlayingBackgroundArtwork> {
+  Future<String?>? _artworkFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NowPlayingBackgroundArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri ||
+        oldWidget.artworkPath != widget.artworkPath) {
+      _load();
+    }
+  }
+
+  void _load() {
+    _artworkFuture = widget.artworkPath == null
+        ? widget.onLoadArtwork?.call(widget.uri)
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget image(String? path) {
+      if (path == null || path.isEmpty) return const SizedBox.shrink();
+      return Image.file(
+        File(path),
+        key: const ValueKey('player-background-artwork'),
+        fit: BoxFit.cover,
+        cacheWidth: 360,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      );
+    }
+
+    if (widget.artworkPath != null) return image(widget.artworkPath);
+    if (_artworkFuture == null) return const SizedBox.shrink();
+    return FutureBuilder<String?>(
+      future: _artworkFuture,
+      builder: (context, snapshot) => image(snapshot.data),
     );
   }
 }
