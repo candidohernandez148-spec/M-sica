@@ -1,14 +1,9 @@
 package com.musicaplayer
 
-import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
-import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.media.MediaMetadataRetriever
-import android.provider.MediaStore
-import android.content.ContentUris
 import android.graphics.BitmapFactory
 import java.io.File
 import java.io.FileOutputStream
@@ -35,10 +30,9 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.musicaplayer/native").setMethodCallHandler { call, result ->
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
-                "hasFolder" -> result.success(
-                    prefs.getString("tree_uri", null) != null || hasMediaAudioPermission()
-                )
-                "requestMediaPermission" -> requestMediaPermission(result)
+                "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
+                // Solo se usa el acceso persistente a la carpeta elegida mediante SAF.
+                "requestMediaPermission" -> result.success(true)
                 "cachedLibrary" -> result.success(readCachedLibrary())
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
@@ -132,49 +126,6 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
-        }
-    }
-
-    private fun requestMediaPermission(result: MethodChannel.Result) {
-        val permission = if (Build.VERSION.SDK_INT >= 33) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        if (Build.VERSION.SDK_INT < 23 ||
-            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-        ) {
-            result.success(true)
-            return
-        }
-        if (pendingMediaPermission != null) {
-            result.error("permission_request_pending", "Ya hay una solicitud de permiso en curso", null)
-            return
-        }
-        pendingMediaPermission = result
-        requestPermissions(arrayOf(permission), requestMediaPermissionCode)
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == requestMediaPermissionCode) {
-            val callback = pendingMediaPermission
-            pendingMediaPermission = null
-            callback?.success(
-                grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-            )
-        }
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4108)
         }
     }
 
@@ -408,16 +359,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun hasMediaAudioPermission(): Boolean {
-        val permission = if (Build.VERSION.SDK_INT >= 33) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        return Build.VERSION.SDK_INT < 23 ||
-            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-    }
-
     private fun deduplicateTracks(tracks: List<Map<String, Any>>): List<Map<String, Any>> {
         val indexByUri = HashMap<String, Int>()
         val indexByFingerprint = HashMap<String, Int>()
@@ -449,7 +390,6 @@ class MainActivity : FlutterActivity() {
             val format = track["format"]?.toString().orEmpty().trim().lowercase()
             val duration = (track["durationMs"] as? Number)?.toLong() ?: 0L
             // Do not include file size: SAF providers may report 0 even when
-            // MediaStore reports the real size for the same physical audio file.
             val fingerprint = if (duration > 0L && title.isNotBlank()) {
                 listOf(title, artist, album, format, duration.toString()).joinToString("|")
             } else {
@@ -471,105 +411,8 @@ class MainActivity : FlutterActivity() {
         return unique
     }
 
-    private fun scanLibrarySources(): List<Map<String, Any>> {
-        val selectedFolderTracks = scanFolder()
-        val deviceTracks = if (hasMediaAudioPermission()) scanMediaStoreAudio() else emptyList()
-        val combined = deduplicateTracks(deviceTracks + selectedFolderTracks)
-
-        if (hasMediaAudioPermission()) {
-            val persisted = JSONArray()
-            combined.forEach { track ->
-                persisted.put(JSONObject().apply {
-                    listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist").forEach { key ->
-                        put(key, track[key]?.toString() ?: "")
-                    }
-                    put("durationMs", (track["durationMs"] as? Number)?.toInt() ?: 0)
-                    put("trackNumber", (track["trackNumber"] as? Number)?.toInt() ?: 0)
-                    // MediaStore metadata is refreshed on each explicit scan.
-                    put("modified", 0)
-                    put("size", (track["size"] as? Number)?.toLong() ?: 0L)
-                })
-            }
-            prefs.edit().putString("tracks_cache", persisted.toString()).apply()
-        }
-        return combined
-    }
-
-    private fun scanMediaStoreAudio(): List<Map<String, Any>> {
-        val supportedExtensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aiff")
-        val volumes = if (Build.VERSION.SDK_INT >= 29) {
-            MediaStore.getExternalVolumeNames(this)
-        } else {
-            setOf("external")
-        }
-        val tracks = mutableListOf<Map<String, Any>>()
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.YEAR,
-            MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.SIZE
-        )
-
-        volumes.forEach { volume ->
-            val collection = if (Build.VERSION.SDK_INT >= 29) {
-                MediaStore.Audio.Media.getContentUri(volume)
-            } else {
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            }
-            try {
-                contentResolver.query(
-                    collection,
-                    projection,
-                    null,
-                    null,
-                    "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-                )?.use { cursor ->
-                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-                    val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                    val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                    val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                    val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                    val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
-                    val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
-                    val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
-                    while (cursor.moveToNext()) {
-                        val displayName = cursor.getString(nameColumn) ?: continue
-                        val extension = displayName.substringAfterLast('.', "").lowercase()
-                        if (extension !in supportedExtensions) continue
-                        val id = cursor.getLong(idColumn)
-                        val uri = ContentUris.withAppendedId(collection, id).toString()
-                        val rawTrack = cursor.getString(trackColumn).orEmpty()
-                        tracks += mapOf(
-                            "uri" to uri,
-                            "title" to cursor.getString(titleColumn).orEmpty().ifBlank {
-                                displayName.substringBeforeLast('.')
-                            },
-                            "artist" to cursor.getString(artistColumn).orEmpty().ifBlank { "Artista desconocido" },
-                            "album" to cursor.getString(albumColumn).orEmpty().ifBlank { "Álbum desconocido" },
-                            "durationMs" to cursor.getLong(durationColumn).coerceAtLeast(0L).toInt(),
-                            "format" to extension,
-                            "year" to cursor.getString(yearColumn).orEmpty(),
-                            "genre" to "",
-                            "albumArtist" to "",
-                            ("trackNumber" to (rawTrack.substringBefore('/').toIntOrNull() ?: 0)),
-                            "size" to cursor.getLong(sizeColumn).coerceAtLeast(0L)
-                        )
-                    }
-                }
-            } catch (_: SecurityException) {
-                // A removable volume can be unavailable or not granted by Android.
-            } catch (_: Exception) {
-                // Ignore one unavailable volume and continue scanning the others.
-            }
-        }
-        return tracks
-    }
+    // La biblioteca se limita estrictamente al árbol SAF autorizado por el usuario.
+    private fun scanLibrarySources(): List<Map<String, Any>> = scanFolder()
 
     private fun scanFolder(): List<Map<String, Any>> {
         val raw = prefs.getString("tree_uri", null) ?: return emptyList()
@@ -585,7 +428,7 @@ class MainActivity : FlutterActivity() {
         val visitedDirectories = mutableSetOf<String>()
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
-        val extensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aiff")
+        val extensions = setOf("flac", "wav", "ogg", "opus", "m4a", "aac", "aiff")
 
         fun walk(directory: DocumentFile) {
             // SAF providers can expose the same directory through repeated document entries.
