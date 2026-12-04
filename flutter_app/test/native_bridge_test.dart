@@ -116,6 +116,27 @@ void main() {
     expect(args['uris'], ['content://music/one', 'content://music/two']);
   });
 
+  test('restaurar el caché SAF no vuelve a escribir toda la biblioteca en SQLite', () async {
+    const cachedTrack = <String, Object?>{
+      'uri': 'content://music/cached.flac',
+      'title': 'Desde caché SAF',
+      'artist': 'Artista',
+      'album': 'Álbum',
+      'durationMs': 180000,
+      'format': 'flac',
+    };
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'cachedLibrary') return <Object?>[cachedTrack];
+      return null;
+    });
+
+    final restored = await NativeBridge.cachedLibrary();
+
+    expect(restored.single.title, 'Desde caché SAF');
+    expect(await LocalMusicDatabase.instance.loadLibrary(), isEmpty);
+  });
+
   test('un caché SAF vacío no se sustituye por canciones SQLite antiguas', () async {
     await LocalMusicDatabase.instance.saveLibrary(const [
       MusicTrack(uri: 'content://old-folder/track.flac', title: 'Canción antigua'),
