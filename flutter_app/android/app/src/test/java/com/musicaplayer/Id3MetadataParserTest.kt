@@ -33,6 +33,53 @@ class Id3MetadataParserTest {
         return output.toByteArray()
     }
 
+    private fun frameV23(id: String, payload: ByteArray): ByteArray {
+        val output = ByteArrayOutputStream()
+        output.write(id.toByteArray(Charsets.ISO_8859_1))
+        output.write(byteArrayOf(
+            ((payload.size shr 24) and 0xff).toByte(),
+            ((payload.size shr 16) and 0xff).toByte(),
+            ((payload.size shr 8) and 0xff).toByte(),
+            (payload.size and 0xff).toByte(),
+            0, 0
+        ))
+        output.write(payload)
+        return output.toByteArray()
+    }
+
+    private fun frameV22(id: String, payload: ByteArray): ByteArray {
+        val output = ByteArrayOutputStream()
+        output.write(id.toByteArray(Charsets.ISO_8859_1))
+        output.write(byteArrayOf(
+            ((payload.size shr 16) and 0xff).toByte(),
+            ((payload.size shr 8) and 0xff).toByte(),
+            (payload.size and 0xff).toByte()
+        ))
+        output.write(payload)
+        return output.toByteArray()
+    }
+
+    private fun versionedTag(major: Int, frames: ByteArray): ByteArray {
+        val output = ByteArrayOutputStream()
+        output.write(byteArrayOf(0x49, 0x44, 0x33, major.toByte(), 0, 0))
+        output.write(synchsafe(frames.size))
+        output.write(frames)
+        return output.toByteArray()
+    }
+
+    @Test
+    fun readsId3v23AndV22TextFrames() {
+        val v23 = Id3MetadataParser.parse(versionedTag(
+            3, frameV23("TIT2", byteArrayOf(3) + "Versión 2.3".toByteArray())
+        ))
+        val v22 = Id3MetadataParser.parse(versionedTag(
+            2, frameV22("TT2", byteArrayOf(3) + "Versión 2.2".toByteArray())
+        ))
+
+        assertEquals("Versión 2.3", v23["TITLE"])
+        assertEquals("Versión 2.2", v22["TITLE"])
+    }
+
     @Test
     fun readsCommonTagsAndIsrc() {
         val result = Id3MetadataParser.parse(tag(
