@@ -1,0 +1,116 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import '../models/track.dart';
+
+class NowPlayingScreen extends StatelessWidget {
+  const NowPlayingScreen({
+    super.key,
+    required this.track,
+    required this.queue,
+    required this.positionMs,
+    required this.isPaused,
+    required this.onToggle,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onSeek,
+    required this.onLyrics,
+    required this.onFavorite,
+    required this.isFavorite,
+  });
+
+  final MusicTrack track;
+  final List<MusicTrack> queue;
+  final int positionMs;
+  final bool isPaused;
+  final VoidCallback onToggle, onPrevious, onNext, onLyrics, onFavorite;
+  final ValueChanged<int> onSeek;
+  final bool isFavorite;
+
+  String _time(int ms) {
+    final seconds = (ms ~/ 1000).clamp(0, 1 << 30);
+    final minutes = seconds ~/ 60;
+    return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = track.durationMs > 0 ? track.durationMs : 1;
+    final position = positionMs.clamp(0, duration);
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
+        title: const Column(children: [
+          Text('REPRODUCIENDO DESDE', style: TextStyle(fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
+          Text('Tu biblioteca', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ]),
+        centerTitle: true,
+        actions: [IconButton(tooltip: 'Letras incrustadas', onPressed: onLyrics, icon: const Icon(Icons.lyrics_outlined))],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
+          child: Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: track.artworkPath == null
+                        ? Container(color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))
+                        : Image.file(File(track.artworkPath!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(
+                            color: const Color(0xFF292631), child: const Icon(Icons.album_rounded, size: 110, color: Color(0xFFB6A0E8)))),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 5),
+                  Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 16, color: Colors.white.withValues(alpha: .68))),
+                  if (track.album.isNotEmpty) Text(track.album, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: .45))),
+                ])),
+                IconButton(onPressed: onFavorite, tooltip: isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
+                  icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border,
+                    color: isFavorite ? const Color(0xFFE58DA8) : Colors.white, size: 28)),
+              ]),
+              const SizedBox(height: 20),
+              Slider(
+                value: position.toDouble(),
+                max: duration.toDouble(),
+                onChanged: track.durationMs > 0 ? (value) => onSeek(value.round()) : null,
+              ),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text(_time(position), style: const TextStyle(fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
+                Text(_time(track.durationMs), style: const TextStyle(fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
+              ]),
+              const SizedBox(height: 10),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                IconButton(onPressed: onPrevious, iconSize: 34, icon: const Icon(Icons.skip_previous_rounded)),
+                FilledButton(
+                  onPressed: onToggle,
+                  style: FilledButton.styleFrom(shape: const CircleBorder(), padding: const EdgeInsets.all(18),
+                    backgroundColor: const Color(0xFFB6A0E8), foregroundColor: const Color(0xFF17141D)),
+                  child: Icon(isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 38),
+                ),
+                IconButton(onPressed: onNext, iconSize: 34, icon: const Icon(Icons.skip_next_rounded)),
+              ]),
+              const SizedBox(height: 18),
+              Row(children: [
+                const Icon(Icons.queue_music, size: 18, color: Color(0xFFB6A0E8)),
+                const SizedBox(width: 8),
+                Text('Cola · ${queue.length} canciones', style: TextStyle(color: Colors.white.withValues(alpha: .65))),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
