@@ -227,6 +227,8 @@ internal class AiffExtractor : Extractor {
     }
 }
 
+@OptIn(UnstableApi::class)
+@UnstableApi
 internal class AiffSeekMap(
     private val dataStart: Long,
     private val totalFrames: Long,
