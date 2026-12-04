@@ -126,7 +126,7 @@ class Id3MetadataParserTest {
             write(byteArrayOf(0, 0, 0, 75)) // 1 second at 75 frames/sec
             write("Línea dos".toByteArray())
             write(0)
-            write(byteArrayOf(0, 0, 0, 150)) // 2 seconds
+            write(byteArrayOf(0, 0, 0, 150.toByte())) // 2 seconds
         }.toByteArray()
         val result = Id3MetadataParser.parse(tag(frame("SYLT", sylt)))
 
