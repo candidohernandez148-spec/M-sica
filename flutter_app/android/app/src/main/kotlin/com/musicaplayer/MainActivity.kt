@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.security.MessageDigest
 import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,10 +23,23 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private data class SafChildEntry(
+        val uri: Uri,
+        val name: String,
+        val mimeType: String,
+        val modified: Long,
+        val size: Long
+    ) {
+        val isDirectory: Boolean
+            get() = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
+    }
+
     private data class ScanCandidate(
         val file: DocumentFile,
         val extension: String,
         val uri: String,
+        val modified: Long,
+        val size: Long,
         val cached: JSONObject?
     )
 
@@ -643,10 +657,99 @@ class MainActivity : FlutterActivity() {
     // La biblioteca se limita estrictamente al árbol SAF autorizado por el usuario.
     private fun scanLibrarySources(): List<Map<String, Any>> = scanFolder()
 
+    // Query all child attributes in one provider round-trip per directory.
+    // Some removable-storage providers do not implement the full projection;
+    // in that case, fall back to DocumentFile for that directory only.
+    private fun listSafChildren(
+        treeUri: Uri,
+        directoryUri: Uri
+    ): Pair<List<SafChildEntry>, Boolean> {
+        val documentId = if (directoryUri == treeUri) {
+            DocumentsContract.getTreeDocumentId(treeUri)
+        } else {
+            DocumentsContract.getDocumentId(directoryUri)
+        }
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+
+        try {
+            val entries = contentResolver.query(
+                childrenUri, projection, null, null, null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
+                    throw IllegalStateException("El proveedor SAF omitió columnas obligatorias")
+                }
+                buildList {
+                    while (cursor.moveToNext()) {
+                        val childId = cursor.getString(idColumn)?.takeIf { it.isNotBlank() } ?: continue
+                        val name = cursor.getString(nameColumn)?.takeIf { it.isNotBlank() } ?: continue
+                        val mimeType = cursor.getString(mimeColumn)?.takeIf { it.isNotBlank() } ?: continue
+                        val modified = if (modifiedColumn >= 0 && !cursor.isNull(modifiedColumn)) {
+                            cursor.getLong(modifiedColumn)
+                        } else 0L
+                        val size = if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
+                            cursor.getLong(sizeColumn)
+                        } else 0L
+                        add(
+                            SafChildEntry(
+                                DocumentsContract.buildDocumentUriUsingTree(treeUri, childId),
+                                name,
+                                mimeType,
+                                modified,
+                                size
+                            )
+                        )
+                    }
+                }
+            } ?: throw IllegalStateException("El proveedor SAF no devolvió el listado")
+            return entries to false
+        } catch (queryError: Exception) {
+            val directory = if (directoryUri == treeUri) {
+                DocumentFile.fromTreeUri(this, treeUri)
+            } else {
+                DocumentFile.fromSingleUri(this, directoryUri)
+            } ?: throw IllegalStateException("No se pudo abrir un directorio SAF", queryError)
+
+            try {
+                val fallback = directory.listFiles().mapNotNull { file ->
+                    val name = file.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val mimeType = if (file.isDirectory) {
+                        DocumentsContract.Document.MIME_TYPE_DIR
+                    } else {
+                        file.type ?: return@mapNotNull null
+                    }
+                    SafChildEntry(
+                        file.uri,
+                        name,
+                        mimeType,
+                        if (file.isDirectory) 0L else file.lastModified(),
+                        if (file.isDirectory) 0L else file.length()
+                    )
+                }
+                return fallback to true
+            } catch (fallbackError: Exception) {
+                fallbackError.addSuppressed(queryError)
+                throw IllegalStateException("No se pudo listar un directorio SAF", fallbackError)
+            }
+        }
+    }
+
     private fun scanFolder(): List<Map<String, Any>> {
         val raw = prefs.getString("tree_uri", null)
             ?: throw IllegalStateException("No hay una carpeta de música seleccionada")
-        val root = DocumentFile.fromTreeUri(this, Uri.parse(raw))
+        val treeUri = Uri.parse(raw)
+        val root = DocumentFile.fromTreeUri(this, treeUri)
             ?: throw IllegalStateException("No se pudo abrir la carpeta SAF guardada")
         // SAF providers may return an empty listing when a persisted grant has
         // been revoked or removable storage is unavailable. Never interpret
@@ -676,6 +779,8 @@ class MainActivity : FlutterActivity() {
         var metadataFailures = 0
         var directoryListingMs = 0L
         var fileStatMs = 0L
+        var safBatchQueries = 0
+        var safFallbackDirectories = 0
         var metadataReadMs = 0L
         var metadataBatchWallMs = 0L
         val found = mutableListOf<Map<String, Any>>()
@@ -683,29 +788,21 @@ class MainActivity : FlutterActivity() {
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
         val candidates = mutableListOf<ScanCandidate>()
-        val pendingDirectories = java.util.ArrayDeque<DocumentFile>()
-        pendingDirectories.addLast(root)
+        val pendingDirectories = java.util.ArrayDeque<Uri>()
+        pendingDirectories.addLast(treeUri)
 
         // Iterative breadth-first traversal avoids stack overflows on deeply nested
         // SD-card folders. A failed directory listing aborts the snapshot so that
         // an incomplete SAF traversal can never erase valid cached library entries.
         while (pendingDirectories.isNotEmpty()) {
-            val directory = pendingDirectories.removeFirst()
-            val directoryKey = directory.uri.normalizeScheme().toString()
+            val directoryUri = pendingDirectories.removeFirst()
+            val directoryKey = directoryUri.normalizeScheme().toString()
             if (!visitedDirectories.add(directoryKey)) continue
             directoriesVisited++
-            if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
-                val error = SecurityException("No se puede leer el directorio SAF: $directoryKey")
-                recordNativeDiagnostic("validateSafDirectory", error)
-                throw IllegalStateException(
-                    "No se pudo leer una carpeta de la biblioteca; se conservó la biblioteca anterior",
-                    error
-                )
-            }
 
             val listingStartedAt = android.os.SystemClock.elapsedRealtime()
-            val children = try {
-                directory.listFiles()
+            val (children, usedFallback) = try {
+                listSafChildren(treeUri, directoryUri)
             } catch (error: Exception) {
                 recordNativeDiagnostic("listSafDirectory", error)
                 throw IllegalStateException(
@@ -714,18 +811,24 @@ class MainActivity : FlutterActivity() {
                 )
             }
             directoryListingMs += android.os.SystemClock.elapsedRealtime() - listingStartedAt
+            safBatchQueries++
+            if (usedFallback) safFallbackDirectories++
 
-            for (file in children) {
-                if (file.isDirectory) {
-                    pendingDirectories.addLast(file)
+            for (child in children) {
+                if (child.isDirectory) {
+                    pendingDirectories.addLast(child.uri)
                     continue
                 }
-                val extension = AudioFilePolicy.extensionOf(file.name) ?: continue
-                if (!file.isFile || !AudioFilePolicy.isSupportedExtension(extension)) continue
-                val uri = file.uri.toString()
-                if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
+                val extension = AudioFilePolicy.extensionOf(child.name) ?: continue
+                if (!AudioFilePolicy.isSupportedExtension(extension)) continue
+                val uri = child.uri.toString()
+                if (!visitedFiles.add(child.uri.normalizeScheme().toString())) continue
                 audioFilesVisited++
-                candidates += ScanCandidate(file, extension, uri, cache[uri])
+                val file = DocumentFile.fromSingleUri(this, child.uri)
+                    ?: throw IllegalStateException("No se pudo abrir el archivo SAF: $uri")
+                candidates += ScanCandidate(
+                    file, extension, uri, child.modified, child.size, cache[uri]
+                )
             }
         }
 
@@ -737,10 +840,11 @@ class MainActivity : FlutterActivity() {
             val batchStartedAt = android.os.SystemClock.elapsedRealtime()
             val tasks = batch.map { candidate ->
                 java.util.concurrent.Callable {
-                    val statStartedAt = android.os.SystemClock.elapsedRealtime()
-                    val modified = candidate.file.lastModified()
-                    val size = candidate.file.length()
-                    val statDuration = android.os.SystemClock.elapsedRealtime() - statStartedAt
+                    // Modification time and size were already returned by the
+                    // directory's grouped DocumentsContract query.
+                    val modified = candidate.modified
+                    val size = candidate.size
+                    val statDuration = 0L
                     val old = candidate.cached
                     // Some SAF providers report 0 for size/lastModified. Those values
                     // cannot validate a cache entry, so metadata is read again.
@@ -847,6 +951,8 @@ class MainActivity : FlutterActivity() {
             put("metadataBatchSize", 12)
             put("directoryListingMs", directoryListingMs)
             put("fileStatMs", fileStatMs)
+            put("safBatchQueries", safBatchQueries)
+            put("safFallbackDirectories", safFallbackDirectories)
             put("metadataReadMs", metadataReadMs)
             put("metadataBatchWallMs", metadataBatchWallMs)
             put("returnedTracks", uniqueTracks.size)
