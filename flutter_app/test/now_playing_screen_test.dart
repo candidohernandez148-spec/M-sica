@@ -176,7 +176,10 @@ void main() {
 
     expect(find.text('A continuación'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.text('Una canción con un título suficientemente largo'));
+    // The same title also appears in the queue; target the now-playing title.
+    await tester.ensureVisible(
+      find.text('Una canción con un título suficientemente largo').first,
+    );
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
