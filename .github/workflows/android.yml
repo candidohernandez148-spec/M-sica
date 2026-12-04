@@ -93,6 +93,18 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: bash ../.github/scripts/run_flutter_test_suite.sh "Animación de carga" test/search_animation_test.dart
+      - name: Test Flutter - local SQLite library
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Persistencia SQLite de biblioteca" test/local_music_database_test.dart
+      - name: Test Flutter - native bridge
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Puente Flutter-Kotlin" test/native_bridge_test.dart
+      - name: Test Flutter - track model
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Modelo de pistas" test/track_model_test.dart
       - name: Test Flutter - temporary diagnostics
         if: always()
         timeout-minutes: 3
