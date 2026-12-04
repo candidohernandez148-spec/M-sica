@@ -219,6 +219,14 @@ void main() {
       for (var frame = 0; frame < 8; frame++) {
         await tester.pump(const Duration(milliseconds: 80));
       }
+      // Startup restores the cached SAF catalog asynchronously. Wait for the
+      // real library row instead of assuming database initialization finishes
+      // within two short frames on every CI runner.
+      for (var frame = 0;
+          frame < 40 && find.text('Canción de prueba').evaluate().isEmpty;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(find.text('Canción de prueba'), findsOneWidget);
 
       await tester.tap(find.text('Canción de prueba'));
