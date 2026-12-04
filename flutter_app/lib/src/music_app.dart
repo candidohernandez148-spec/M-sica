@@ -563,6 +563,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final uniqueQueue = deduplicatePlaybackQueue(queue, index);
     final boundedQueue = limitPlaybackQueue(uniqueQueue.items, uniqueQueue.index);
     final playbackQueue = boundedQueue.items;
+    if (playbackQueue.isEmpty) return;
     final startIndex = boundedQueue.index;
     final selected = playbackQueue[startIndex];
     final requestId = ++playRequestGeneration;
@@ -647,6 +648,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
   Future<void> addToQueue(MusicTrack track) async {
+    if (track.uri.isEmpty) return;
     if (currentQueue.isEmpty || playing == null) {
       await play(track);
       return;
