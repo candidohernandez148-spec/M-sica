@@ -35,11 +35,23 @@ class RustEngine {
       input.asTypedList(metadata.length).setAll(0, metadata);
       final length = find(input, metadata.length, nativeKey, output, 1024 * 1024);
       if (length <= 0 || length > 1024 * 1024) return null;
-      return utf8.decode(output.asTypedList(length), allowMalformed: true);
+      return utf8.decode(output.asTypedList(length), allowMalformed: true)
+          .replaceAll(r'\\n', '\n')
+          .replaceAll(r'\\r', '\r')
+          .replaceAll('\\r\\n', '\n')
+          .replaceAll('\\r', '\n');
     } finally {
       calloc.free(input);
       calloc.free(output);
       calloc.free(nativeKey);
     }
+  }
+
+  String? extractFlacLyrics(Uint8List metadata) {
+    for (final key in const ['LYRICS', 'UNSYNCEDLYRICS', 'UNSYNCED_LYRICS']) {
+      final value = extractFlacComment(metadata, key)?.trim();
+      if (value != null && value.isNotEmpty) return value;
+    }
+    return null;
   }
 }
