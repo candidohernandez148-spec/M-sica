@@ -18,6 +18,8 @@ class NativeBridge {
     'playbackSnapshot', () => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot'));
   static Future<Map<Object?, Object?>?> diagnosticsSnapshot() =>
       _channel.invokeMapMethod<Object?, Object?>('diagnosticsSnapshot');
+  static Future<void> clearDiagnostics() =>
+      _channel.invokeMethod<void>('clearDiagnostics');
 
   static Future<List<MusicTrack>> cachedLibrary() => DiagnosticsService.instance.measure(
     'cachedLibrary', () async {
