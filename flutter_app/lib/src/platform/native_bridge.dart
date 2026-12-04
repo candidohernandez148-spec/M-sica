@@ -16,6 +16,8 @@ class NativeBridge {
     'requestMediaPermission', () async => await _channel.invokeMethod<bool>('requestMediaPermission') ?? false);
   static Future<Map<Object?, Object?>?> playbackSnapshot() => DiagnosticsService.instance.measure(
     'playbackSnapshot', () => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot'));
+  static Future<Map<Object?, Object?>?> diagnosticsSnapshot() =>
+      _channel.invokeMapMethod<Object?, Object?>('diagnosticsSnapshot');
 
   static Future<List<MusicTrack>> cachedLibrary() => DiagnosticsService.instance.measure(
     'cachedLibrary', () async {
