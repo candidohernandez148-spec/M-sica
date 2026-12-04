@@ -72,6 +72,26 @@ void main() {
     expect(receivedQueue!.map((track) => track.title), ['Primera', 'Segunda']);
   });
 
+  testWidgets('Quitar una canción de una lista no afecta la biblioteca', (tester) async {
+    const track = MusicTrack(uri: 'content://track/remove', title: 'Conservar canción');
+    String? removedUri;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: LibraryScreen(
+      tracks: const [track], favorites: <String>{}, initialFilter: 'Listas',
+      playlists: const {'Mi lista': ['content://track/remove']},
+      onPlay: (_) {}, onChooseFolder: () {}, onFavorite: (_) {},
+      onCreatePlaylist: (_) {}, onAddToPlaylist: (_, __) {},
+      onPlayPlaylist: (_) {}, onLoadArtwork: (_) async => null,
+      onRemoveFromPlaylist: (_, item) => removedUri = item.uri,
+    ))));
+    await tester.tap(find.text('Mi lista'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Opciones de canción en lista'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar de esta lista'));
+    expect(removedUri, 'content://track/remove');
+    expect(find.text('Conservar canción'), findsOneWidget);
+  });
+
   testWidgets('La carátula de una colección se solicita una sola vez al reconstruir', (tester) async {
     var artworkLoads = 0;
     const track = MusicTrack(uri: 'content://track/artwork', title: 'Canción',
