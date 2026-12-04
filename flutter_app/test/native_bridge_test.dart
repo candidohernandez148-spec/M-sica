@@ -50,6 +50,12 @@ void main() {
     completer.complete('/tmp/shared-artwork.jpg');
     expect(await first, '/tmp/shared-artwork.jpg');
     expect(await second, '/tmp/shared-artwork.jpg');
+
+    // A later screen rebuild must reuse the completed path, not reopen the
+    // SAF document and decode the same embedded image again.
+    expect(await NativeBridge.loadArtwork('content://music/shared.flac'),
+        '/tmp/shared-artwork.jpg');
+    expect(artworkCalls, 1);
   });
 
   test('la cola nativa recibe título, artista y álbum para MediaSession', () async {
