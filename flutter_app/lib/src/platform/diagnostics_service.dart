@@ -75,7 +75,7 @@ class DiagnosticsService {
     } catch (_) {}
   }
 
-  Future<String> buildReport() async {
+  Future<String> buildReport({Map<Object?, Object?>? nativeDiagnostics}) async {
     await initialize();
     final durations = <String, List<int>>{};
     final errors = <Map<String, Object?>>[];
@@ -104,7 +104,13 @@ class DiagnosticsService {
       'appVersion': '2.0.0+2000',
       'platform': Platform.operatingSystem,
       'osVersion': Platform.operatingSystemVersion,
-      'device': Platform.localHostname,
+      'device': <String, Object?>{
+        'manufacturer': nativeDiagnostics?['manufacturer'] ?? 'No disponible',
+        'model': nativeDiagnostics?['model'] ?? 'No disponible',
+        'androidVersion': nativeDiagnostics?['androidVersion'] ?? Platform.operatingSystemVersion,
+        'sdkInt': nativeDiagnostics?['sdkInt'],
+      },
+      'nativeErrors': nativeDiagnostics?['events'] ?? const <Object?>[],
       'summaryByOperation': summary,
       'errorCount': errors.length,
       'errors': errors,
