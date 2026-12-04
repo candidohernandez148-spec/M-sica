@@ -118,6 +118,33 @@ class MusicaPlaybackService : MediaSessionService() {
                     persistPlaybackState()
                 }
             }
+            UPDATE_QUEUE -> {
+                val active = player ?: return super.onStartCommand(intent, flags, startId)
+                val uris = intent.getStringArrayListExtra("uris") ?: arrayListOf()
+                if (uris.isEmpty()) {
+                    active.pause()
+                    active.clearMediaItems()
+                } else {
+                    val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
+                    val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
+                    val albums = intent.getStringArrayListExtra("albums") ?: arrayListOf()
+                    val items = uris.mapIndexed { index, uri ->
+                        buildMediaItem(uri, titles.getOrNull(index) ?: "Música",
+                            artists.getOrNull(index) ?: "Artista desconocido",
+                            albums.getOrNull(index) ?: "Álbum desconocido")
+                    }
+                    val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
+                    active.shuffleModeEnabled = intent.getBooleanExtra("shuffleEnabled", false)
+                    active.repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
+                        .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+                    active.setMediaItems(items, startIndex,
+                        intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
+                    active.prepare()
+                    if (intent.getBooleanExtra("playWhenReady", false)) active.play() else active.pause()
+                    scheduleCurrentArtwork()
+                }
+                persistPlaybackState()
+            }
             PAUSE -> player?.pause()
             RESUME -> player?.play()
             NEXT -> player?.seekToNextMediaItem()
@@ -292,6 +319,7 @@ class MusicaPlaybackService : MediaSessionService() {
         private const val MAX_ARTWORK_EDGE = 320
         private const val MAX_NOTIFICATION_ARTWORK_BYTES = 256 * 1024
         const val PLAY = "com.musicaplayer.PLAY"
+        const val UPDATE_QUEUE = "com.musicaplayer.UPDATE_QUEUE"
         const val PAUSE = "com.musicaplayer.PAUSE"
         const val RESUME = "com.musicaplayer.RESUME"
         const val NEXT = "com.musicaplayer.NEXT"
