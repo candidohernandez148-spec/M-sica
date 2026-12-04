@@ -34,6 +34,10 @@ extensions.configure<ApplicationExtension> {
     }
 
     buildTypes {
+        configureEach {
+            // Resource shrinking requires code shrinking; keep both disabled for this local player.
+            isShrinkResources = false
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
