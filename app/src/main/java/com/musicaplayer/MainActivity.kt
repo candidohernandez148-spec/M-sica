@@ -969,6 +969,16 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                         ?: track.artist.takeIf { it.isNotBlank() })?.let(::openArtist)
                 },
                 onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
+                onOpenSection = { target ->
+                    pushNavigationState()
+                    activeTab = "Biblioteca"
+                    section = target
+                    selectedAlbum = null
+                    selectedArtist = null
+                    selectedGenre = null
+                    selectedComposer = null
+                    selectedFolder = null
+                },
                 onPlayPlaylist = { playlistTracks ->
                     val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
                     if (playable.isNotEmpty()) playTrack(playable.first(), playable)
