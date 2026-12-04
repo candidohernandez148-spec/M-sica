@@ -35,6 +35,27 @@ void main() {
     expect(laterSelection.items.last.uri, 'content://music/1299.flac');
   });
 
+  test('a track already in the queue is detected by its file URI', () {
+    final queued = track(12);
+    final queue = <MusicTrack>[track(1), queued, track(3)];
+
+    expect(playbackQueueIndexOf(queue, queued), 1);
+    expect(playbackQueueIndexOf(queue, track(12)), 1);
+    expect(playbackQueueIndexOf(queue, track(99)), -1);
+  });
+
+  test('different files with identical metadata remain distinct tracks', () {
+    final first = track(1);
+    final second = MusicTrack(
+      uri: 'content://sdcard/another-copy.flac',
+      title: first.title,
+      artist: first.artist,
+      album: first.album,
+    );
+
+    expect(playbackQueueIndexOf(<MusicTrack>[first], second), -1);
+  });
+
   test('empty playback queue remains empty', () {
     final result = limitPlaybackQueue(const <MusicTrack>[], 0);
     expect(result.items, isEmpty);
