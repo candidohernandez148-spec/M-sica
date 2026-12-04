@@ -17,11 +17,10 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 ## Principios y alcance
 
 - Biblioteca local limitada exclusivamente a la carpeta elegida por el usuario, incluida tarjeta SD cuando Android permite el acceso SAF; no se mezcla con otras ubicaciones.
-- Reproducción sin conexión; no se cargan archivos de audio a servidores.
+- Reproducción sin conexión; no se cargan archivos de audio a servidores y la aplicación no solicita permiso de Internet.
 - Formatos detectados por el escáner: FLAC, MP3, ALAC, WAV, OGG, OPUS, M4A, AAC y AIFF/AIF. Media3 utiliza los extractores y decodificadores disponibles en Android para FLAC, MP3, WAV, OGG/Vorbis, OPUS/Ogg, AAC y M4A con AAC. Se integra el decodificador FFmpeg de Media3 para ALAC dentro de M4A/MP4. Un extractor propio reproduce AIFF/AIF con PCM entero sin comprimir y AIFC PCM `NONE`, `twos` o `sowt`; no incluye códecs AIFC comprimidos. La detección no garantiza reproducción para archivos dañados o variantes no compatibles.
 - Sin cuentas, anuncios, streaming, descargas de música, listas M3U/M3U8 ni letras LRC externas.
 - En FLAC, las letras se leen desde comentarios Vorbis incrustados (`SYNCEDLYRICS`, `SYNCED LYRICS`, `LYRICS`, `UNSYNCEDLYRICS`). En MP3, el parser ID3v2 lee `USLT` y `SYLT`; las letras sincronizadas se convierten a marcas de tiempo LRC internas y se resaltan durante la reproducción. No se consultan fuentes externas ni se escanean archivos LRC separados. La compatibilidad se debe confirmar con muestras reales en CI y dispositivo.
-- Internet se reservará para funciones complementarias opcionales, nunca como requisito para reproducir música local.
 
 ## Arquitectura
 
