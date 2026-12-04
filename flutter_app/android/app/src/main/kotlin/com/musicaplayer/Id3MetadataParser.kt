@@ -23,10 +23,11 @@ internal object Id3MetadataParser {
         val tagSize = synchsafe(data, 6)
         if (tagSize < 0 || tagSize > MAX_TAG_BYTES || data.size < 10 + tagSize) return emptyMap()
 
+        if (major == 2 && flags and 0x40 != 0) return emptyMap() // compressed v2.2 tags
         val source = data.copyOfRange(10, 10 + tagSize)
         val body = if (flags and 0x80 != 0) removeUnsynchronization(source) else source
         var offset = 0
-        if (flags and 0x40 != 0 && body.size >= 4) {
+        if (major >= 3 && flags and 0x40 != 0 && body.size >= 4) {
             val extendedSize = if (major == 4) synchsafe(body, 0)
                 else ByteBuffer.wrap(body, 0, 4).order(ByteOrder.BIG_ENDIAN).int
             if (extendedSize > 0) offset = if (major == 4) extendedSize else 4 + extendedSize
