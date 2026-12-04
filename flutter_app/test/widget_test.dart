@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:musica/src/music_app.dart';
+import 'package:musica/src/data/local_music_database.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
@@ -13,6 +14,7 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  tearDown(() => LocalMusicDatabase.instance.close());
 
   testWidgets('Música muestra navegación principal', (tester) async {
     await tester.pumpWidget(const MusicaApp());
