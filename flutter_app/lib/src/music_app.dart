@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'models/track.dart';
@@ -28,7 +29,20 @@ class _ShellState extends State<_Shell> {
   List<String> recentUris = <String>[];
   List<MusicTrack> currentQueue = <MusicTrack>[];
   bool playingPlaylist = false;
-  @override void initState() { super.initState(); loadFavorites(); loadPlaylists(); loadRecent(); refresh(); }
+  Timer? playbackSyncTimer;
+  bool syncingPlayback = false;
+  @override void initState() {
+    super.initState();
+    loadFavorites();
+    loadPlaylists();
+    loadRecent();
+    refresh();
+    playbackSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) => syncPlaybackSnapshot());
+  }
+  @override void dispose() {
+    playbackSyncTimer?.cancel();
+    super.dispose();
+  }
   Future<void> loadFavorites() async {
     final saved = await NativeBridge.loadFavorites();
     if (mounted) setState(() => favorites = saved);
@@ -70,7 +84,60 @@ class _ShellState extends State<_Shell> {
       if (mounted) setState(() { hasFolder = true; tracks = cached; loading = false; });
       final latest = await NativeBridge.scan();
       if (mounted) setState(() { tracks = latest; hasFolder = true; });
+      await syncPlaybackSnapshot();
     } catch (_) { if (mounted) setState(() => loading = false); }
+  }
+
+  Future<void> syncPlaybackSnapshot() async {
+    if (syncingPlayback) return;
+    syncingPlayback = true;
+    try {
+      final snapshot = await NativeBridge.playbackSnapshot();
+      if (!mounted || snapshot == null) return;
+      final rawQueue = snapshot['queue'];
+      if (rawQueue is! List) return;
+      final savedQueue = rawQueue
+          .whereType<Map<Object?, Object?>>()
+          .map(MusicTrack.fromMap)
+          .where((track) => track.uri.isNotEmpty)
+          .toList();
+      if (savedQueue.isEmpty) return;
+
+      final rawIndex = snapshot['index'];
+      final index = ((rawIndex is num ? rawIndex.toInt() : 0))
+          .clamp(0, savedQueue.length - 1);
+      final queue = savedQueue.map((saved) {
+        for (final libraryTrack in tracks) {
+          if (libraryTrack.uri == saved.uri) return libraryTrack;
+        }
+        return saved;
+      }).toList();
+      final selected = queue[index];
+      final sameTrack = playing?.uri == selected.uri;
+      final nextPlaying = sameTrack ? playing! : selected;
+      final nextPaused = !(snapshot['playWhenReady'] as bool? ?? false);
+      final queueChanged = currentQueue.length != queue.length ||
+          currentQueue.asMap().entries.any((entry) =>
+              entry.key >= queue.length || entry.value.uri != queue[entry.key].uri);
+      if (!sameTrack || paused != nextPaused || queueChanged) {
+        setState(() {
+          playing = nextPlaying;
+          paused = nextPaused;
+          currentQueue = queue;
+          playingPlaylist = false;
+        });
+      }
+      if (!sameTrack && nextPlaying.artworkPath == null) {
+        final artwork = await NativeBridge.loadArtwork(selected.uri);
+        if (mounted && playing?.uri == selected.uri && artwork != null) {
+          setState(() => playing = selected.copyWithArtwork(artwork));
+        }
+      }
+    } catch (_) {
+      // A temporary native-channel failure must not interrupt the interface.
+    } finally {
+      syncingPlayback = false;
+    }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
   void openLibraryShortcut(String shortcut) {
@@ -100,10 +167,10 @@ class _ShellState extends State<_Shell> {
   }
   Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
-    if (playingPlaylist && currentQueue.isNotEmpty) {
+    if (currentQueue.isNotEmpty) {
       final current = currentQueue.indexWhere((t) => t.uri == playing!.uri);
       final next = current < 0 ? 0 : (current + offset + currentQueue.length) % currentQueue.length;
-      await playItems(currentQueue, next, playlist: true);
+      await playItems(currentQueue, next, playlist: playingPlaylist);
     } else {
       final current = tracks.indexWhere((t) => t.uri == playing!.uri);
       final next = current < 0 ? 0 : (current + offset + tracks.length) % tracks.length;
