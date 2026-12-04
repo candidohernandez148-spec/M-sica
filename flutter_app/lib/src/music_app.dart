@@ -206,6 +206,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool scanRequestedAgain = false;
   bool shuffleEnabled = false;
   int repeatMode = 0;
+  int _refreshGeneration = 0;
+  bool _firstLibraryContentRecorded = false;
+  final Stopwatch _appStartupWatch = Stopwatch()..start();
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -320,28 +323,52 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   }
 
   Future<void> refresh({bool forceScan = false}) async {
+    final generation = ++_refreshGeneration;
     final diagnosticsWatch = Stopwatch()..start();
+    DiagnosticsService.instance.record(
+      'started',
+      operation: 'libraryRefreshAttempt',
+      details: <String, Object?>{'generation': generation, 'forceScan': forceScan},
+    );
     try {
       final folder = await NativeBridge.hasFolder();
+      // A newer refresh (for example, immediately after the first folder
+      // selection) owns the UI. Never let an older startup response clear it.
+      if (!mounted || generation != _refreshGeneration) return;
       final folderDetails = folder ? await NativeBridge.folderInfo() : null;
+      if (!mounted || generation != _refreshGeneration) return;
       final selectedFolderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
       if (!folder) {
-        if (mounted) setState(() {
+        setState(() {
           hasFolder = false;
           folderName = 'Sin carpeta seleccionada';
           tracks = [];
           loading = false;
+          scanningLibrary = false;
         });
-        // Playback restoration is independent of folder discovery. Do not
-        // hold the initial refresh open while Android reads its session snapshot.
         unawaited(syncPlaybackSnapshot());
         return;
       }
       final cached = await NativeBridge.cachedLibrary();
-      if (mounted) setState(() { hasFolder = true; folderName = selectedFolderName; tracks = cached; loading = false; });
-      // Render the saved snapshot immediately. Start playback restoration and
-      // incremental SAF reconciliation together instead of serializing startup
-      // behind a playback-channel round trip.
+      if (!mounted || generation != _refreshGeneration) return;
+      setState(() {
+        hasFolder = true;
+        folderName = selectedFolderName;
+        tracks = cached;
+        loading = false;
+      });
+      if (!_firstLibraryContentRecorded && cached.isNotEmpty) {
+        _firstLibraryContentRecorded = true;
+        _appStartupWatch.stop();
+        DiagnosticsService.instance.record(
+          'completed',
+          operation: 'firstLibraryContentVisible',
+          durationMs: _appStartupWatch.elapsedMilliseconds,
+          details: <String, Object?>{'source': 'cache', 'trackCount': cached.length},
+        );
+      }
+      // The cached snapshot appears first; the SAF scan reconciles additions
+      // and modifications in the background without blocking the first frame.
       unawaited(syncPlaybackSnapshot());
       if (cached.isNotEmpty && !forceScan) {
         unawaited(scanLibraryIncrementally());
@@ -349,11 +376,18 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       }
       await scanLibraryIncrementally();
     } catch (error, stack) {
-      DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
-      if (mounted) setState(() => loading = false);
+      if (generation == _refreshGeneration) {
+        DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
+        if (mounted) setState(() => loading = false);
+      }
     } finally {
       diagnosticsWatch.stop();
-      DiagnosticsService.instance.record('completed', operation: 'refreshLibrary', durationMs: diagnosticsWatch.elapsedMilliseconds);
+      DiagnosticsService.instance.record(
+        'completed',
+        operation: 'refreshLibrary',
+        durationMs: diagnosticsWatch.elapsedMilliseconds,
+        details: <String, Object?>{'generation': generation, 'current': generation == _refreshGeneration},
+      );
     }
   }
 
@@ -377,6 +411,19 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
               hasFolder = true;
               loading = false;
             });
+            if (!_firstLibraryContentRecorded && latest.isNotEmpty) {
+              _firstLibraryContentRecorded = true;
+              if (_appStartupWatch.isRunning) _appStartupWatch.stop();
+              DiagnosticsService.instance.record(
+                'completed', operation: 'firstLibraryContentVisible',
+                durationMs: _appStartupWatch.elapsedMilliseconds,
+                details: <String, Object?>{'source': 'scan', 'trackCount': latest.length},
+              );
+            }
+            DiagnosticsService.instance.record(
+              'completed', operation: 'libraryScanResultsVisible',
+              details: <String, Object?>{'trackCount': latest.length},
+            );
           }
         } catch (error, stack) {
           DiagnosticsService.instance.captureError(
@@ -543,7 +590,15 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       DiagnosticsService.instance.record('completed', operation: 'syncPlaybackSnapshot', durationMs: diagnosticsWatch.elapsedMilliseconds);
     }
   }
-  Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(forceScan: true); }
+  Future<void> chooseFolder() async {
+    final watch = Stopwatch()..start();
+    final selected = await NativeBridge.chooseFolder();
+    DiagnosticsService.instance.record(
+      selected ? 'completed' : 'cancelled', operation: 'firstFolderSelection',
+      durationMs: watch.elapsedMilliseconds,
+    );
+    if (selected) await refresh(forceScan: true);
+  }
   void openHomeCollection(LibraryCollection collection, bool isArtist) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => CollectionDetailScreen(
@@ -932,13 +987,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final tracksByUri = <String, MusicTrack>{for (final track in tracks) track.uri: track};
     final recentTracks = recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: recentTracks, onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: recentTracks, scanningLibrary: scanningLibrary, onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
       SearchScreen(
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onAddToQueue: addToQueue,
         onLoadArtwork: loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
+      LibraryScreen(tracks: tracks, scanningLibrary: scanningLibrary, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
       SettingsScreen(
         hasFolder: hasFolder,
         folderLabel: folderName,
