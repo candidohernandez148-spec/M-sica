@@ -143,6 +143,38 @@ void main() {
     expect(await LocalMusicDatabase.instance.loadLibrary(), isEmpty);
   });
 
+  test('el caché SAF solo restaura formatos de audio admitidos', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'cachedLibrary') {
+        return <Object?>[
+          <String, Object?>{
+            'uri': 'content://music/song.flac',
+            'title': 'Canción',
+            'format': 'FLAC',
+          },
+          <String, Object?>{
+            'uri': 'content://music/cover.jpg',
+            'title': 'Carátula',
+            'format': 'jpg',
+          },
+          <String, Object?>{
+            'uri': 'content://music/video.mp4',
+            'title': 'Vídeo',
+            'format': 'mp4',
+          },
+        ];
+      }
+      return null;
+    });
+
+    final restored = await NativeBridge.cachedLibrary();
+
+    expect(restored, hasLength(1));
+    expect(restored.single.format, 'FLAC');
+    expect(restored.single.title, 'Canción');
+  });
+
   test('un caché SAF vacío no se sustituye por canciones SQLite antiguas', () async {
     await LocalMusicDatabase.instance.saveLibrary(const [
       MusicTrack(uri: 'content://old-folder/track.flac', title: 'Canción antigua'),
