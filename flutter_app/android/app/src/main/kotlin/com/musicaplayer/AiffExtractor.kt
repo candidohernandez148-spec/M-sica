@@ -54,7 +54,7 @@ internal class AiffExtractor : Extractor {
             input.resetPeekPosition()
             false
         }
-
+    }
 
     override fun init(output: ExtractorOutput) {
         this.output = output
