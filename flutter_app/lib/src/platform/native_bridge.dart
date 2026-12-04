@@ -9,6 +9,8 @@ class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
   static Future<bool> chooseFolder() async => await _channel.invokeMethod<bool>('chooseFolder') ?? false;
   static Future<bool> hasFolder() async => await _channel.invokeMethod<bool>('hasFolder') ?? false;
+  static Future<bool> requestMediaPermission() async =>
+      await _channel.invokeMethod<bool>('requestMediaPermission') ?? false;
   static Future<Map<Object?, Object?>?> playbackSnapshot() => _channel.invokeMapMethod<Object?, Object?>('playbackSnapshot');
 
   static Future<List<MusicTrack>> cachedLibrary() async {
