@@ -19,6 +19,7 @@ class NativeBridge {
     'artists': tracks.map((t) => t.artist).toList(),
     'index': startIndex,
   });
+  static Future<String?> loadArtwork(String uri) => _channel.invokeMethod<String>('loadArtwork', {'uri': uri});
   static Future<void> pause() => _channel.invokeMethod<void>('pause');
   static Future<void> resume() => _channel.invokeMethod<void>('resume');
   static Future<Set<String>> loadFavorites() async {
