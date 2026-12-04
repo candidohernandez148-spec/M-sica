@@ -22,8 +22,13 @@ class _ShellState extends State<_Shell> {
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
   @override void initState() { super.initState(); refresh(); }
   Future<void> refresh() async {
-    try { final folder = await NativeBridge.hasFolder(); final rows = folder ? await NativeBridge.scan() : <MusicTrack>[];
-      if (mounted) setState(() { hasFolder = folder; tracks = rows; loading = false; });
+    try {
+      final folder = await NativeBridge.hasFolder();
+      if (!folder) { if (mounted) setState(() { hasFolder = false; tracks = []; loading = false; }); return; }
+      final cached = await NativeBridge.cachedLibrary();
+      if (mounted) setState(() { hasFolder = true; tracks = cached; loading = false; });
+      final latest = await NativeBridge.scan();
+      if (mounted) setState(() { tracks = latest; hasFolder = true; });
     } catch (_) { if (mounted) setState(() => loading = false); }
   }
   Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(); }
