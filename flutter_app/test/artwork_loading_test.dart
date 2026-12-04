@@ -140,7 +140,8 @@ void main() {
         onLoadArtwork: (_) async => null,
       ),
     ));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Álbum desde Inicio'));
+    await tester.pump();
 
     await tester.tap(find.text('Álbum desde Inicio'));
     expect(openedCollection?.title, 'Álbum desde Inicio');
@@ -173,7 +174,8 @@ void main() {
         onLoadArtwork: (_) async => null,
       ),
     ));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Artista directo'));
+    await tester.pump();
 
     await tester.tap(find.text('Artista directo'));
     expect(openedCollection?.title, 'Artista directo');
