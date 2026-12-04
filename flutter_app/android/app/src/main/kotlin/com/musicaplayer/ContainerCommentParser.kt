@@ -142,12 +142,12 @@ internal object ContainerCommentParser {
     private fun toSyntheticFlac(comments: Map<String, String>): ByteArray? {
         val vendor = "Música metadata reader".toByteArray(Charsets.UTF_8)
         val entries = comments.map { (key, value) -> "${key.uppercase()}=$value".toByteArray(Charsets.UTF_8) }
+            .filter { it.size <= 256 * 1024 }
         val block = ByteArrayOutputStream()
         writeLe32(block, vendor.size)
         block.write(vendor)
         writeLe32(block, entries.size)
         for (entry in entries) {
-            if (entry.size > 256 * 1024) continue
             writeLe32(block, entry.size)
             block.write(entry)
         }
