@@ -46,6 +46,7 @@ void main() {
 
     expect(find.text('FLAC Lossless'), findsOneWidget);
     expect(find.text('MP3'), findsOneWidget);
+    await tester.ensureVisible(find.text('FLAC Lossless'));
     await tester.tap(find.text('FLAC Lossless'));
     expect(selected, 'FLAC Lossless');
   });
