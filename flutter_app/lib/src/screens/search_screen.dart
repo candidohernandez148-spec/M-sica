@@ -50,10 +50,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final compactWidth = MediaQuery.sizeOf(context).width < 380;
     final hasQuery = query.trim().isNotEmpty;
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(compactWidth ? 14 : 16),
         child: TextField(
           onChanged: (value) => setState(() => _search(value)),
           decoration: InputDecoration(
