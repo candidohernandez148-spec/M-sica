@@ -159,6 +159,8 @@ class _ShellState extends State<_Shell> {
       final sameTrack = playing?.uri == selected.uri;
       final nextPlaying = sameTrack ? playing! : selected;
       final nextPaused = !(snapshot['playWhenReady'] as bool? ?? false);
+      final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
+      final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
       final rawPosition = snapshot['positionMs'];
       final snapshotPosition = rawPosition is num
           ? rawPosition.toInt().clamp(
@@ -171,7 +173,7 @@ class _ShellState extends State<_Shell> {
       final queueChanged = currentQueue.length != queue.length ||
           currentQueue.asMap().entries.any((entry) =>
               entry.key >= queue.length || entry.value.uri != queue[entry.key].uri);
-      if (!sameTrack || paused != nextPaused || queueChanged || positionDrifted) {
+      if (!sameTrack || paused != nextPaused || queueChanged || positionDrifted || shuffleEnabled != nextShuffle || repeatMode != nextRepeat) {
         final nextRecentUris = !sameTrack
             ? <String>[
                 selected.uri,
@@ -183,6 +185,8 @@ class _ShellState extends State<_Shell> {
           paused = nextPaused;
           currentQueue = queue;
           playingPlaylist = false;
+          shuffleEnabled = nextShuffle;
+          repeatMode = nextRepeat;
           if (!sameTrack || nextPaused || positionDrifted) {
             positionMs = snapshotPosition ?? 0;
           }
