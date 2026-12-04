@@ -116,7 +116,11 @@ class NowPlayingScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: active ? Border.all(color: _accent.withValues(alpha: .24)) : null,
       ),
-      child: ListTile(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
         dense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
         leading: SizedBox(
@@ -181,6 +185,7 @@ class NowPlayingScreen extends StatelessWidget {
                 ],
               ),
         onTap: () => onPlayQueueItem(index),
+        ),
       ),
     );
   }
