@@ -27,17 +27,17 @@ void main() {
     expect(find.text('Privacidad'), findsOneWidget);
     expect(find.text('Diagnóstico'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Carpeta de música'));
+    await tester.scrollUntilVisible(find.text('Carpeta de música'), 280);
     await tester.tap(find.text('Carpeta de música'));
     expect(folderRequests, 1);
-    await tester.ensureVisible(find.text('Buscar canciones nuevas'));
+    await tester.scrollUntilVisible(find.text('Buscar canciones nuevas'), 280);
     await tester.tap(find.text('Buscar canciones nuevas'));
     expect(rescans, 1);
 
-    await tester.ensureVisible(find.byType(Switch).first);
+    await tester.scrollUntilVisible(find.byType(Switch).first, 280);
     await tester.tap(find.byType(Switch).first);
     expect(shuffle, isTrue);
-    await tester.ensureVisible(find.byTooltip('Cola'));
+    await tester.scrollUntilVisible(find.byTooltip('Cola'), 280);
     await tester.tap(find.byTooltip('Cola'));
     expect(repeat, 2);
   });
@@ -56,7 +56,7 @@ void main() {
       onRepeatChanged: (_) {},
     ))));
 
-    await tester.ensureVisible(find.text('Borrar historial de diagnóstico'));
+    await tester.scrollUntilVisible(find.text('Borrar historial de diagnóstico'), 280);
     await tester.tap(find.text('Borrar historial de diagnóstico'));
     await tester.pumpAndSettle();
     expect(cleared, 0);
