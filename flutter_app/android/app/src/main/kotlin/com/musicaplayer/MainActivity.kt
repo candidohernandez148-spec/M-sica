@@ -673,6 +673,82 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * Reads lightweight AIFF/AIFC chunk metadata without buffering the SSND audio data.
+     * ID3 chunks are delegated to the same bounded parser used for MP3 files.
+     */
+    private fun readAiffTags(file: DocumentFile): Map<String, String> {
+        return try {
+            contentResolver.openInputStream(file.uri)?.use { input ->
+                val form = ByteArray(12)
+                if (!readFullyOrFalse(input, form) ||
+                    !form.copyOfRange(0, 4).contentEquals("FORM".toByteArray()) ||
+                    (String(form, 8, 4, Charsets.US_ASCII) !in setOf("AIFF", "AIFC"))
+                ) return emptyMap()
+
+                val tags = linkedMapOf<String, String>()
+                while (true) {
+                    val header = ByteArray(8)
+                    if (!readFullyOrFalse(input, header)) break
+                    val chunk = String(header, 0, 4, Charsets.US_ASCII)
+                    val length = ((header[4].toLong() and 0xff) shl 24) or
+                        ((header[5].toLong() and 0xff) shl 16) or
+                        ((header[6].toLong() and 0xff) shl 8) or
+                        (header[7].toLong() and 0xff)
+                    if (length > 16L * 1024 * 1024) {
+                        skipFully(input, length + (length and 1L))
+                        continue
+                    }
+                    when (chunk) {
+                        "COMM" -> {
+                            if (length < 18L) {
+                                skipFully(input, length + (length and 1L))
+                                continue
+                            }
+                            val data = ByteArray(length.toInt())
+                            if (!readFullyOrFalse(input, data)) break
+                            val frames = ((data[2].toLong() and 0xff) shl 24) or
+                                ((data[3].toLong() and 0xff) shl 16) or
+                                ((data[4].toLong() and 0xff) shl 8) or
+                                (data[5].toLong() and 0xff)
+                            val exponent = (((data[8].toInt() and 0x7f) shl 8) or
+                                (data[9].toInt() and 0xff))
+                            val mantissa = java.math.BigInteger(1, data.copyOfRange(10, 18)).toDouble() /
+                                9.223372036854776E18
+                            val rate = if (exponent == 0) 0 else
+                                Math.scalb(mantissa, exponent - 16383).toInt()
+                            if (rate > 0) tags["DURATIONMS"] = (frames * 1000L / rate).toString()
+                        }
+                        "NAME", "AUTH", "ANNO", "(c) " -> {
+                            val data = ByteArray(length.toInt())
+                            if (!readFullyOrFalse(input, data)) break
+                            val value = data.toString(Charsets.ISO_8859_1)
+                                .trim('\u0000', ' ', '\r', '\n')
+                            if (value.isNotBlank()) tags[when (chunk) {
+                                "NAME" -> "TITLE"
+                                "AUTH" -> "ARTIST"
+                                "ANNO" -> "COMMENT"
+                                else -> "COPYRIGHT"
+                            }] = value
+                        }
+                        "ID3 " -> {
+                            val data = ByteArray(length.toInt())
+                            if (!readFullyOrFalse(input, data)) break
+                            tags.putAll(Id3MetadataParser.parse(data))
+                        }
+                        "SSND" -> break
+                        else -> skipFully(input, length)
+                    }
+                    if (chunk != "SSND" && length and 1L != 0L) skipFully(input, 1L)
+                }
+                tags
+            } ?: emptyMap()
+        } catch (error: Exception) {
+            recordNativeDiagnostic("readAiffTags", error)
+            emptyMap()
+        }
+    }
+
     private fun readMetadata(
         file: DocumentFile, extension: String, modified: Long, size: Long
     ): JSONObject? {
@@ -680,6 +756,7 @@ class MainActivity : FlutterActivity() {
         val embeddedTags = when (extension) {
             "flac" -> readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
             "mp3" -> readMp3Id3Tags(file)
+            "aif", "aiff" -> readAiffTags(file)
             else -> emptyMap()
         }
         return try {
@@ -693,13 +770,14 @@ class MainActivity : FlutterActivity() {
             val retrieverGenre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
             val retrieverAlbumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
             val retrieverTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+            val retrieverDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0
             JSONObject().apply {
                 put("uri", file.uri.toString())
                 put("title", tag("TITLE") ?: retrieverTitle
                     ?: file.name?.substringBeforeLast('.') ?: "Sin título")
                 put("artist", tag("ARTIST") ?: retrieverArtist ?: "Artista desconocido")
                 put("album", tag("ALBUM") ?: retrieverAlbum ?: "Álbum desconocido")
-                put("durationMs", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0)
+                put("durationMs", tag("DURATIONMS")?.toIntOrNull() ?: retrieverDuration)
                 put("format", extension)
                 put("year", tag("DATE", "YEAR", "ORIGINALDATE") ?: retrieverYear ?: "")
                 put("genre", tag("GENRE") ?: retrieverGenre ?: "")
