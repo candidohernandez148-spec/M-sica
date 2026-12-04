@@ -131,7 +131,7 @@ fun MusicaSettingsScreen(
         SettingsSection("Audio y reproducción") {
             SettingsAction(
                 title = "Audio y reproducción",
-                subtitle = "Ecualizador, temporizador y sincronización de letras",
+                subtitle = "Ecualizador, temporizador y velocidad de reproducción",
                 onClick = onOpenAudioSettings
             )
         }
