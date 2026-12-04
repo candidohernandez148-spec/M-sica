@@ -317,7 +317,7 @@ class _ShellState extends State<_Shell> {
   }
   void openLibraryShortcut(String shortcut) {
     final filter = switch (shortcut) {
-      'Favoritos' => 'Favoritos', 'Mixes locales' => 'Listas', 'Listas' => 'Listas',
+      'Favoritos' => 'Favoritos', 'Recientes' => 'Recientes', 'Mixes locales' => 'Listas', 'Listas' => 'Listas',
       'Álbumes' => 'Álbumes', 'Artistas' => 'Artistas', 'Géneros' => 'Géneros', _ => 'Todo',
     };
     setState(() { libraryFilter = filter; tab = 2; });
@@ -437,7 +437,7 @@ class _ShellState extends State<_Shell> {
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist),
       SettingsScreen(
         hasFolder: hasFolder,
         onChooseFolder: chooseFolder,
