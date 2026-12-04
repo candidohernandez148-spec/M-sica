@@ -62,6 +62,7 @@ fun MusicaHomeScreen(
     onPlayTrack: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
     onOpenArtist: (LocalMusicTrack) -> Unit,
     onOpenAlbum: (Pair<String, String>) -> Unit,
+    onOpenSection: (String) -> Unit,
     onPlayPlaylist: (List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -153,12 +154,12 @@ fun MusicaHomeScreen(
                                         .background(tint.copy(alpha = 0.22f))
                                         .clickable(role = Role.Button) {
                                             when (shortcut) {
-                                                "Favoritos" -> if (favoriteTracks.isNotEmpty()) onPlayPlaylist(favoriteTracks)
+                                                "Favoritos" -> onOpenSection("Favoritos")
                                                 "Mixes diarios" -> dailyPlaylists.firstOrNull()?.tracks?.let(onPlayPlaylist)
                                                 "Recientes" -> if (recentTracks.isNotEmpty()) onPlayPlaylist(recentTracks)
-                                                "Álbumes" -> quickAlbums.firstOrNull()?.let(onOpenAlbum)
-                                                "Artistas" -> tracks.firstOrNull()?.let(onOpenArtist)
-                                                else -> tracks.firstOrNull()?.let { onPlayTrack(it, tracks) }
+                                                "Álbumes" -> onOpenSection("Álbumes")
+                                                "Artistas" -> onOpenSection("Artistas")
+                                                else -> onOpenSection("Pistas")
                                             }
                                         }.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text(shortcut, color = MusicaColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
