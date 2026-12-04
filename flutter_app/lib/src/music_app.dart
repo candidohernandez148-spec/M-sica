@@ -15,6 +15,18 @@ import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/now_playing_screen.dart';
 
+List<MusicTrack> restoreQueueWithLibrary(
+  List<MusicTrack> savedQueue,
+  List<MusicTrack> library,
+) {
+  final libraryByUri = <String, MusicTrack>{
+    for (final track in library) track.uri: track,
+  };
+  return savedQueue
+      .map((saved) => libraryByUri[saved.uri] ?? saved)
+      .toList(growable: false);
+}
+
 ({List<MusicTrack> items, int index}) buildQueueForTrack(
   List<MusicTrack> library,
   MusicTrack selected, {
@@ -333,12 +345,9 @@ class _ShellState extends State<_Shell> {
       final rawIndex = snapshot['index'];
       final index = ((rawIndex is num ? rawIndex.toInt() : 0))
           .clamp(0, savedQueue.length - 1).toInt();
-      final queue = savedQueue.map((saved) {
-        for (final libraryTrack in tracks) {
-          if (libraryTrack.uri == saved.uri) return libraryTrack;
-        }
-        return saved;
-      }).toList();
+      // Resolve queue metadata in one pass. A nested queue × library scan
+      // becomes expensive when a large SD-card library is polled every 2 s.
+      final queue = restoreQueueWithLibrary(savedQueue, tracks);
       final selected = queue[index];
       final sameTrack = playing?.uri == selected.uri;
       final nextPlaying = sameTrack ? playing! : selected;
