@@ -149,7 +149,7 @@ class MainActivity : FlutterActivity() {
         return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val row = mutableMapOf<String, Any>()
-            listOf("uri", "title", "artist", "album", "format").forEach { key ->
+            listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist", "trackNumber").forEach { key ->
                 val value = item.optString(key, "")
                 if (value.isNotEmpty()) row[key] = value
             }
@@ -254,7 +254,11 @@ class MainActivity : FlutterActivity() {
                         "artist" to metadata.optString("artist", "Artista desconocido"),
                         "album" to metadata.optString("album", "Álbum desconocido"),
                         "durationMs" to metadata.optInt("durationMs", 0),
-                        "format" to extension
+                        "format" to extension,
+                        "year" to metadata.optString("year", ""),
+                        "genre" to metadata.optString("genre", ""),
+                        "albumArtist" to metadata.optString("albumArtist", ""),
+                        "trackNumber" to metadata.optInt("trackNumber", 0)
                     )
                 }
             }
@@ -281,6 +285,10 @@ class MainActivity : FlutterActivity() {
                     ?: "Álbum desconocido")
                 put("durationMs", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0)
                 put("format", extension)
+                put("year", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR) ?: "")
+                put("genre", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE) ?: "")
+                put("albumArtist", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST) ?: "")
+                put("trackNumber", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.toIntOrNull() ?: 0)
                 put("modified", modified)
                 put("size", size)
             }
