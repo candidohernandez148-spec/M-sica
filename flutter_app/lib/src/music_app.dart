@@ -137,6 +137,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Timer? positionTimer;
   int positionMs = 0;
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> positionNotifier = ValueNotifier<int>(0);
   bool syncingPlayback = false;
   bool scanningLibrary = false;
   bool scanRequestedAgain = false;
@@ -174,6 +175,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackSyncTimer?.cancel();
     positionTimer?.cancel();
     playbackRevision.dispose();
+    positionNotifier.dispose();
     super.dispose();
   }
   Future<void> loadFavorites() async {
@@ -352,6 +354,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             positionMs = 0;
             playingPlaylist = false;
           });
+          positionNotifier.value = 0;
           playbackRevision.value++;
         }
         return;
@@ -400,6 +403,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           }
           if (!sameTrack) recentUris = nextRecentUris;
         });
+        positionNotifier.value = positionMs;
         if (!sameTrack) await NativeBridge.saveRecentUris(nextRecentUris);
         playbackRevision.value++;
       }
@@ -450,6 +454,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final selected = queue[startIndex];
     await NativeBridge.playQueue(queue, startIndex);
     if (mounted) setState(() { playing = selected; paused = false; positionMs = 0; currentQueue = queue; currentQueueIndex = startIndex; playingPlaylist = playlist; recentUris = [selected.uri, ...recentUris.where((uri) => uri != selected.uri)].take(30).toList(); });
+    positionNotifier.value = 0;
     playbackRevision.value++;
     await NativeBridge.saveRecentUris(recentUris);
     final artwork = await NativeBridge.loadArtwork(selected.uri);
@@ -553,8 +558,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           Expanded(child: text.isEmpty
             ? const Center(child: Text('Este archivo no contiene letras incrustadas compatibles. Música no busca letras externas.'))
             : ValueListenableBuilder<int>(
-                valueListenable: playbackRevision,
-                builder: (context, _, child) {
+                valueListenable: positionNotifier,
+                builder: (context, currentPosition, child) {
                   final timestamp = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
                   final rows = <({int? timeMs, String text})>[];
                   for (final rawLine in text.split(RegExp(r'\r?\n'))) {
@@ -581,7 +586,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                   var active = -1;
                   for (var index = 0; index < rows.length; index++) {
                     final time = rows[index].timeMs;
-                    if (time != null && time <= positionMs) active = index;
+                    if (time != null && time <= currentPosition) active = index;
                   }
                   if (active >= 0 && active != lastAutoScrollIndex) {
                     lastAutoScrollIndex = active;
@@ -622,6 +627,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final duration = playing?.durationMs ?? 0;
     final target = value.clamp(0, duration > 0 ? duration : 0).toInt();
     if (mounted) setState(() => positionMs = target);
+    positionNotifier.value = target;
     playbackRevision.value++;
     await NativeBridge.seekTo(target);
   }
@@ -635,7 +641,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           final current = playing ?? track;
           return NowPlayingScreen(
             track: current, queue: currentQueue, currentQueueIndex: currentQueueIndex,
-            positionMs: positionMs, isPaused: paused,
+            positionMs: positionMs, positionListenable: positionNotifier, isPaused: paused,
             onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
             onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
             onFavorite: () => toggleFavorite(current),
@@ -738,12 +744,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                 ),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
               ValueListenableBuilder<int>(
-                valueListenable: playbackRevision,
-                builder: (context, _, child) {
+                valueListenable: positionNotifier,
+                builder: (context, currentPosition, child) {
                   final current = playing;
                   return LinearProgressIndicator(
                     value: current != null && current.durationMs > 0
-                        ? (positionMs / current.durationMs).clamp(0.0, 1.0)
+                        ? (currentPosition / current.durationMs).clamp(0.0, 1.0)
                         : null,
                     minHeight: 2,
                     backgroundColor: Colors.white12,
