@@ -654,6 +654,7 @@ class MainActivity : FlutterActivity() {
         var metadataReads = 0
         var metadataFailures = 0
         var directoryListingMs = 0L
+        var fileStatMs = 0L
         var metadataReadMs = 0L
         val found = mutableListOf<Map<String, Any>>()
         val visitedDirectories = mutableSetOf<String>()
@@ -703,8 +704,10 @@ class MainActivity : FlutterActivity() {
                 val uri = file.uri.toString()
                 if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
                 audioFilesVisited++
+                val fileStatStartedAt = android.os.SystemClock.elapsedRealtime()
                 val modified = file.lastModified()
                 val size = file.length()
+                fileStatMs += android.os.SystemClock.elapsedRealtime() - fileStatStartedAt
                 val old = cache[uri]
                 // Some SAF providers report 0 for size/lastModified. Those values
                 // cannot validate a cache entry, so metadata is read again.
@@ -787,6 +790,7 @@ class MainActivity : FlutterActivity() {
             put("metadataReads", metadataReads)
             put("metadataFailures", metadataFailures)
             put("directoryListingMs", directoryListingMs)
+            put("fileStatMs", fileStatMs)
             put("metadataReadMs", metadataReadMs)
             put("returnedTracks", uniqueTracks.size)
         }
