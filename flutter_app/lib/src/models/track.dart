@@ -1,3 +1,10 @@
+int _readInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? 0;
+  return 0;
+}
+
 class MusicTrack {
   const MusicTrack({required this.uri, required this.title, this.artist = 'Artista desconocido',
     this.album = 'Álbum desconocido', this.durationMs = 0, this.format = '',
@@ -12,8 +19,8 @@ class MusicTrack {
     uri: m['uri'] as String? ?? '', title: m['title'] as String? ?? 'Sin título',
     artist: m['artist'] as String? ?? 'Artista desconocido',
     album: m['album'] as String? ?? 'Álbum desconocido',
-    durationMs: (m['durationMs'] as num?)?.toInt() ?? int.tryParse(m['durationMs']?.toString() ?? '') ?? 0, format: m['format'] as String? ?? '',
+    durationMs: _readInt(m['durationMs']), format: m['format'] as String? ?? '',
     year: m['year'] as String? ?? '', genre: m['genre'] as String? ?? '',
-    albumArtist: m['albumArtist'] as String? ?? '', trackNumber: (m['trackNumber'] as num?)?.toInt() ?? int.tryParse(m['trackNumber']?.toString() ?? '') ?? 0,
+    albumArtist: m['albumArtist'] as String? ?? '', trackNumber: _readInt(m['trackNumber']),
   );
 }
