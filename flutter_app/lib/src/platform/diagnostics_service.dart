@@ -104,7 +104,7 @@ class DiagnosticsService {
     return const JsonEncoder.withIndent('  ').convert(<String, Object?>{
       'report': 'Música · diagnóstico temporal de pruebas',
       'generatedAt': DateTime.now().toIso8601String(),
-      'appVersion': '2.0.0+2000',
+      'appVersion': nativeDiagnostics?['appVersion'] ?? '2.0.0+2000',
       'platform': Platform.operatingSystem,
       'osVersion': Platform.operatingSystemVersion,
       'device': <String, Object?>{
