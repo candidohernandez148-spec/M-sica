@@ -142,7 +142,12 @@ void main() {
     expect(selectedShortcut, 'Álbumes');
 
     final artistsButton = find.byKey(const ValueKey('home-view-all-artists'));
-    await tester.ensureVisible(artistsButton);
+    // The artist section is outside the sliver's built range until we scroll.
+    await tester.scrollUntilVisible(
+      artistsButton,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(artistsButton);
     expect(selectedShortcut, 'Artistas');
