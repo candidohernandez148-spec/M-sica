@@ -29,6 +29,28 @@ void main() {
     await LocalMusicDatabase.instance.close();
   });
 
+  test('solicitudes simultáneas de la misma carátula comparten una sola carga nativa', () async {
+    var artworkCalls = 0;
+    final completer = Completer<String?>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'loadArtwork') {
+        artworkCalls++;
+        return completer.future;
+      }
+      return null;
+    });
+
+    final first = NativeBridge.loadArtwork('content://music/shared.flac');
+    final second = NativeBridge.loadArtwork('content://music/shared.flac');
+    await Future<void>.delayed(Duration.zero);
+    expect(artworkCalls, 1);
+
+    completer.complete('/tmp/shared-artwork.jpg');
+    expect(await first, '/tmp/shared-artwork.jpg');
+    expect(await second, '/tmp/shared-artwork.jpg');
+  });
+
   test('un caché SAF vacío no se sustituye por canciones SQLite antiguas', () async {
     await LocalMusicDatabase.instance.saveLibrary(const [
       MusicTrack(uri: 'content://old-folder/track.flac', title: 'Canción antigua'),
