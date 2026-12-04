@@ -470,7 +470,7 @@ class MainActivity : FlutterActivity() {
                             "year" to cursor.getString(yearColumn).orEmpty(),
                             "genre" to "",
                             "albumArtist" to "",
-                            "trackNumber" to rawTrack.substringBefore('/').toIntOrNull() ?: 0,
+                            ("trackNumber" to (rawTrack.substringBefore('/').toIntOrNull() ?: 0)),
                             "size" to cursor.getLong(sizeColumn).coerceAtLeast(0L)
                         )
                     }
