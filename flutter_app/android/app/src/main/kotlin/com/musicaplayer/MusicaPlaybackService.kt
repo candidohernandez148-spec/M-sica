@@ -146,6 +146,7 @@ class MusicaPlaybackService : MediaSessionService() {
                     ?: emptyList<String>()).take(MAX_QUEUE_TRACKS)
                 if (uris.isNotEmpty()) {
                     activePlaybackRequestId = intent.getStringExtra(EXTRA_REQUEST_ID)
+                    fallbackAttempts.clear()
                     writePlaybackStatus("buffering", null)
                     val titles = intent.getStringArrayListExtra("titles")
                         ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
@@ -250,6 +251,7 @@ class MusicaPlaybackService : MediaSessionService() {
         error: PlaybackException
     ): Boolean {
         val targetPlayer = activePlayer ?: return false
+        val requestId = activePlaybackRequestId ?: return false
         val item = targetPlayer.currentMediaItem ?: return false
         val sourceUri = item.localConfiguration?.uri?.toString() ?: return false
         if (!sourceUri.startsWith("content://") || !fallbackAttempts.add(sourceUri)) return false
@@ -285,7 +287,8 @@ class MusicaPlaybackService : MediaSessionService() {
                 }
                 handler.post {
                     val current = player ?: return@post
-                    if (current.currentMediaItemIndex != index ||
+                    if (activePlaybackRequestId != requestId ||
+                        current.currentMediaItemIndex != index ||
                         current.currentMediaItem?.localConfiguration?.uri?.toString() != sourceUri
                     ) return@post
                     val fallbackUri = android.net.Uri.fromFile(cachedFile).toString()
@@ -296,11 +299,13 @@ class MusicaPlaybackService : MediaSessionService() {
                 }
             } catch (fallbackError: Exception) {
                 handler.post {
-                    writePlaybackStatus(
-                        "error",
-                        "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
-                            (fallbackError.message ?: fallbackError.toString())
-                    )
+                    if (activePlaybackRequestId == requestId) {
+                        writePlaybackStatus(
+                            "error",
+                            "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
+                                (fallbackError.message ?: fallbackError.toString())
+                        )
+                    }
                     recordPlaybackDiagnostic("safPlaybackFallback", fallbackError)
                 }
             }
