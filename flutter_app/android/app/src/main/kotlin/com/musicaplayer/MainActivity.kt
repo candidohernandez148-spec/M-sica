@@ -429,7 +429,7 @@ class MainActivity : FlutterActivity() {
         val visitedDirectories = mutableSetOf<String>()
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
-        val extensions = setOf("flac", "wav", "ogg", "opus", "m4a", "aac", "aiff")
+        val extensions = setOf("flac", "mp3", "alac", "wav", "ogg", "opus", "m4a", "aac", "aiff")
 
         fun walk(directory: DocumentFile) {
             // SAF providers can expose the same directory through repeated document entries.
