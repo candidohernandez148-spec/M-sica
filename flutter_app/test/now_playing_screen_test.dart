@@ -234,4 +234,40 @@ void main() {
     expect(toggles, 1);
   });
 
+  testWidgets('la portada del reproductor carga la carátula si aún no está en caché',
+      (tester) async {
+    const track = MusicTrack(
+      uri: 'content://track/artwork-late',
+      title: 'Carátula pendiente',
+      artist: 'Artista',
+      durationMs: 180000,
+    );
+    var artworkRequests = 0;
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+      onLoadArtwork: (uri) async {
+        expect(uri, track.uri);
+        artworkRequests++;
+        return null;
+      },
+    )));
+    await tester.pumpAndSettle();
+    expect(artworkRequests, 1);
+    expect(tester.takeException(), isNull);
+  });
 }
