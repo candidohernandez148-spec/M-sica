@@ -104,4 +104,34 @@ void main() {
     expect(openedCollection?.title, 'Artista directo');
     expect(openedAsArtist, isTrue);
   });
+  testWidgets('Inicio ofrece acceso Ver todo para abrir la biblioteca filtrada',
+      (tester) async {
+    String? selectedShortcut;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Material(child: HomeScreen(
+        tracks: const [],
+        recentTracks: const [],
+        onPlay: (_) {},
+        onLibrary: () {},
+        onShortcut: (shortcut) => selectedShortcut = shortcut,
+        onOpenCollection: (_, __) {},
+        onLoadArtwork: (_) async => null,
+        loadCollections: (_) async => const [],
+      ))),
+    ));
+
+    await tester.pumpAndSettle();
+    final albumsButton = find.byKey(const ValueKey('home-view-all-albums'));
+    await tester.ensureVisible(albumsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(albumsButton);
+    expect(selectedShortcut, 'Álbumes');
+
+    final artistsButton = find.byKey(const ValueKey('home-view-all-artists'));
+    await tester.ensureVisible(artistsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(artistsButton);
+    expect(selectedShortcut, 'Artistas');
+  });
+
 }
