@@ -5,12 +5,13 @@ import '../data/local_music_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onLoadArtwork});
+    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onLibrary;
   final ValueChanged<String> onShortcut;
+  final void Function(LibraryCollection collection, bool isArtist) onOpenCollection;
   final Future<String?> Function(String uri) onLoadArtwork;
 
   @override
@@ -26,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ValueChanged<MusicTrack> get onPlay => widget.onPlay;
   VoidCallback get onLibrary => widget.onLibrary;
   ValueChanged<String> get onShortcut => widget.onShortcut;
+  void Function(LibraryCollection collection, bool isArtist) get onOpenCollection => widget.onOpenCollection;
   Future<String?> Function(String uri) get onLoadArtwork => widget.onLoadArtwork;
 
   @override
@@ -109,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (_, i) {
               final album = albums[i];
-              return SizedBox(width: 118, child: InkWell(onTap: () => onShortcut('Álbumes'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              return SizedBox(width: 118, child: InkWell(onTap: () => onOpenCollection(album, false), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _HomeArtwork(uri: album.tracks.first.uri, size: 118, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.album),
                 const SizedBox(height: 8), Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                 Text(album.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
@@ -131,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
             separatorBuilder: (_, __) => const SizedBox(width: 14),
             itemBuilder: (_, i) {
               final artist = artists[i];
-              return SizedBox(width: 104, child: InkWell(onTap: () => onShortcut('Artistas'), child: Column(children: [
+              return SizedBox(width: 104, child: InkWell(onTap: () => onOpenCollection(artist, true), child: Column(children: [
                 _HomeArtwork(uri: artist.tracks.first.uri, size: 82, isCircle: true, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.person),
                 const SizedBox(height: 8), Text(artist.title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
               ])));
