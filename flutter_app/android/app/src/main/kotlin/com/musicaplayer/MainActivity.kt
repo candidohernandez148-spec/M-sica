@@ -86,6 +86,17 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.error("scan_failed", error.message, null) }
                     }
                 }
+                "addToQueue" -> {
+                    val intent = Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.ADD_TO_QUEUE
+                        putExtra("uri", call.argument<String>("uri"))
+                        putExtra("title", call.argument<String>("title"))
+                        putExtra("artist", call.argument<String>("artist"))
+                        putExtra("album", call.argument<String>("album"))
+                    }
+                    startService(intent)
+                    result.success(null)
+                }
                 "updateQueue" -> {
                     val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
                     val intent = Intent(this, MusicaPlaybackService::class.java).apply {
