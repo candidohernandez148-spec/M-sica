@@ -105,11 +105,16 @@ internal object ContainerCommentParser {
                     skipFully(input, remaining)
                 }
                 if (remaining > 0) skipFully(input, remaining)
+            } else if (id == "id3 ") {
+                val data = ByteArray(size.toInt())
+                if (!readFully(input, data)) return null
+                comments.putAll(Id3MetadataParser.parse(data))
+            } else if (id == "data") {
+                return if (comments.isEmpty()) null else toSyntheticFlac(comments)
             } else {
                 skipFully(input, size)
             }
             if ((size and 1L) != 0L) skipFully(input, 1L)
-            if (comments.isNotEmpty() && id == "LIST") return toSyntheticFlac(comments)
         }
         return if (comments.isEmpty()) null else toSyntheticFlac(comments)
     }
