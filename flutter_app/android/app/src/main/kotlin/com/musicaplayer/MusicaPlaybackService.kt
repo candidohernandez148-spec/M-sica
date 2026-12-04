@@ -91,9 +91,9 @@ class MusicaPlaybackService : MediaSessionService() {
         try {
         when (intent?.action) {
             PLAY -> {
-                val uris = intent.getStringArrayListExtra("uris")
+                val uris = (intent.getStringArrayListExtra("uris")
                     ?: intent.dataString?.let { arrayListOf(it) }
-                    ?: emptyList<String>()
+                    ?: emptyList<String>()).take(MAX_QUEUE_TRACKS)
                 if (uris.isNotEmpty()) {
                     val titles = intent.getStringArrayListExtra("titles")
                         ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
