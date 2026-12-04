@@ -5,9 +5,10 @@ import '../data/local_music_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
+    this.scanningLibrary = false, required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
+  final bool scanningLibrary;
   final ValueChanged<MusicTrack> onPlay;
   final VoidCallback onLibrary;
   final ValueChanged<String> onShortcut;
@@ -143,10 +144,15 @@ class _HomeScreenState extends State<HomeScreen> {
             }));
         }),
       if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
-        const Icon(Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
-        const Text('Tu biblioteca está lista para comenzar'),
-        const Text('Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
-        TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
+        Icon(scanningLibrary ? Icons.sync_rounded : Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
+        Text(scanningLibrary ? 'Buscando tu música' : 'Tu biblioteca está lista para comenzar'),
+        Text(scanningLibrary
+          ? 'Estamos leyendo la carpeta seleccionada. Tus canciones aparecerán aquí al terminar.'
+          : 'Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
+        if (scanningLibrary) const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: LinearProgressIndicator(minHeight: 2),
+        ) else TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
       ]))),
     ]);
   }
