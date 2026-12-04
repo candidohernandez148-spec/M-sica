@@ -52,6 +52,26 @@ void main() {
     expect(await second, '/tmp/shared-artwork.jpg');
   });
 
+  test('la cola nativa recibe título, artista y álbum para MediaSession', () async {
+    MethodCall? received;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      received = call;
+      return null;
+    });
+
+    await NativeBridge.playQueue(const [
+      MusicTrack(uri: 'content://music/track.flac', title: 'Canción',
+        artist: 'Artista', album: 'Álbum local'),
+    ], 0);
+
+    expect(received?.method, 'playQueue');
+    final arguments = Map<Object?, Object?>.from(received!.arguments as Map);
+    expect(arguments['titles'], ['Canción']);
+    expect(arguments['artists'], ['Artista']);
+    expect(arguments['albums'], ['Álbum local']);
+  });
+
   test('un caché SAF vacío no se sustituye por canciones SQLite antiguas', () async {
     await LocalMusicDatabase.instance.saveLibrary(const [
       MusicTrack(uri: 'content://old-folder/track.flac', title: 'Canción antigua'),
