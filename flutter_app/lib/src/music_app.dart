@@ -264,7 +264,18 @@ class _ShellState extends State<_Shell> {
           .map(MusicTrack.fromMap)
           .where((track) => track.uri.isNotEmpty)
           .toList();
-      if (savedQueue.isEmpty) return;
+      final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
+      final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
+      if (savedQueue.isEmpty) {
+        if (shuffleEnabled != nextShuffle || repeatMode != nextRepeat) {
+          if (mounted) setState(() {
+            shuffleEnabled = nextShuffle;
+            repeatMode = nextRepeat;
+          });
+          playbackRevision.value++;
+        }
+        return;
+      }
 
       final rawIndex = snapshot['index'];
       final index = ((rawIndex is num ? rawIndex.toInt() : 0))
@@ -279,8 +290,6 @@ class _ShellState extends State<_Shell> {
       final sameTrack = playing?.uri == selected.uri;
       final nextPlaying = sameTrack ? playing! : selected;
       final nextPaused = !(snapshot['playWhenReady'] as bool? ?? false);
-      final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
-      final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
       final rawPosition = snapshot['positionMs'];
       final snapshotPosition = rawPosition is num
           ? rawPosition.toInt().clamp(
