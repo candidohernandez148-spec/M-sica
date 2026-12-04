@@ -48,10 +48,10 @@ class MusicTrack {
     isrc: m['isrc'] as String? ?? '', composer: m['composer'] as String? ?? '',
     lyricist: m['lyricist'] as String? ?? '', lyrics: m['lyrics'] as String? ?? '',
     comment: m['comment'] as String? ?? '', publisher: m['publisher'] as String? ?? '',
-    copyright: m['copyright'] as String? ?? '', trackTotal: m['trackTotal'] as String? ?? '',
-    discNumber: m['discNumber'] as String? ?? '', discTotal: m['discTotal'] as String? ?? '',
+    copyright: m['copyright'] as String? ?? '', trackTotal: (m['trackTotal'] ?? m['track_total']) as String? ?? '',
+    discNumber: (m['discNumber'] ?? m['disc_number']) as String? ?? '', discTotal: (m['discTotal'] ?? m['disc_total']) as String? ?? '',
     bpm: m['bpm'] as String? ?? '', label: m['label'] as String? ?? '',
-    catalogNumber: m['catalogNumber'] as String? ?? '', barcode: m['barcode'] as String? ?? '',
+    catalogNumber: (m['catalogNumber'] ?? m['catalog_number']) as String? ?? '', barcode: m['barcode'] as String? ?? '',
     tags: _readTags(m['tags'] ?? m['tags_json']),
   );
 }
