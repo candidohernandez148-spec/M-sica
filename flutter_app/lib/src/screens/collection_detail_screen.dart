@@ -52,6 +52,12 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   int _discNumber(MusicTrack track) =>
       int.tryParse(track.discNumber.split('/').first.trim()) ?? 1;
 
+  String _songCount(int count) =>
+      count == 1 ? '1 canción' : '$count canciones';
+
+  String _albumCountLabel(int count) =>
+      count == 1 ? '1 álbum' : '$count álbumes';
+
   List<MusicTrack> _orderedTracks() {
     final result = [...widget.tracks];
     result.sort((a, b) {
@@ -158,13 +164,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             if (widget.isArtist)
               Padding(
                 padding: const EdgeInsets.only(top: 5),
-                child: Text('$albumCount álbumes · ${ordered.length} canciones',
+                child: Text('${_albumCountLabel(albumCount)} · ${_songCount(ordered.length)}',
                     style: TextStyle(color: Colors.white.withValues(alpha: .68))),
               ),
             if (widget.isGenre)
               Padding(
                 padding: const EdgeInsets.only(top: 5),
-                child: Text('${ordered.length} canciones · Género local',
+                child: Text('${_songCount(ordered.length)} · Género local',
                     style: TextStyle(color: Colors.white.withValues(alpha: .68))),
               ),
             if (!widget.isArtist && !widget.isGenre)
@@ -217,7 +223,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 ),
                 title: Text(albumTitle, maxLines: 1,
                     overflow: TextOverflow.ellipsis),
-                subtitle: Text('${albumTracks.length} canciones' +
+                subtitle: Text('${_songCount(albumTracks.length)}' +
                     (album.year.isNotEmpty ? ' · ${album.year}' : '')),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push(
