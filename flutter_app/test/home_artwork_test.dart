@@ -46,4 +46,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(artworkLoads, 1);
   });
+  testWidgets('Inicio no desborda los carruseles en una pantalla compacta',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const recent = MusicTrack(
+      uri: 'content://music/compact',
+      title: 'Canción reciente',
+      artist: 'Artista local',
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HomeScreen(
+          tracks: const [recent],
+          recentTracks: const [recent],
+          onPlay: (_) {},
+          onLibrary: () {},
+          onShortcut: (_) {},
+          onOpenCollection: (_, __) {},
+          onLoadArtwork: (_) async => null,
+          loadCollections: (_) async => <LibraryCollection>[],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
