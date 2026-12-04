@@ -213,9 +213,11 @@ fun MusicaNowPlayingReference(
             Text(
                 "REPRODUCIENDO DESDE TU BIBLIOTECA",
                 color = MusicaColors.accent,
-                fontSize = 10.sp,
+                fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.8.sp
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.size(48.dp))
         }
