@@ -116,7 +116,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                         title: Text(track.title,
                             maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(track.artist,
+                        subtitle: Text([track.artist, if (track.album.isNotEmpty && track.album != 'Álbum desconocido') track.album].join(' · '),
                             maxLines: 1, overflow: TextOverflow.ellipsis),
                         onTap: () => widget.onPlay(track),
                       );
