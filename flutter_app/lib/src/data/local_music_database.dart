@@ -119,6 +119,27 @@ class LocalMusicDatabase {
         DELETE FROM tracks
         WHERE uri NOT IN (SELECT uri FROM scanned_track_uris)
       ''');
+      // Keep the normalized catalog in sync with the reconciled track set.
+      await txn.execute('''
+        DELETE FROM albums
+        WHERE NOT EXISTS (
+          SELECT 1 FROM tracks WHERE tracks.album_id = albums.id
+        )
+      ''');
+      await txn.execute('''
+        DELETE FROM artists
+        WHERE NOT EXISTS (
+          SELECT 1 FROM tracks WHERE tracks.artist_id = artists.id
+        ) AND NOT EXISTS (
+          SELECT 1 FROM albums WHERE albums.album_artist_id = artists.id
+        )
+      ''');
+      await txn.execute('''
+        DELETE FROM genres
+        WHERE NOT EXISTS (
+          SELECT 1 FROM tracks WHERE tracks.genre_id = genres.id
+        )
+      ''');
     });
   }
 
