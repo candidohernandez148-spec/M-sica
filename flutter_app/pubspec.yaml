@@ -1,0 +1,16 @@
+name: musica
+description: Reproductor de música local para Android.
+publish_to: none
+version: 2.0.0+2000
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  ffi: ^2.1.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
