@@ -53,8 +53,11 @@ void main() {
       ),
     ));
 
-    await pumpUntilFound(tester, find.text('Álbum desde Inicio'));
-    await tester.ensureVisible(find.text('Álbum desde Inicio'));
+    await tester.scrollUntilVisible(
+      find.text('Álbum desde Inicio'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Álbum desde Inicio'));
 
     expect(openedCollection?.title, 'Álbum desde Inicio');
@@ -96,8 +99,11 @@ void main() {
       ),
     ));
 
-    await pumpUntilFound(tester, find.text('Artista directo'));
-    await tester.ensureVisible(find.text('Artista directo'));
+    await tester.scrollUntilVisible(
+      find.text('Artista directo'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Artista directo'));
 
     expect(openedCollection?.title, 'Artista directo');
