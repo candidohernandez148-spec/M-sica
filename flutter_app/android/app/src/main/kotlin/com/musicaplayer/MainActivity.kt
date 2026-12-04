@@ -402,29 +402,56 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun deduplicateTracks(tracks: List<Map<String, Any>>): List<Map<String, Any>> {
-        val seenUris = mutableSetOf<String>()
-        val seenFingerprints = mutableSetOf<String>()
-        return tracks.filter { track ->
+        val indexByUri = HashMap<String, Int>()
+        val indexByFingerprint = HashMap<String, Int>()
+        val unique = mutableListOf<MutableMap<String, Any>>()
+        val placeholders = setOf(
+            "", "0", "sin título", "artista desconocido", "álbum desconocido"
+        )
+
+        fun mergeMetadata(target: MutableMap<String, Any>, incoming: Map<String, Any>) {
+            incoming.forEach { (key, value) ->
+                if (key == "uri") return@forEach
+                val current = target[key]?.toString()?.trim().orEmpty()
+                val next = value.toString().trim()
+                val currentIsPlaceholder = current.lowercase() in placeholders
+                val nextIsUseful = next.isNotEmpty() && next.lowercase() !in placeholders
+                if (current.isEmpty() || (currentIsPlaceholder && nextIsUseful)) {
+                    target[key] = value
+                }
+            }
+        }
+
+        tracks.forEach { track ->
             val uri = track["uri"]?.toString().orEmpty()
-            if (uri.isBlank() || !seenUris.add(uri)) return@filter false
+            if (uri.isBlank()) return@forEach
 
             val title = track["title"]?.toString().orEmpty().trim().lowercase()
             val artist = track["artist"]?.toString().orEmpty().trim().lowercase()
             val album = track["album"]?.toString().orEmpty().trim().lowercase()
             val format = track["format"]?.toString().orEmpty().trim().lowercase()
             val duration = (track["durationMs"] as? Number)?.toLong() ?: 0L
-            val size = (track["size"] as? Number)?.toLong() ?: 0L
-
-            // A stable file fingerprint catches the same media exposed once by
-            // MediaStore and again by the selected SAF tree, despite different URIs.
+            // Do not include file size: SAF providers may report 0 even when
+            // MediaStore reports the real size for the same physical audio file.
             val fingerprint = if (duration > 0L && title.isNotBlank()) {
-                listOf(title, artist, album, format, duration.toString(), size.toString())
-                    .joinToString("|")
+                listOf(title, artist, album, format, duration.toString()).joinToString("|")
             } else {
                 uri
             }
-            seenFingerprints.add(fingerprint)
+
+            val existingIndex = indexByUri[uri] ?: indexByFingerprint[fingerprint]
+            if (existingIndex != null) {
+                mergeMetadata(unique[existingIndex], track)
+                indexByUri[uri] = existingIndex
+                indexByFingerprint[fingerprint] = existingIndex
+            } else {
+                val newIndex = unique.size
+                unique += track.toMutableMap()
+                indexByUri[uri] = newIndex
+                indexByFingerprint[fingerprint] = newIndex
+            }
         }
+        return unique
     }
 
     private fun scanLibrarySources(): List<Map<String, Any>> {
