@@ -147,12 +147,16 @@ class _ExploreGrid extends StatelessWidget {
     final albums = tracks.map((track) => track.album).where((value) => value.isNotEmpty && value != 'Álbum desconocido').toSet().length;
     final artists = tracks.map((track) => track.artist).where((value) => value.isNotEmpty && value != 'Artista desconocido').toSet().length;
     final genres = tracks.map((track) => track.genre).where((value) => value.trim().isNotEmpty).toSet().length;
+    final flac = tracks.where((track) => track.format.toLowerCase() == 'flac').length;
+    final mp3 = tracks.where((track) => track.format.toLowerCase() == 'mp3').length;
     final categories = <(String, String, IconData, Color)>[
       ('Favoritos', '$favoritesCount canciones', Icons.favorite_rounded, const Color(0xFF754D69)),
       ('Álbumes', '$albums colecciones', Icons.album_rounded, const Color(0xFF485C78)),
       ('Artistas', '$artists artistas', Icons.person_rounded, const Color(0xFF66558A)),
       ('Géneros', '$genres géneros locales', Icons.graphic_eq_rounded, const Color(0xFF80634C)),
       ('Listas', 'Tus listas personales', Icons.queue_music_rounded, const Color(0xFF51566B)),
+      ('FLAC Lossless', '$flac pistas sin pérdida', Icons.graphic_eq_rounded, const Color(0xFF4B5D70)),
+      ('MP3', '$mp3 pistas', Icons.audiotrack_rounded, const Color(0xFF725A49)),
       ('Todo', tracks.length.toString() + ' canciones', Icons.library_music_rounded, const Color(0xFF555B70)),
     ];
     return ListView(
