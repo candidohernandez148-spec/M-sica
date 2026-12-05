@@ -155,7 +155,7 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final trackMenu = find.byIcon(Icons.more_vert).last;
+    final trackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/first'));
     await tester.ensureVisible(trackMenu);
     await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
@@ -177,7 +177,7 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final trackMenu = find.byIcon(Icons.more_vert).last;
+    final trackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/remove'));
     await tester.ensureVisible(trackMenu);
     await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
@@ -296,8 +296,12 @@ void main() {
         expect(find.text('Canción de prueba'), findsOneWidget);
         debugPrint('[mini-player] library row visible');
 
-        await tester.tap(find.text('Canción de prueba'));
-        debugPrint('[mini-player] track tap completed; waiting for native playQueue');
+        final libraryTrack = find.byKey(const ValueKey(
+          'library-track-content://track/instant-mini-player',
+        ));
+        await tester.ensureVisible(libraryTrack);
+        await tester.tap(libraryTrack);
+        debugPrint('[mini-player] library row tap completed; waiting for native playQueue');
         await playStarted.future.timeout(const Duration(seconds: 5));
         debugPrint('[mini-player] native playQueue started');
         await tester.pump();
