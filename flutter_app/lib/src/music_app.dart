@@ -109,7 +109,10 @@ List<MusicTrack> restoreQueueWithLibrary(
 }
 
 class MusicaApp extends StatelessWidget {
-  const MusicaApp({super.key});
+  const MusicaApp({super.key, this.initializeLocalState = true});
+  /// Allows navigation-only widget tests to render without opening SQLite or
+  /// restoring SAF/playback state. Production keeps this enabled by default.
+  final bool initializeLocalState;
   @override Widget build(BuildContext context) {
     const background = Color(0xFF090A0C);
     const surface = Color(0xFF15171B);
@@ -177,11 +180,15 @@ class MusicaApp extends StatelessWidget {
         sliderTheme: const SliderThemeData(trackHeight: 3, overlayShape: RoundSliderOverlayShape(overlayRadius: 16)),
         dividerTheme: const DividerThemeData(color: Color(0xFF292B31), thickness: .7, space: 1),
       ),
-      home: const _Shell(),
+      home: _Shell(initializeLocalState: initializeLocalState),
     );
   }
 }
-class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
+class _Shell extends StatefulWidget {
+  const _Shell({this.initializeLocalState = true});
+  final bool initializeLocalState;
+  @override State<_Shell> createState() => _ShellState();
+}
 class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   int tab = 0;
   final Set<int> _builtTabs = <int>{0};
@@ -243,7 +250,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         );
       },
     );
-    unawaited(initializeStartup());
+    if (widget.initializeLocalState) {
+      unawaited(initializeStartup());
+    } else {
+      // Navigation-only tests intentionally avoid persistence and SAF startup.
+      loading = false;
+    }
     playbackSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final current = playing;
