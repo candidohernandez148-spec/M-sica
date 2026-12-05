@@ -444,12 +444,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
       }
     },
     );
-    if (widget.onAddToQueue == null) return tile;
+    final canAddToQueue = widget.onAddToQueue != null;
+    final canRemoveFromPlaylist =
+        playlistName != null && widget.onRemoveFromPlaylist != null;
+    if (!canAddToQueue && !canRemoveFromPlaylist) return tile;
+
     return Dismissible(
       key: ValueKey('library-add-${playlistName ?? "library"}-${track.uri}'),
-      direction: DismissDirection.startToEnd,
-      confirmDismiss: (_) async {
-        widget.onAddToQueue?.call(track);
+      direction: canRemoveFromPlaylist && canAddToQueue
+          ? DismissDirection.horizontal
+          : canRemoveFromPlaylist
+              ? DismissDirection.endToStart
+              : DismissDirection.startToEnd,
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.endToStart) {
+          if (!canRemoveFromPlaylist) return false;
+          widget.onRemoveFromPlaylist!(playlistName, track);
+          return true;
+        }
+        if (direction == DismissDirection.startToEnd && canAddToQueue) {
+          widget.onAddToQueue!(track);
+        }
+        // Adding to the queue must never remove the row from its current list.
         return false;
       },
       background: Container(
@@ -466,6 +482,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
             Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8)),
             SizedBox(width: 8),
             Text('Añadir a A continuación', style: TextStyle(color: Color(0xFFB6A0E8), fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        alignment: Alignment.centerRight,
+        decoration: BoxDecoration(
+          color: const Color(0xFFE58DA8).withValues(alpha: .18),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text('Quitar de esta lista', style: TextStyle(color: Color(0xFFE58DA8), fontWeight: FontWeight.w700)),
+            SizedBox(width: 8),
+            Icon(Icons.playlist_remove_rounded, color: Color(0xFFE58DA8)),
           ],
         ),
       ),
