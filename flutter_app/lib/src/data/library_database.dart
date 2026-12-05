@@ -353,6 +353,55 @@ class LibraryDatabase {
         for (final row in existingRows)
           if (row['uri'] is String) row['uri'] as String: row,
       };
+
+      // Cache normalized entities for this scan. Large albums commonly repeat
+      // the same artist/album/genre hundreds of times.
+      final artistIds = <String, int>{};
+      final albumIds = <(String, int, String), int>{};
+      final genreIds = <String, int>{};
+
+      Future<int> artistIdFor(String rawName) async {
+        final name = rawName.trim().isEmpty ? 'Artista desconocido' : rawName.trim();
+        final key = name.toLowerCase();
+        final cached = artistIds[key];
+        if (cached != null) return cached;
+        final id = await _ensureArtist(txn, rawName);
+        artistIds[key] = id;
+        return id;
+      }
+
+      Future<int> albumIdFor(String rawTitle, int artistId, String rawYear) async {
+        final title = rawTitle.trim().isEmpty ? 'Álbum desconocido' : rawTitle.trim();
+        final year = rawYear.trim();
+        final key = (title.toLowerCase(), artistId, year);
+        final cached = albumIds[key];
+        if (cached != null) return cached;
+        final id = await _ensureAlbum(txn, rawTitle, artistId, rawYear);
+        albumIds[key] = id;
+        return id;
+      }
+
+      Future<int> genreIdFor(String rawName) async {
+        final name = rawName.trim().isEmpty ? 'Sin género' : rawName.trim();
+        final key = name.toLowerCase();
+        final cached = genreIds[key];
+        if (cached != null) return cached;
+        final id = await _ensureGenre(txn, rawName);
+        genreIds[key] = id;
+        return id;
+      }
+
+      // Mornye batches ingestion writes. Keep batches bounded so a large SD
+      // card scan does not create one enormous queue of pending SQL statements.
+      var trackBatch = txn.batch();
+      var pendingTrackWrites = 0;
+      Future<void> flushTrackBatch() async {
+        if (pendingTrackWrites == 0) return;
+        await trackBatch.commit(noResult: true);
+        trackBatch = txn.batch();
+        pendingTrackWrites = 0;
+      }
+
       for (final track in tracks) {
         if (track.uri.isEmpty) continue;
         final tagsJson = jsonEncode(track.tags);
@@ -390,16 +439,19 @@ class LibraryDatabase {
             previous['track_no'] == (track.trackNumber > 0 ? track.trackNumber : null) &&
             previous['disc_no'] == _leadingNumber(track.discNumber);
         if (unchanged) {
-          await txn.update('tracks', {'scan_gen': scanGeneration},
+          trackBatch.update('tracks', {'scan_gen': scanGeneration},
               where: 'uri = ?', whereArgs: [track.uri]);
+          pendingTrackWrites++;
+          if (pendingTrackWrites >= 500) await flushTrackBatch();
           continue;
         }
 
-        final artistId = await _ensureArtist(txn, track.artist);
-        final albumArtistId = await _ensureArtist(txn,
-            track.albumArtist.trim().isEmpty ? track.artist : track.albumArtist);
-        final albumId = await _ensureAlbum(txn, track.album, albumArtistId, track.year);
-        final genreId = await _ensureGenre(txn, track.genre);
+        final artistId = await artistIdFor(track.artist);
+        final albumArtistId = await artistIdFor(
+          track.albumArtist.trim().isEmpty ? track.artist : track.albumArtist,
+        );
+        final albumId = await albumIdFor(track.album, albumArtistId, track.year);
+        final genreId = await genreIdFor(track.genre);
         final trackValues = {
           'uri': track.uri, 'title': track.title, 'artist': track.artist,
           'album': track.album, 'duration_ms': track.durationMs,
@@ -422,12 +474,16 @@ class LibraryDatabase {
           'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
         };
         if (previous == null) {
-          await txn.insert('tracks', trackValues);
+          trackBatch.insert('tracks', trackValues);
         } else {
-          await txn.update('tracks', trackValues,
+          trackBatch.update('tracks', trackValues,
               where: 'uri = ?', whereArgs: [track.uri]);
         }
+        pendingTrackWrites++;
+        if (pendingTrackWrites >= 500) await flushTrackBatch();
       }
+      await flushTrackBatch();
+
       await txn.delete(
         'tracks',
         where: 'scan_gen <> ?',
