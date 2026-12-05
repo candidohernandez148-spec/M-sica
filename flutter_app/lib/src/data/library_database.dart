@@ -209,6 +209,14 @@ class LibraryDatabase {
           UPDATE tracks SET needs_rust = 1
           WHERE LOWER(format) IN ('flac', 'ogg', 'opus', 'wav')
         """);
+        await txn.execute("""
+          UPDATE tracks SET track_no = track_number
+          WHERE track_no IS NULL AND track_number > 0
+        """);
+        await txn.execute("""
+          UPDATE tracks SET disc_no = CAST(disc_number AS INTEGER)
+          WHERE disc_no IS NULL AND TRIM(disc_number) <> ''
+        """);
 
         final batch = txn.batch();
         for (final row in favorites) {
