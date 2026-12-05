@@ -1,7 +1,7 @@
 import 'package:objectbox/objectbox.dart';
 
 import 'objectbox_entities.dart';
-import 'objectbox.g.dart';
+import '../../../objectbox.g.dart';
 
 /// A deliberately small catalog adapter used only by the ObjectBox
 /// experiment. It is not wired into the app's production repository.

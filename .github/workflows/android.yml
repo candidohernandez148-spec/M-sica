@@ -95,6 +95,8 @@ jobs:
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           printf 'flutter.sdk=%s\\nsdk.dir=%s\\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
+      - name: Install ObjectBox native library for Linux tests
+        run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/objectbox/objectbox-dart/main/install.sh)"
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Test Flutter - navigation and library
