@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
 import '../models/track.dart';
+import 'sqlite_helpers.dart';
 
 /// SQLite persistence owned by Flutter. Android SAF URIs remain the stable
 /// identifiers; audio files themselves are never copied into the database.
@@ -11,13 +12,14 @@ class LibraryDatabase {
   static final LibraryDatabase instance = LibraryDatabase._();
   Database? _database;
   Future<Database>? _openingDatabase;
+  final _databaseInitializer = SingleFlightInitializer<Database>();
 
   Future<Database> get database {
     final current = _database;
     if (current != null) return Future<Database>.value(current);
     final pending = _openingDatabase;
     if (pending != null) return pending;
-    final opening = _openDatabase();
+    final opening = _databaseInitializer.getOrCreate(_openDatabase);
     _openingDatabase = opening;
     return opening;
   }
@@ -29,9 +31,16 @@ class LibraryDatabase {
       p.join(root, 'library.db'),
       version: 5,
       onConfigure: (db) async {
-        await db.rawQuery('PRAGMA journal_mode = WAL');
+        // Match Mornye's SQLite connection policy: wait briefly for a writer
+        // instead of failing immediately during concurrent startup/updates.
+        await db.rawQuery('PRAGMA busy_timeout = 5000');
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA recursive_triggers = ON');
+        await db.rawQuery('PRAGMA journal_mode = WAL');
+        // Keep write latency predictable and temporary sort/index work off
+        // the filesystem for the local music catalog.
+        await db.execute('PRAGMA synchronous = NORMAL');
+        await db.execute('PRAGMA temp_store = MEMORY');
       },
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
@@ -325,6 +334,8 @@ class LibraryDatabase {
 
     final current = _database;
     _database = null;
+    _openingDatabase = null;
+    _databaseInitializer.reset();
     if (current != null && current.isOpen) await current.close();
   }
 
