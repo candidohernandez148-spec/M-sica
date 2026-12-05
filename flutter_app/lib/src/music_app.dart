@@ -386,8 +386,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       details: <String, Object?>{'generation': generation, 'forceScan': forceScan},
     );
     try {
-      // Paint the last complete SQLite snapshot before making any SAF/MethodChannel
-      // calls. The persisted library is the immediate startup source of truth.
+      // Start folder validation immediately and independently of SQLite and
+      // playback restoration. SAF listing can therefore begin while the
+      // cached catalog is still being read.
+      unawaited(_refreshSelectedFolder(generation));
+
       final cached = await LibraryDatabase.instance.loadLibrary();
       if (!mounted || generation != _refreshGeneration) return;
       setState(() {
@@ -404,34 +407,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           details: <String, Object?>{'source': 'sqlite', 'trackCount': cached.length},
         );
       }
+      // Playback restoration is deliberately detached from folder discovery
+      // and the incremental scan. A slow MediaSession snapshot must not gate
+      // the local library or the first visible screen.
       unawaited(syncPlaybackSnapshot());
-
-      // Folder validation and the incremental SAF reconciliation happen only
-      // after the cached rows have already reached the first frame.
-      final folder = await NativeBridge.hasFolder();
-      if (!mounted || generation != _refreshGeneration) return;
-      if (!folder) {
-        setState(() {
-          hasFolder = false;
-          folderName = 'Sin carpeta seleccionada';
-          loading = false;
-          scanningLibrary = false;
-        });
-        return;
-      }
-
-      final folderDetails = await NativeBridge.folderInfo();
-      if (!mounted || generation != _refreshGeneration) return;
-      final selectedFolderName =
-          folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
-      setState(() {
-        hasFolder = true;
-        folderName = selectedFolderName;
-        loading = false;
-      });
-      // Always reconcile asynchronously. An empty first-run database is
-      // also a valid UI state while SAF discovers the selected folder.
-      unawaited(scanLibraryIncrementally());
     } catch (error, stack) {
       if (generation == _refreshGeneration) {
         DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
@@ -448,6 +427,35 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           'current': generation == _refreshGeneration,
         },
       );
+    }
+  }
+
+  Future<void> _refreshSelectedFolder(int generation) async {
+    try {
+      final folder = await NativeBridge.hasFolder();
+      if (!mounted || generation != _refreshGeneration) return;
+      if (!folder) {
+        setState(() {
+          hasFolder = false;
+          folderName = 'Sin carpeta seleccionada';
+          scanningLibrary = false;
+        });
+        return;
+      }
+
+      final folderDetails = await NativeBridge.folderInfo();
+      if (!mounted || generation != _refreshGeneration) return;
+      setState(() {
+        hasFolder = true;
+        folderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
+      });
+      unawaited(scanLibraryIncrementally());
+    } catch (error, stack) {
+      if (mounted && generation == _refreshGeneration) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'refresh_selected_folder',
+        );
+      }
     }
   }
 
