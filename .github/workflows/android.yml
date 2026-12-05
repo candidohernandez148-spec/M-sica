@@ -114,6 +114,10 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: bash ../.github/scripts/run_flutter_test_suite.sh "Caché de carátulas de Búsqueda" test/search_artwork_test.dart
+      - name: Test Flutter - complete library
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Biblioteca completa" test/library_all_tracks_test.dart
       - name: Test Flutter - playlists
         if: always()
         timeout-minutes: 3
