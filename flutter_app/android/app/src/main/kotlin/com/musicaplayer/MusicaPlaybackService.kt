@@ -569,12 +569,18 @@ class MusicaPlaybackService : MediaSessionService() {
             ?: return
         try {
             val saved = JSONObject(raw)
-            target.shuffleModeEnabled = saved.optBoolean("shuffleEnabled", false)
-            target.repeatMode = saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
-                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            val sessionPrefs = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
+            target.shuffleModeEnabled = sessionPrefs.getBoolean(
+                SHUFFLE_KEY, saved.optBoolean("shuffleEnabled", false)
+            )
+            target.repeatMode = sessionPrefs.getInt(
+                REPEAT_KEY, saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
+            ).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
             val queue = saved.optJSONArray("queue") ?: return
             if (queue.length() == 0) return
-            val savedIndex = saved.optInt("index", 0).coerceIn(0, queue.length() - 1)
+            val savedIndex = sessionPrefs.getInt(
+                INDEX_KEY, saved.optInt("index", 0)
+            ).coerceIn(0, queue.length() - 1)
             val startIndex = if (savedIndex >= MAX_QUEUE_TRACKS) savedIndex else 0
             val endIndex = minOf(queue.length(), startIndex + MAX_QUEUE_TRACKS)
             val items = (startIndex until endIndex).mapNotNull { index ->
@@ -590,8 +596,12 @@ class MusicaPlaybackService : MediaSessionService() {
             }
             if (items.isEmpty()) return
             val index = (savedIndex - startIndex).coerceIn(0, items.lastIndex)
-            val position = saved.optLong("positionMs", 0L).coerceAtLeast(0L)
-            val resume = saved.optBoolean("playWhenReady", false)
+            val position = sessionPrefs.getLong(
+                POSITION_KEY, saved.optLong("positionMs", 0L)
+            ).coerceAtLeast(0L)
+            val resume = sessionPrefs.getBoolean(
+                PLAY_WHEN_READY_KEY, saved.optBoolean("playWhenReady", false)
+            )
             target.setMediaItems(items, index, position)
             target.prepare()
             if (resume) {
