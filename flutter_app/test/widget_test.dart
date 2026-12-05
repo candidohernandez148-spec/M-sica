@@ -32,8 +32,25 @@ void main() {
     databaseFactory = databaseFactoryFfi;
     LibraryDatabase.useInMemoryDatabaseForTesting();
   });
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // MusicaApp subscribes to Android playback events during startup. Keep the
+    // event stream registered in widget tests even when no native player exists.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+      const EventChannel('com.musicaplayer/playback_events'),
+      MockStreamHandler.inline(
+        onListen: (arguments, events) {},
+        onCancel: (arguments) {},
+      ),
+    );
+  });
   tearDown(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+      const EventChannel('com.musicaplayer/playback_events'),
+      null,
+    );
     // Cancel the five-second diagnostics debounce and await its final write
     // before closing the database used by the widget tests.
     await DiagnosticsService.instance.flush();
