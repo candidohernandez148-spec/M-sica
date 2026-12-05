@@ -13,23 +13,20 @@ import 'package:musica/src/screens/collection_detail_screen.dart';
 
 const _nativeChannel = MethodChannel('com.musicaplayer/native');
 
-// sqflite_common_ffi performs real asynchronous I/O. WidgetTest's fake-async
-// clock does not advance that I/O, so let the real event loop drain before
-// pumping frames that depend on startup database reads.
+// Widget tests use the no-isolate FFI factory. The default FFI factory
+// delegates database work to another isolate, whose responses cannot be
+// driven reliably by WidgetTest's fake-async scheduler.
 Future<void> _pumpWithStartupIo(
   WidgetTester tester, [
   Duration duration = const Duration(milliseconds: 50),
 ]) async {
-  await tester.runAsync(
-    () => Future<void>.delayed(const Duration(milliseconds: 10)),
-  );
   await tester.pump(duration);
 }
 
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    databaseFactory = databaseFactoryFfiNoIsolate;
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() async {
@@ -263,7 +260,7 @@ void main() {
         // Seed the same durable row the startup cache is expected to paint.
         // Matching the SAF signature makes this test independent of metadata
         // extraction and isolates the mini-player's immediate local response.
-        await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary([
+        await LocalMusicDatabase.instance.saveLibrary([
           const MusicTrack(
             uri: 'content://track/instant-mini-player',
             title: 'Canción de prueba',
@@ -274,7 +271,7 @@ void main() {
             sizeBytes: 1024,
             lastModifiedMs: 1,
           ),
-        ]));
+        ]);
         await tester.pumpWidget(const MusicaApp());
         await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
         await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
@@ -401,9 +398,9 @@ void main() {
     });
 
     try {
-      await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary([
+      await LocalMusicDatabase.instance.saveLibrary([
         MusicTrack.fromMap(trackData),
-      ]));
+      ]);
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 30 && !scanStarted.isCompleted; frame++) {
         await _pumpWithStartupIo(tester);
@@ -481,7 +478,7 @@ void main() {
     });
 
     try {
-      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
+      await LocalMusicDatabase.instance.loadLibrary();
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 40 && !scanStarted.isCompleted; frame++) {
         await _pumpWithStartupIo(tester);
