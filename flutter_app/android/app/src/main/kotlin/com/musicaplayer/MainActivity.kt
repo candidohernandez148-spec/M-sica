@@ -67,7 +67,7 @@ class MainActivity : FlutterActivity() {
     private val scanExecutor = Executors.newSingleThreadExecutor()
     // SAF document providers can be slow. Process a small bounded batch of
     // file stats/metadata reads in parallel, without competing with artwork.
-    private val scanMetadataExecutor = Executors.newFixedThreadPool(4)
+    private val metadataExecutor = Executors.newFixedThreadPool(4)
     // Keep artwork work isolated from SAF scanning, with two bounded workers
     // so a burst of visible covers does not serialize every decode behind one
     // slow document provider. Each decode is downsampled before it is written.
@@ -166,7 +166,7 @@ class MainActivity : FlutterActivity() {
                             val tasks = uris.map { rawUri ->
                                 java.util.concurrent.Callable { readOneMetadata(rawUri) }
                             }
-                            val rows = scanMetadataExecutor.invokeAll(tasks).mapIndexed { index, future ->
+                            val rows = metadataExecutor.invokeAll(tasks).mapIndexed { index, future ->
                                 try { future.get() } catch (error: Exception) {
                                     mapOf(
                                         "uri" to uris[index],
@@ -207,7 +207,7 @@ class MainActivity : FlutterActivity() {
                     val format = call.argument<String>("format")?.lowercase()
                     if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav")) {
                         result.success(null)
-                    } else scanMetadataExecutor.execute {
+                    } else metadataExecutor.execute {
                         try {
                             val parsedUri = Uri.parse(uri)
                             if (!isSupportedAudioDocument(parsedUri, format)) {
@@ -235,7 +235,7 @@ class MainActivity : FlutterActivity() {
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
-                    else scanMetadataExecutor.execute {
+                    else metadataExecutor.execute {
                         try {
                             val metadata = readFlacMetadata(uri)
                             runOnUiThread { result.success(metadata) }
@@ -475,7 +475,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         scanExecutor.shutdownNow()
-        scanMetadataExecutor.shutdownNow()
+        metadataExecutor.shutdownNow()
         artworkExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -1172,7 +1172,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
-            val results = scanMetadataExecutor.invokeAll(tasks)
+            val results = metadataExecutor.invokeAll(tasks)
             metadataBatchWallMs += android.os.SystemClock.elapsedRealtime() - batchStartedAt
             for (resultIndex in results.indices) {
                 val candidate = batch[resultIndex]
