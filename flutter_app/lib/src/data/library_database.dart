@@ -633,14 +633,21 @@ class LibraryDatabase {
   Future<List<MusicTrack>> getTracksPage({
     int offset = 0,
     int limit = 200,
+    String? format,
   }) async {
     final db = await database;
+    final normalizedFormat = format?.trim().toLowerCase();
     final rows = await db.rawQuery('''
       SELECT * FROM tracks
+      ${normalizedFormat == null || normalizedFormat.isEmpty ? '' : 'WHERE LOWER(format) = ?'}
       ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE,
         disc_no, track_no, title COLLATE NOCASE, uri
       LIMIT ? OFFSET ?
-    ''', [limit.clamp(1, 500), offset < 0 ? 0 : offset]);
+    ''', [
+      if (normalizedFormat != null && normalizedFormat.isNotEmpty) normalizedFormat,
+      limit.clamp(1, 500),
+      offset < 0 ? 0 : offset,
+    ]);
     return rows.map((row) => MusicTrack.fromMap(row)).toList(growable: false);
   }
 
