@@ -113,6 +113,7 @@ class LibraryDatabase {
           await db.execute("ALTER TABLE tracks ADD COLUMN tags_json TEXT NOT NULL DEFAULT '{}'");
         }
         if (oldVersion < 5) {
+          await db.execute('DROP INDEX IF EXISTS idx_tracks_library');
           await _createLibraryIndexes(db);
         }
         if (oldVersion < 4) {
