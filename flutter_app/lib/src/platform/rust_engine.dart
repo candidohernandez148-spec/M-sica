@@ -134,13 +134,26 @@ class RustEngine {
 /// Runs the native parser on a worker isolate. RustEngine's DynamicLibrary
 /// bindings are initialized inside that isolate; no native pointer crosses
 /// isolate boundaries.
-Future<Map<String, String>> extractFlacTagsInBackground(
-  Uint8List metadata,
+Future<List<Map<String, String>>> extractFlacTagsBatchInBackground(
+  List<Uint8List> metadataBatch,
 ) {
-  if (metadata.isEmpty) return Future<Map<String, String>>.value({});
-  return Isolate.run<Map<String, String>>(() {
+  if (metadataBatch.isEmpty) {
+    return Future<List<Map<String, String>>>.value(
+      const <Map<String, String>>[],
+    );
+  }
+  // One worker isolate per bounded batch, not one new isolate per track.
+  return Isolate.run<List<Map<String, String>>>(() {
     final engine = RustEngine.instance;
-    if (!engine.available) return <String, String>{};
-    return engine.extractFlacTags(metadata);
+    if (!engine.available) {
+      return List<Map<String, String>>.filled(
+        metadataBatch.length,
+        const <String, String>{},
+        growable: false,
+      );
+    }
+    return metadataBatch
+        .map(engine.extractFlacTags)
+        .toList(growable: false);
   });
 }
