@@ -191,6 +191,66 @@ void main() {
     expect(saved.tags['CUSTOM_TAG'], 'Valor');
   });
 
+  test('FTS4 se mantiene sincronizado al insertar, actualizar y eliminar', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/fts', title: 'Northern Lights',
+          artist: 'Aurora', album: 'The Gods We Can Touch'),
+    ]);
+    final db = await database.database;
+    var matches = await db.rawQuery(
+      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
+      ['"Aurora"*'],
+    );
+    expect(matches.single['total'], 1);
+
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/fts', title: 'Southern Skies',
+          artist: 'Aurora', album: 'The Gods We Can Touch'),
+    ]);
+    matches = await db.rawQuery(
+      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
+      ['"Northern"*'],
+    );
+    expect(matches.single['total'], 0);
+    matches = await db.rawQuery(
+      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
+      ['"Southern"*'],
+    );
+    expect(matches.single['total'], 1);
+
+    await database.saveLibrary(const []);
+    matches = await db.rawQuery(
+      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
+      ['"Southern"*'],
+    );
+    expect(matches.single['total'], 0);
+  });
+
+  test('guarda tamaño, modificación, letra y generación de escaneo', () async {
+    final database = LocalMusicDatabase.instance;
+    const track = MusicTrack(
+      uri: 'content://music/state.flac',
+      title: 'Estado',
+      lyrics: 'Letra embebida',
+      format: 'flac',
+      sizeBytes: 123456,
+      lastModifiedMs: 1700000000000,
+      needsRust: true,
+    );
+    await database.saveLibrary(const [track]);
+    final db = await database.database;
+    final row = (await db.query('tracks', where: 'uri = ?', whereArgs: [track.uri])).single;
+    expect(row['size'], 123456);
+    expect(row['last_modified'], 1700000000000);
+    expect(row['has_lyrics'], 1);
+    expect(row['needs_rust'], 1);
+    expect(row['scan_gen'], 1);
+    await database.saveLibrary(const [track]);
+    final rescanned = (await db.query('tracks', where: 'uri = ?', whereArgs: [track.uri])).single;
+    expect(rescanned['scan_gen'], 2);
+  });
+
   test('busca canciones localmente por metadatos', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
