@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:musica/src/music_app.dart';
 import 'package:musica/src/data/local_music_database.dart';
-import 'package:musica/src/platform/diagnostics_service.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
@@ -48,6 +47,7 @@ void main() {
       const Duration(seconds: 5),
       onTimeout: () => throw TimeoutException('SQLite close timed out'),
     );
+    await Future<void>.delayed(Duration.zero);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_playbackEventsChannel, null);
   });
