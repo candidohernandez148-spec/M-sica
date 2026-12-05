@@ -192,7 +192,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
         : filter == 'Álbumes' || filter == 'Artistas' || filter == 'Géneros'
           ? _collectionList()
 
-          : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : filter == 'Recientes' ? 'Aún no hay reproducciones recientes' : 'No hay canciones'))
+          : visible.isEmpty
+              ? Center(
+                  child: _loadingPage && _usesPagedQuery
+                      ? const CircularProgressIndicator()
+                      : Text(filter == 'Favoritos'
+                          ? 'Aún no tienes favoritos'
+                          : filter == 'Recientes'
+                              ? 'Aún no hay reproducciones recientes'
+                              : 'No hay canciones'),
+                )
           : ListView.builder(
               controller: _usesPagedQuery ? _libraryScrollController : null,
               itemCount: visible.length + (_usesPagedQuery && (_hasMorePages || _loadingPage) ? 1 : 0),
