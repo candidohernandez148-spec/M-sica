@@ -154,6 +154,7 @@ class LibraryDatabase {
       // tests; production always retains the on-disk migration path.
       if (root != null) {
         await _migrateLegacyCollections(db, p.join(root, 'musica_library.db'));
+        await _refreshBackup(db);
       }
       _database = db;
       return db;
@@ -652,7 +653,7 @@ class LibraryDatabase {
     required Map<String, String> tags,
   }) async {
     final db = await database;
-    return db.transaction((txn) async {
+    final applied = await db.transaction((txn) async {
       final rows = await txn.query(
         'tracks',
         where: 'uri = ? AND size = ? AND last_modified = ? AND needs_rust = 1',
@@ -746,6 +747,8 @@ class LibraryDatabase {
       );
       return true;
     });
+    if (applied) await _refreshBackup(db);
+    return applied;
   }
 
   Future<void> markRustMetadataComplete({
@@ -760,6 +763,7 @@ class LibraryDatabase {
       where: 'uri = ? AND size = ? AND last_modified = ? AND needs_rust = 1',
       whereArgs: [uri, size, lastModified],
     );
+    await _refreshBackup(db);
   }
 
   /// Returns a stable, bounded page for the library list.

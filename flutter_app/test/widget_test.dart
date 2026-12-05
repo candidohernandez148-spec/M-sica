@@ -152,6 +152,12 @@ void main() {
       await tester.tap(find.text('Biblioteca').last);
       await tester.pump();
       expect(find.text('Tu biblioteca'), findsOneWidget);
+      // The paged catalog query starts when the Library tab is first visited.
+      // Drain real FFI I/O before disposing the widget tree so no sqflite lock
+      // timeout remains pending in Flutter's fake-async test clock.
+      for (var frame = 0; frame < 20; frame++) {
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
+      }
 
       await tester.tap(find.text('Inicio').last);
       await tester.pump();
