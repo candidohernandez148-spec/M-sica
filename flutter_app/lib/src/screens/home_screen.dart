@@ -5,11 +5,12 @@ import '../data/library_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    this.scanningLibrary = false, required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
+    this.scanningLibrary = false, required this.onPlay, this.onPlayQueue, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
   final bool scanningLibrary;
   final ValueChanged<MusicTrack> onPlay;
+  final void Function(List<MusicTrack>, int)? onPlayQueue;
   final VoidCallback onLibrary;
   final ValueChanged<String> onShortcut;
   final void Function(LibraryCollection collection, bool isArtist) onOpenCollection;
@@ -109,7 +110,14 @@ class _HomeScreenState extends State<HomeScreen> {
         itemCount: recentTracks.take(12).length, separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, i) {
           final track = recentTracks[i];
-          return SizedBox(width: 118, child: InkWell(onTap: () => onPlay(track), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return SizedBox(width: 118, child: InkWell(onTap: () {
+            final queue = recentTracks.take(12).toList(growable: false);
+            if (onPlayQueue != null) {
+              onPlayQueue!(queue, i);
+            } else {
+              onPlay(track);
+            }
+          }, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _HomeArtwork(uri: track.uri, size: 118, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.album),
             const SizedBox(height: 8), Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
