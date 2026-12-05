@@ -1,6 +1,7 @@
 package com.musicaplayer.feature.library
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,8 +27,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,15 +51,54 @@ fun MusicaAlbumDetailScreen(
     onBack: () -> Unit,
     onFavorite: (LocalMusicTrack) -> Unit,
     onPlay: (LocalMusicTrack) -> Unit,
+    onShuffle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coverTrack = tracks.firstOrNull()
+    val albumYear = tracks.firstNotNullOfOrNull { it.year?.takeIf(String::isNotBlank) }
     Column(modifier.fillMaxSize()) {
-        MusicaBackRow("Todos los álbumes", onBack = onBack)
-        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            Text(title, color = MusicaColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(artist, color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-        }
+        MusicaBackRow("Álbumes", onBack = onBack)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (coverTrack != null) {
+                        MusicaTrackArtwork(
+                            coverTrack.uri.toString(),
+                            Modifier.size(208.dp).clip(RoundedCornerShape(16.dp)),
+                            RoundedCornerShape(16.dp),
+                            maxDecodeDimension = 640
+                        )
+                    }
+                    Text("ÁLBUM", color = MusicaColors.accent, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp), textAlign = TextAlign.Center)
+                    Text(title, color = MusicaColors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
+                    Text(listOfNotNull(artist, albumYear, "${tracks.size} canciones").joinToString(" · "),
+                        color = MusicaColors.secondary, fontSize = 13.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onShuffle, enabled = tracks.isNotEmpty(), modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Default.Shuffle, contentDescription = "Reproducir álbum aleatoriamente",
+                                tint = MusicaColors.accent, modifier = Modifier.size(26.dp))
+                        }
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(MusicaColors.accent),
+                            contentAlignment = Alignment.Center) {
+                            IconButton(onClick = { tracks.firstOrNull()?.let(onPlay) }, enabled = tracks.isNotEmpty(),
+                                modifier = Modifier.fillMaxSize()) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir álbum",
+                                    tint = Color.White, modifier = Modifier.size(30.dp))
+                            }
+                        }
+                    }
+                }
+            }
             items(tracks, key = { it.uri.toString() }) { track ->
                 MusicaTrackRow(track, isFavorite = track.uri.toString() in favoriteUris, onFavorite = { onFavorite(track) }) {
                     onPlay(track)
@@ -66,15 +111,19 @@ fun MusicaAlbumDetailScreen(
 @Composable
 fun MusicaArtistDetailScreen(
     artistName: String,
+    tracks: List<LocalMusicTrack>,
     albums: List<Pair<Pair<String, String>, List<LocalMusicTrack>>>,
+    favoriteUris: Set<String>,
     onBack: () -> Unit,
+    onFavorite: (LocalMusicTrack) -> Unit,
+    onPlay: (LocalMusicTrack) -> Unit,
     onShuffle: () -> Unit,
     onOpenAlbum: (Pair<String, String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize()) {
         MusicaBackRow("Todos los artistas", onBack = onBack)
-        val representative = albums.firstOrNull()?.second?.firstOrNull()
+        val representative = albums.firstOrNull()?.second?.firstOrNull() ?: tracks.firstOrNull()
         MusicaGlassSurface(
             color = MusicaColors.surface,
             shape = RoundedCornerShape(22.dp),
@@ -91,11 +140,11 @@ fun MusicaArtistDetailScreen(
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text("ARTISTA", color = MusicaColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Text(artistName, color = MusicaColors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    Text("${albums.size} álbumes · ${albums.sumOf { it.second.size }} canciones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                    Text("${albums.size} álbumes · ${tracks.size} canciones", color = MusicaColors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                 }
             }
         }
-        if (albums.isNotEmpty()) {
+        if (tracks.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onShuffle) {
                     Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(18.dp))
@@ -103,12 +152,59 @@ fun MusicaArtistDetailScreen(
                 }
             }
         }
-        if (albums.isEmpty()) {
+        if (albums.isEmpty() && tracks.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Este artista todavía no tiene álbumes en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
+                Text("Este artista todavía no tiene canciones en la biblioteca.", color = MusicaColors.secondary, fontSize = 13.sp)
             }
         } else {
-            MusicaAlbumGrid(albums, onOpenAlbum, Modifier.weight(1f))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (albums.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Álbumes",
+                            color = MusicaColors.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+                        )
+                    }
+                    items(albums, key = { it.first.toString() }) { album ->
+                        val first = album.second.firstOrNull()
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { onOpenAlbum(album.first) }
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (first != null) {
+                                MusicaTrackArtwork(first.uri.toString(), Modifier.size(56.dp), RoundedCornerShape(12.dp), maxDecodeDimension = 320)
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(album.first.first, color = MusicaColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${album.second.size} canciones", color = MusicaColors.secondary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                if (tracks.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Canciones",
+                            color = MusicaColors.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                        )
+                    }
+                    items(tracks, key = { it.uri.toString() }) { track ->
+                        MusicaTrackRow(
+                            track,
+                            isFavorite = track.uri.toString() in favoriteUris,
+                            onFavorite = { onFavorite(track) }
+                        ) { onPlay(track) }
+                    }
+                }
+            }
         }
     }
 }

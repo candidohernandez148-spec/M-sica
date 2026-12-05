@@ -1,57 +1,190 @@
 name: Android APK
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
+concurrency:
+  group: musica-flutter-rust-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.app-version.outputs.name }}
+    defaults:
+      run:
+        working-directory: flutter_app
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Calculate app version from update count
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Show Flutter and Dart versions
+        run: |
+          flutter --version
+          dart --version
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install Android NDK and cargo-ndk
+        shell: bash
+        run: |
+          sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked
+      - name: Fetch official Media3 FFmpeg extension source
+        run: |
+          git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
+          # Keep the included Media3 build-logic toolchain aligned with the host app.
+          # Maven Central can rate-limit shared CI egress; use Google's public Central mirror first.
+          sed -i '1i pluginManagement { repositories { maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal(); google() } }' media3/build-logic-settings/settings.gradle.kts
+          sed -i \
+            -e 's/androidGradlePlugin = "9.0.1"/androidGradlePlugin = "9.3.1"/' \
+            -e 's/kotlinComposeCompiler = "2.2.0"/kotlinComposeCompiler = "2.4.20"/' \
+            -e 's/kotlinGradlePlugin = "2.2.0"/kotlinGradlePlugin = "2.4.20"/' \
+            media3/gradle/libs.versions.toml
+          grep -E 'androidGradlePlugin =|kotlinComposeCompiler =|kotlinGradlePlugin =' media3/gradle/libs.versions.toml
+          printf 'sdk.dir=%s\\n' "$ANDROID_HOME" > media3/local.properties
+          FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
+          git clone --depth 1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_MODULE_PATH/jni/ffmpeg"
+      - name: Build LGPL FFmpeg audio decoders for Android
+        timeout-minutes: 60
+        run: |
+          FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
+          bash "$FFMPEG_MODULE_PATH/jni/build_ffmpeg.sh" \
+            "$FFMPEG_MODULE_PATH" "$ANDROID_NDK_HOME" linux-x86_64 27 \
+            alac aac mp3 flac opus vorbis
+      - name: Set app version
         id: app-version
         shell: bash
         run: |
-          UPDATE_COUNT="$(git rev-list --count HEAD)"
-          VERSION_CODE="$((1000 + UPDATE_COUNT))"
-          VERSION_NAME="1.1.${UPDATE_COUNT}"
-          echo "APP_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
-          echo "APP_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
-          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Versión: ${VERSION_NAME} (versionCode ${VERSION_CODE})"
-
-      - name: Run unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
-
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # Build this PR against the currently published app version.
+            VERSION_CODE="1698"
+            VERSION_NAME="1.1.698"
+          else
+            # Preserve the repository's existing monotonic versioning for main releases.
+            UPDATE_COUNT="$(git rev-list --count HEAD)"
+            VERSION_CODE="$((1000 + UPDATE_COUNT))"
+            VERSION_NAME="1.1.${UPDATE_COUNT}"
+          fi
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "Versión de la aplicación: $VERSION_NAME (versionCode $VERSION_CODE)"
+      - name: Test Rust engine (debug)
+        run: cargo test --manifest-path rust/Cargo.toml
+      - name: Test Rust engine (release)
+        run: cargo test --release --manifest-path rust/Cargo.toml
+      - name: Build Rust Android libraries
+        run: cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release
+      - name: Install Flutter packages
+        run: |
+          flutter pub get
+          printf 'flutter.sdk=%s\\nsdk.dir=%s\\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
+      - name: Analyze Flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      # Cada suite corre por separado y guarda el log completo, diagnóstico y código de salida.
+      # if: always() permite recopilar resultados de todas las suites aunque alguna falle.
+      - name: Test Flutter - navigation and library
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación y biblioteca" test/widget_test.dart
+      - name: Test Flutter - Home artwork cache
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Caché de carátulas de Inicio" test/home_artwork_test.dart
+      - name: Test Flutter - Search artwork cache
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Caché de carátulas de Búsqueda" test/search_artwork_test.dart
+      - name: Test Flutter - Home album and artist navigation
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación a álbumes y artistas" test/home_collections_test.dart
+      - name: Test Flutter - artist and genre collection details
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Discografía y géneros locales" test/collection_detail_test.dart
+      - name: Test Flutter - player queue controls
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Cola y controles del reproductor" test/now_playing_screen_test.dart
+      - name: Test Flutter - loading animation
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Animación de carga" test/search_animation_test.dart
+      - name: Test Flutter - local SQLite library
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Persistencia SQLite de biblioteca" test/local_music_database_test.dart
+      - name: Test Flutter - native bridge
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Puente Flutter-Kotlin" test/native_bridge_test.dart
+      - name: Test Flutter - track model
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Modelo de pistas" test/track_model_test.dart
+      - name: Test Flutter - temporary diagnostics
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Informe temporal de diagnóstico" test/diagnostics_service_test.dart
+      - name: Test Flutter - settings screen
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Configuración de la aplicación" test/settings_screen_test.dart
+      - name: Upload complete Flutter test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Musica-flutter-test-diagnostics
+          path: ${{ runner.temp }}/flutter-test-reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Test Android Kotlin metadata parser
+        if: always()
+        timeout-minutes: 20
+        run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
+      # Pull requests validate compilation and tests without generating APK artifacts.
       - name: Build debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug
-
+        if: success()
+        run: flutter build apk --debug
       - name: Upload debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Musica-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-
+      # Pull requests also compile the optimized Flutter/Android release variant.
+      # It remains unsigned here; signing and publication stay restricted to main.
+      - name: Build unsigned release APK (pull request validation)
+        if: github.event_name == 'pull_request' && success()
+        run: flutter build apk --release
+      - name: Upload unsigned release validation APK
+        if: github.event_name == 'pull_request' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Musica-release-validation-unsigned
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
       - name: Decode release keystore
         if: github.event_name != 'pull_request'
         env:
@@ -60,45 +193,35 @@ jobs:
         shell: bash
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::Faltan KEYSTORE_BASE64 o KEYSTORE_PASSWORD. No se publicará un APK sin firmar."
+            echo "::error::Faltan los secretos de firma. No se publicará un APK sin firmar."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/musica-release84.jks"
-          test -s "$RUNNER_TEMP/musica-release84.jks"
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/musica-release84.jks" >> "$GITHUB_ENV"
-
-      - name: Build release APK
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/musica-release.jks"
+          test -s "$RUNNER_TEMP/musica-release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/musica-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:assembleRelease
-
-      - name: Verify and name signed release APK
+        run: flutter build apk --release
+      - name: Verify and rename release APK
         if: github.event_name != 'pull_request'
         shell: bash
         run: |
-          APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
-          APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          if [ ! -s "$APK_SOURCE" ]; then
-            echo "::error::No se generó el APK Release firmado esperado."
-            exit 1
-          fi
-          if [ -z "$APK_SIGNER" ]; then
-            echo "::error::No se encontró apksigner para verificar la firma."
-            exit 1
-          fi
-          "$APK_SIGNER" verify --verbose --print-certs "$APK_SOURCE"
-          cp "$APK_SOURCE" "app/build/outputs/apk/release/Musica-${APP_VERSION_NAME}-release.apk"
-
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -s "$APK"
+          "$SIGNER" verify --verbose --print-certs "$APK"
+          cp "$APK" "build/app/outputs/flutter-apk/Musica-$APP_VERSION_NAME-release.apk"
       - name: Upload signed release APK
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Musica-release-${{ steps.app-version.outputs.name }}
-          path: app/build/outputs/apk/release/Musica-${{ steps.app-version.outputs.name }}-release.apk
+          path: flutter_app/build/app/outputs/flutter-apk/Musica-${{ steps.app-version.outputs.name }}-release.apk
           if-no-files-found: error
-
   publish-release:
     name: Publish GitHub Release
     needs: build
@@ -107,53 +230,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download signed release APK
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: Musica-release-${{ needs.build.outputs.version }}
           path: dist
-
-      - name: Generate Spanish release information
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION_NAME: ${{ needs.build.outputs.version }}
-        shell: bash
-        run: |
-          TAG="$VERSION_NAME"
-          PREVIOUS_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name' | grep -vx "$TAG" | head -n 1 || true)"
-          if [ -n "$PREVIOUS_TAG" ]; then
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$TAG" \
-              -f target_commitish="$GITHUB_SHA" \
-              -f previous_tag_name="$PREVIOUS_TAG" \
-              --jq '.body' > generated-notes.md
-          else
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$TAG" \
-              -f target_commitish="$GITHUB_SHA" \
-              --jq '.body' > generated-notes.md
-          fi
-          {
-            printf '# Música %s\n\n' "$VERSION_NAME"
-            printf '## Información de la versión\n'
-            printf -- '- **Versión:** %s\n' "$VERSION_NAME"
-            printf -- '- **Plataforma:** Android 8.1 o superior (API 27+)\n'
-            printf -- '- **Formatos de biblioteca:** FLAC y MP3\n'
-            printf -- '- **Paquete:** `com.musicaplayer`\n'
-            printf -- '- **APK:** firmado para actualizar instalaciones existentes con el mismo certificado\n\n'
-            printf '## Cambios incluidos\n'
-            cat generated-notes.md
-            printf '\n\n## Instalación\n'
-            printf 'Descarga el archivo APK adjunto e instálalo. Para actualizar sin desinstalar, Android requiere que la versión instalada y esta publicación tengan el mismo certificado de firma.\n'
-          } > release-notes.md
-
-      - name: Publish APK and update notes
+      - name: Publish APK and Spanish release notes
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ github.token }}
           tag_name: ${{ needs.build.outputs.version }}
           name: Música v${{ needs.build.outputs.version }}
-          body_path: release-notes.md
+          body: |
+            ## Música · Nueva versión
+            - Aplicación Flutter con integración nativa Kotlin y motor Rust.
+            - Reproductor local Android basado en Media3.
+            - APK firmado para Android 8.1 o superior.
+            - La disponibilidad de funciones avanzadas se detalla en el README.
           files: dist/Musica-${{ needs.build.outputs.version }}-release.apk
           fail_on_unmatched_files: true
           overwrite_files: true

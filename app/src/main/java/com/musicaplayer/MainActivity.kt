@@ -140,6 +140,7 @@ import com.musicaplayer.feature.components.MusicaArtwork
 import com.musicaplayer.feature.components.MusicaTrackArtwork
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.feature.library.MusicaLibraryCategoriesScreen
+import com.musicaplayer.feature.library.MusicaLibraryFilterBar
 import com.musicaplayer.feature.library.MusicaAlbumGrid
 import com.musicaplayer.feature.library.MusicaArtistList
 import com.musicaplayer.feature.library.MusicaGenreList
@@ -175,6 +176,7 @@ private data class MusicNavigationSnapshot(
     val selectedComposer: String?,
     val selectedFolder: String?,
     val query: String,
+    val quickSearchFilter: String?,
     val showPlayer: Boolean
 )
 
@@ -290,6 +292,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
     var section by remember { mutableStateOf("Pistas") }
     var activeTab by remember { mutableStateOf("Inicio") }
     var query by remember { mutableStateOf("") }
+    var quickSearchFilter by remember { mutableStateOf<String?>(null) }
     val navigationHistory = remember { mutableStateListOf<MusicNavigationSnapshot>() }
     var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
@@ -453,6 +456,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 selectedComposer = selectedComposer,
                 selectedFolder = selectedFolder,
                 query = query,
+                quickSearchFilter = quickSearchFilter,
                 showPlayer = showPlayer
             )
         )
@@ -503,6 +507,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             selectedComposer = previous.selectedComposer
             selectedFolder = previous.selectedFolder
             query = previous.query
+            quickSearchFilter = previous.quickSearchFilter
             showPlayer = previous.showPlayer
             showQueue = false
             return true
@@ -782,30 +787,39 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         )
     }
 
-    val visibleTracks = remember(tracks, query, activeTab) {
+    val visibleTracks = remember(tracks, query, activeTab, favoriteUris, quickSearchFilter) {
         val normalizedQuery = if (activeTab == "Buscar") query.trim() else ""
-        if (normalizedQuery.isBlank()) {
-            tracks
-        } else {
-            tracks.asSequence()
-                .filter { track ->
-                    listOfNotNull(
-                        track.title, track.artist, track.album, track.albumArtist,
-                        track.genre, track.year, track.composer, track.lyricist,
-                        track.publisher, track.codec, track.lyrics
-                    ).any { value -> value.contains(normalizedQuery, ignoreCase = true) }
+        when {
+            quickSearchFilter.equals("Favoritos", ignoreCase = true) ->
+                tracks.filter { it.uri.toString() in favoriteUris }
+            quickSearchFilter.equals("FLAC", ignoreCase = true) ->
+                tracks.filter { track ->
+                    track.codec?.contains("flac", ignoreCase = true) == true ||
+                        track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("flac", true)
                 }
-                .sortedWith(
-                    compareBy<LocalMusicTrack> {
-                        when {
-                            it.title.startsWith(normalizedQuery, ignoreCase = true) -> 0
-                            it.artist.startsWith(normalizedQuery, ignoreCase = true) -> 1
-                            it.album.startsWith(normalizedQuery, ignoreCase = true) -> 2
-                            else -> 3
-                        }
-                    }.thenBy { it.title.lowercase() }
-                )
-                .toList()
+            quickSearchFilter.equals("MP3", ignoreCase = true) ->
+                tracks.filter { track ->
+                    track.codec?.contains("mp3", ignoreCase = true) == true ||
+                        track.uri.toString().substringBefore('?').substringAfterLast('.', "").equals("mp3", true)
+                }
+            quickSearchFilter != null ->
+                tracks.filter { it.genre?.trim()?.equals(quickSearchFilter, ignoreCase = true) == true }
+            normalizedQuery.isBlank() -> tracks
+            else -> tracks.asSequence()
+                .filter { track ->
+                    listOfNotNull(track.title, track.artist, track.album, track.albumArtist,
+                        track.genre, track.year, track.composer, track.lyricist,
+                        track.publisher, track.codec, track.lyrics)
+                        .any { value -> value.contains(normalizedQuery, ignoreCase = true) }
+                }
+                .sortedWith(compareBy<LocalMusicTrack> {
+                    when {
+                        it.title.startsWith(normalizedQuery, ignoreCase = true) -> 0
+                        it.artist.startsWith(normalizedQuery, ignoreCase = true) -> 1
+                        it.album.startsWith(normalizedQuery, ignoreCase = true) -> 2
+                        else -> 3
+                    }
+                }.thenBy { it.title.lowercase() }).toList()
         }
     }
     val albums = remember(visibleTracks) {
@@ -820,14 +834,18 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         visibleTracks.groupBy { it.genre?.trim()?.takeIf { value -> value.isNotEmpty() } ?: "Sin género" }
             .entries.sortedBy { it.key.lowercase() }
     }
-    val artistAlbums = remember(tracks, selectedArtist) {
+    val selectedArtistTracks = remember(tracks, selectedArtist) {
         selectedArtist?.let { artistName ->
             tracks.filter {
                 (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist)
                     .equals(artistName, ignoreCase = true)
-            }.groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
-                .entries.sortedBy { it.key.first.lowercase() }
+            }
         }.orEmpty()
+    }
+    val artistAlbums = remember(selectedArtistTracks) {
+        selectedArtistTracks.filter { it.album.isNotBlank() }
+            .groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
+            .entries.sortedBy { it.key.first.lowercase() }
     }
     val folders = remember(visibleTracks) {
         visibleTracks.groupBy { it.folderPath }.entries.sortedBy { it.key.lowercase() }
@@ -876,7 +894,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(160))
     ) {
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(MusicaColors.accentSurface, MusicaColors.background, MusicaColors.background))).statusBarsPadding().navigationBarsPadding().imePadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedComposer, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(MusicaColors.accentSurface, MusicaColors.background, MusicaColors.background))).statusBarsPadding().imePadding().edgeSwipeToBack(navigationHistory.size to Triple(activeTab, section, listOf(selectedAlbum, selectedArtist, selectedGenre, selectedComposer, selectedFolder))) { navigateBack() }.hazeSource(hazeState).padding(horizontal = if (activeTab == "Buscar") 16.dp else 20.dp).padding(top = if (activeTab == "Buscar") 8.dp else 0.dp)) {
         if (!showSettingsScreen) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
@@ -914,7 +932,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             }
         }
         if (!showSettingsScreen && tracks.isNotEmpty() && activeTab == "Buscar") {
-            MusicaSearchField(query = query, onQueryChange = { query = it }, focusRequester = searchFocusRequester)
+            MusicaSearchField(query = query, onQueryChange = { query = it; quickSearchFilter = null }, focusRequester = searchFocusRequester)
             LaunchedEffect(Unit) {
                 searchFocusRequester.requestFocus()
                 keyboardController?.show()
@@ -960,6 +978,17 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     (track.albumArtist?.takeIf { it.isNotBlank() }
                         ?: track.artist.takeIf { it.isNotBlank() })?.let(::openArtist)
                 },
+                onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
+                onOpenSection = { target ->
+                    pushNavigationState()
+                    activeTab = "Biblioteca"
+                    section = target
+                    selectedAlbum = null
+                    selectedArtist = null
+                    selectedGenre = null
+                    selectedComposer = null
+                    selectedFolder = null
+                },
                 onPlayPlaylist = { playlistTracks ->
                     val playable = playlistTracks.filter { track -> track.uri in trackUriSet }
                     if (playable.isNotEmpty()) playTrack(playable.first(), playable)
@@ -1002,14 +1031,19 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     toggleFavorite(track)
                 },
                 onPlay = { playTrack(it, selectedAlbumTracks) },
+                onShuffle = { shuffleTracks(selectedAlbumTracks) },
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedArtist != null) {
             MusicaArtistDetailScreen(
                 artistName = selectedArtist!!,
+                tracks = selectedArtistTracks,
                 albums = artistAlbums.map { it.key to it.value },
+                favoriteUris = favoriteUris,
                 onBack = { navigateBack() },
-                onShuffle = { shuffleTracks(artistAlbums.flatMap { it.value }) },
+                onFavorite = { toggleFavorite(it) },
+                onPlay = { playTrack(it, selectedArtistTracks) },
+                onShuffle = { shuffleTracks(selectedArtistTracks) },
                 onOpenAlbum = { album -> pushNavigationState(); selectedAlbum = album },
                 modifier = Modifier.weight(1f)
             )
@@ -1051,7 +1085,15 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 onPlay = { playTrack(it, selectedGenreTracks) },
                 modifier = Modifier.weight(1f)
             )
-        } else when (section) {
+        } else {
+        if (activeTab == "Biblioteca" && selectedAlbum == null && selectedArtist == null &&
+            selectedGenre == null && selectedComposer == null && selectedFolder == null) {
+            MusicaLibraryFilterBar(
+                selectedSection = section,
+                onSelectSection = { target -> pushNavigationState(); section = target }
+            )
+        }
+        when (section) {
             "Biblioteca" -> MusicaLibraryCategoriesScreen(
                 onOpenCategory = { target ->
                     pushNavigationState()
@@ -1089,18 +1131,6 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     }
                 },
                 onPlay = { playTrack(it, favoriteTracks) },
-                modifier = Modifier.weight(1f)
-            )
-            "Metadatos" -> MusicaMetadataListScreen(
-                tracks = visibleTracks,
-                onEdit = { track ->
-                    editingTrack = track
-                    editTitle = track.title
-                    editArtist = track.artist
-                    editAlbum = track.album
-                    editGenre = track.genre.orEmpty()
-                    metadataSaveError = null
-                },
                 modifier = Modifier.weight(1f)
             )
             "Duplicados" -> {
@@ -1152,18 +1182,6 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 onOpenGenre = { genre -> pushNavigationState(); selectedGenre = genre },
                 modifier = Modifier.weight(1f)
             )
-            "Compositores" -> MusicaComposerList(
-                composers = composers.map { it.key to it.value },
-                onOpenComposer = { composer -> pushNavigationState(); selectedComposer = composer },
-                modifier = Modifier.weight(1f),
-                gridLayout = uiPreferences.detailLayout == "grid"
-            )
-            "Audiolibros" -> MusicaAudiobooksScreen(
-                tracks = tracks,
-                layoutMode = uiPreferences.detailLayout,
-                onPlay = { track, queue -> playTrack(track, queue) },
-                modifier = Modifier.weight(1f)
-            )
             "Listas" -> {
                 MusicaPlaylistsScreen(
                     tracks = tracks,
@@ -1197,12 +1215,13 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                     MusicaSearchResults(
                         tracks = visibleTracks,
                         query = query,
-                        onClearQuery = { query = "" },
+                        onClearQuery = { query = ""; quickSearchFilter = null },
                         favoriteUris = favoriteUris,
                         onFavorite = { track ->
                             toggleFavorite(track)
                         },
                         onPlay = { playTrack(it, visibleTracks) },
+                        onQuickFilter = { query = it; quickSearchFilter = it },
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -1215,6 +1234,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
                 }
                 }
             }
+        }
         }
         }
         AnimatedVisibility(

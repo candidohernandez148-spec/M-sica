@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,10 +27,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +48,7 @@ import com.musicaplayer.MusicaGlassSurface
 import com.musicaplayer.feature.components.MusicaTrackArtwork
 import com.musicaplayer.feature.components.MusicaTrackRow
 import com.musicaplayer.ui.theme.bouncePress
+import java.util.Calendar
 
 @Composable
 fun MusicaHomeScreen(
@@ -53,6 +62,8 @@ fun MusicaHomeScreen(
     onFavorite: (LocalMusicTrack) -> Unit,
     onPlayTrack: (LocalMusicTrack, List<LocalMusicTrack>) -> Unit,
     onOpenArtist: (LocalMusicTrack) -> Unit,
+    onOpenAlbum: (Pair<String, String>) -> Unit,
+    onOpenSection: (String) -> Unit,
     onPlayPlaylist: (List<LocalMusicTrack>) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -88,16 +99,94 @@ fun MusicaHomeScreen(
             }
         }
     } else {
+        val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Buenos días"
+            in 12..18 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
         val highlights = tracks.take(15)
+        val favoriteTracks = tracks.filter { it.uri.toString() in favoriteUris }
+        val albumGroups = tracks.asSequence()
+            .filter { it.album.isNotBlank() }
+            .groupBy { it.album to (it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist) }
+            .entries.sortedBy { it.key.first.lowercase() }
+        val quickAlbums = albumGroups.map { it.key }
+        val artistGroups = tracks.asSequence()
+            .mapNotNull { track ->
+                (track.albumArtist?.takeIf(String::isNotBlank) ?: track.artist.takeIf(String::isNotBlank))
+                    ?.let { artist -> artist to track }
+            }
+            .groupBy({ it.first }, { it.second })
+            .entries.sortedBy { it.key.lowercase() }
+        var selectedHomeFilter by remember { mutableStateOf("Todo") }
+        val homeFilters = listOf("Todo", "Mixes diarios", "Recientes")
+        val shortcuts = listOf("Favoritos", "Mixes diarios", "Recientes", "Álbumes", "Artistas", "Canciones")
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
-                    Text("HOLA, BIENVENIDO", color = MusicaColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Text(greeting.uppercase(), color = MusicaColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                     Text("Tu música,\na tu manera.", color = MusicaColors.text, fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     Text("${tracks.size} canciones en tu biblioteca", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        homeFilters.forEach { filter ->
+                            val selected = selectedHomeFilter == filter
+                            Box(Modifier.clip(RoundedCornerShape(50))
+                                .background(if (selected) MusicaColors.accent else MusicaColors.elevated)
+                                .clickable(role = Role.Tab) { selectedHomeFilter = filter }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                Text(filter, color = if (selected) Color.White else MusicaColors.text,
+                                    fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            }
+                        }
+                    }
+                    Text("Acceso rápido", color = MusicaColors.text, fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 9.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shortcuts.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowItems.forEach { shortcut ->
+                                    val tint = when (shortcut) {
+                                        "Favoritos" -> Color(0xFFBE185D)
+                                        "Mixes diarios" -> Color(0xFF6D28D9)
+                                        "Recientes" -> Color(0xFF0369A1)
+                                        "Álbumes" -> Color(0xFFB45309)
+                                        "Artistas" -> Color(0xFF0F766E)
+                                        else -> Color(0xFF4338CA)
+                                    }
+                                    val subtitle = when (shortcut) {
+                                        "Favoritos" -> "${favoriteTracks.size} canciones"
+                                        "Mixes diarios" -> "Selecciones locales"
+                                        "Recientes" -> "${recentTracks.size} escuchadas"
+                                        "Álbumes" -> "${quickAlbums.size} álbumes"
+                                        "Artistas" -> "Tu colección"
+                                        else -> "${tracks.size} canciones"
+                                    }
+                                    Column(Modifier.weight(1f).height(76.dp).clip(RoundedCornerShape(13.dp))
+                                        .background(tint.copy(alpha = 0.22f))
+                                        .clickable(role = Role.Button) {
+                                            when (shortcut) {
+                                                "Favoritos" -> onOpenSection("Favoritos")
+                                                "Mixes diarios" -> selectedHomeFilter = "Mixes diarios"
+                                                "Recientes" -> selectedHomeFilter = "Recientes"
+                                                "Álbumes" -> onOpenSection("Álbumes")
+                                                "Artistas" -> onOpenSection("Artistas")
+                                                else -> onOpenSection("Pistas")
+                                            }
+                                        }.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text(shortcut, color = MusicaColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(subtitle, color = MusicaColors.secondary, fontSize = 10.sp,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
                 }
             }
-            if (recentTracks.isNotEmpty()) {
+            if (recentTracks.isNotEmpty() && selectedHomeFilter in listOf("Todo", "Recientes")) {
                 item {
                     Text("Recientes", color = MusicaColors.text, fontSize = 19.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                 }
@@ -113,12 +202,31 @@ fun MusicaHomeScreen(
                     Text("PARA TI", color = MusicaColors.accent, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            if (selectedHomeFilter == "Todo" || selectedHomeFilter == "Mixes diarios") {
             if (dailyPlaylists.isEmpty()) {
                 item {
                     MusicaGlassSurface(color = MusicaColors.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
-                            Text("Preparando tus selecciones diarias…", color = MusicaColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
+                            if (scanning) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = MusicaColors.accent, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MusicaColors.accent, modifier = Modifier.size(22.dp))
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(
+                                    if (scanning) "Preparando tus selecciones diarias…" else "Aún no hay mixes disponibles",
+                                    color = MusicaColors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (scanning) "Estamos organizando tu música local." else "Añade más canciones o completa sus etiquetas para crear selecciones con tu biblioteca.",
+                                    color = MusicaColors.secondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.padding(top = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -186,6 +294,77 @@ fun MusicaHomeScreen(
                 }
             }
             }
+            }
+            if (selectedHomeFilter == "Todo" && albumGroups.isNotEmpty()) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Tus álbumes", color = MusicaColors.text, fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("VER TODO", color = MusicaColors.accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(role = Role.Button) { onOpenSection("Álbumes") }
+                                .padding(8.dp))
+                    }
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(albumGroups.take(12), key = { it.value.first().uri.toString() }) { album ->
+                            val first = album.value.first()
+                            Column(
+                                Modifier.width(144.dp).clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.Button) { onOpenAlbum(album.key) }
+                            ) {
+                                MusicaTrackArtwork(first.uri.toString(), Modifier.size(144.dp),
+                                    RoundedCornerShape(12.dp), maxDecodeDimension = 384)
+                                Text(album.key.first, color = MusicaColors.text, fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+                                Text(album.key.second, color = MusicaColors.secondary, fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedHomeFilter == "Todo" && artistGroups.isNotEmpty()) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Artistas que escuchas", color = MusicaColors.text, fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("VER TODO", color = MusicaColors.accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(role = Role.Button) { onOpenSection("Artistas") }
+                                .padding(8.dp))
+                    }
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(artistGroups.take(12), key = { it.key }) { artist ->
+                            val first = artist.value.first()
+                            Column(
+                                Modifier.width(112.dp).clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.Button) { onOpenArtist(first) },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                MusicaTrackArtwork(first.uri.toString(), Modifier.size(104.dp),
+                                    RoundedCornerShape(52.dp), maxDecodeDimension = 320)
+                                Text(artist.key, color = MusicaColors.text, fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedHomeFilter == "Todo") {
             item {
                 Text(
                     "Tu biblioteca",
@@ -204,6 +383,7 @@ fun MusicaHomeScreen(
                 ) {
                     onPlayTrack(track, highlights)
                 }
+            }
             }
             item { Box(Modifier.height(16.dp)) }
         }
