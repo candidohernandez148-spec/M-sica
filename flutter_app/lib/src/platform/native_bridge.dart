@@ -109,6 +109,10 @@ class NativeBridge {
 
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
+      // Serialize catalog reconciliation against Rust tag writes so a scan
+      // cannot overwrite metadata produced from a stale in-memory snapshot.
+      final activeRustWork = _rustEnrichmentFuture;
+      if (activeRustWork != null) await activeRustWork;
       scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
 
       // SQLite is the startup source of truth; SAF only reports what changed.
