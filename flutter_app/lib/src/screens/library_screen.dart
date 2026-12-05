@@ -48,7 +48,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
     filter = widget.initialFilter;
     _updateCollectionFuture(filter);
     _libraryScrollController.addListener(_onLibraryScroll);
-    if (_usesPagedQuery) _loadLibraryPage(reset: true);
+    if (_usesPagedQuery) _seedInitialPageOrLoad();
+  }
+
+  void _seedInitialPageOrLoad() {
+    if (widget.tracks.isEmpty) {
+      _loadLibraryPage(reset: true);
+      return;
+    }
+    final firstPage = widget.tracks.take(200).toList(growable: false);
+    pagedTracks = firstPage;
+    _pageOffset = firstPage.length;
+    // The shell's SQLite snapshot is already the complete local catalog.
+    // Only request more rows if it exceeds the first visible page.
+    _hasMorePages = widget.tracks.length > firstPage.length;
   }
 
   @override void dispose() {
@@ -111,9 +124,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (oldWidget.initialFilter != widget.initialFilter) {
       filter = widget.initialFilter;
       _updateCollectionFuture(filter);
-      if (_usesPagedQuery) _loadLibraryPage(reset: true);
+      if (_usesPagedQuery) _seedInitialPageOrLoad();
     } else if (!identical(oldWidget.tracks, widget.tracks)) {
-      if (_usesPagedQuery) _loadLibraryPage(reset: true);
+      if (_usesPagedQuery) _seedInitialPageOrLoad();
       if (const ['Álbumes', 'Artistas', 'Géneros'].contains(filter)) {
         _updateCollectionFuture(filter);
       }
