@@ -214,12 +214,12 @@ class NativeBridge {
           // Do not advance the stat signature when metadata reading failed:
           // the next launch/scan must retry this document instead of treating
           // an incomplete row as successfully indexed.
-          final storedSize = metadataFailed
+          final storedSize = metadataFailed && !usesRust
               ? (previous?.sizeBytes ?? -1)
-              : _asInt(file['size'], fallback: previous?.sizeBytes ?? 0);
-          final storedModified = metadataFailed
+              : fileSize;
+          final storedModified = metadataFailed && !usesRust
               ? (previous?.lastModifiedMs ?? 0)
-              : _asInt(file['lastModified'], fallback: previous?.lastModifiedMs ?? 0);
+              : fileModified;
           final row = <Object?, Object?>{
             'uri': uri,
             'title': metadataFailed && previous != null ? previous.title : title,
