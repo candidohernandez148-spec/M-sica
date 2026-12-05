@@ -51,8 +51,6 @@ jobs:
       - name: Fetch official Media3 FFmpeg extension source
         run: |
           git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
-          # Keep the included Media3 build-logic toolchain aligned with the host app.
-          # Maven Central can rate-limit shared CI egress; use Google's public Central mirror first.
           sed -i '1i pluginManagement { repositories { maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal(); google() } }' media3/build-logic-settings/settings.gradle.kts
           sed -i \
             -e 's/androidGradlePlugin = "9.0.1"/androidGradlePlugin = "9.3.1"/' \
@@ -75,11 +73,9 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            # Build this PR against the currently published app version.
             VERSION_CODE="1698"
             VERSION_NAME="1.1.698"
           else
-            # Preserve the repository's existing monotonic versioning for main releases.
             UPDATE_COUNT="$(git rev-list --count HEAD)"
             VERSION_CODE="$((1000 + UPDATE_COUNT))"
             VERSION_NAME="1.1.${UPDATE_COUNT}"
@@ -97,11 +93,10 @@ jobs:
       - name: Install Flutter packages
         run: |
           flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
           printf 'flutter.sdk=%s\\nsdk.dir=%s\\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      # Cada suite corre por separado y guarda el log completo, diagnóstico y código de salida.
-      # if: always() permite recopilar resultados de todas las suites aunque alguna falle.
       - name: Test Flutter - navigation and library
         if: always()
         timeout-minutes: 3
@@ -134,6 +129,10 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: bash ../.github/scripts/run_flutter_test_suite.sh "Persistencia SQLite de biblioteca" test/local_music_database_test.dart
+      - name: Test Flutter - experimental ObjectBox catalog
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Catálogo experimental ObjectBox" test/objectbox_catalog_test.dart
       - name: Test Flutter - native bridge
         if: always()
         timeout-minutes: 3
@@ -162,7 +161,6 @@ jobs:
         if: always()
         timeout-minutes: 20
         run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
-      # Pull requests validate compilation and tests without generating APK artifacts.
       - name: Build debug APK
         if: success()
         run: flutter build apk --debug
@@ -173,8 +171,6 @@ jobs:
           name: Musica-debug-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-      # Pull requests also compile the optimized Flutter/Android release variant.
-      # It remains unsigned here; signing and publication stay restricted to main.
       - name: Build unsigned release APK (pull request validation)
         if: github.event_name == 'pull_request' && success()
         run: flutter build apk --release
