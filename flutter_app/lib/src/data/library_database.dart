@@ -484,7 +484,7 @@ class LibraryDatabase {
     final terms = query
         .split(RegExp(r'\s+'))
         .where((term) => term.isNotEmpty)
-        .map((term) => "\"\${term.replaceAll('"', '""').replaceAll('*', '')}\\"*")
+        .map((term) => '"' + term.replaceAll('"', '""').replaceAll('*', '') + '"*')
         .toList(growable: false);
     if (terms.isEmpty) return const <MusicTrack>[];
     final ftsQuery = terms.join(' ');
