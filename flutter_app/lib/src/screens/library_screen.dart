@@ -6,7 +6,7 @@ import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.tracks, this.scanningLibrary = false, required this.favorites, required this.initialFilter,
-    required this.playlists, this.recentUris = const <String>[], required this.onPlay, required this.onChooseFolder, this.onAddToQueue, this.onFilterChanged,
+    required this.playlists, this.recentUris = const <String>[], required this.onPlay, this.onPlayQueue, required this.onChooseFolder, this.onAddToQueue, this.onFilterChanged,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
   final bool scanningLibrary;
@@ -15,6 +15,7 @@ class LibraryScreen extends StatefulWidget {
   final Map<String, List<String>> playlists;
   final List<String> recentUris;
   final ValueChanged<MusicTrack> onPlay;
+  final void Function(List<MusicTrack>, int)? onPlayQueue;
   final ValueChanged<MusicTrack>? onAddToQueue;
   final ValueChanged<String>? onFilterChanged;
   final VoidCallback onChooseFolder;
@@ -215,7 +216,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     )),
                   );
                 }
-                return _trackTile(visible[i]);
+                return _trackTile(visible[i], queue: visible, index: i);
               },
             )),
     ]);
@@ -314,7 +315,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ]),
         children: [
-          ...tracks.map((track) => _trackTile(track, playlistName: entry.key)),
+          ...tracks.asMap().entries.map((item) => _trackTile(
+            item.value, playlistName: entry.key, queue: tracks, index: item.key,
+          )),
           if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
             onPressed: () => _chooseTrackForPlaylist(entry.key), icon: const Icon(Icons.add), label: const Text('Añadir canciones'))),
         ],
@@ -361,7 +364,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
-  Widget _trackTile(MusicTrack track, {String? playlistName}) {
+  Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
     final tile = ListTile(
     leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -408,7 +411,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
         icon: const Icon(Icons.more_vert)),
     ]),
-    onTap: () => widget.onPlay(track),
+    onTap: () {
+      if (queue != null && widget.onPlayQueue != null) {
+        widget.onPlayQueue!(queue, index);
+      } else {
+        widget.onPlay(track);
+      }
+    },
     );
     if (widget.onAddToQueue == null) return tile;
     return Dismissible(
