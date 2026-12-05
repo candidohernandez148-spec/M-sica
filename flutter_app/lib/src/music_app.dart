@@ -270,6 +270,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackRevision.dispose();
     positionNotifier.dispose();
     artworkLoads.clearCache();
+    // Cancel the diagnostics debounce timer on teardown; the queued report is
+    // persisted now rather than leaving a timer alive after this shell exits.
+    unawaited(DiagnosticsService.instance.flush());
     super.dispose();
   }
   void _onLibraryScanStateChanged() {
