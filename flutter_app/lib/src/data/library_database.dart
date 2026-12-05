@@ -26,7 +26,7 @@ class LibraryDatabase {
       final root = await getDatabasesPath();
       final db = await openDatabase(
       p.join(root, 'library.db'),
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.rawQuery('PRAGMA journal_mode = WAL');
         await db.execute('PRAGMA foreign_keys = ON');
