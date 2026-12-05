@@ -206,6 +206,8 @@ class NativeBridge {
               (previous == null || previous.needsRust || signatureChanged);
           final title = _nonEmpty(metadata?['title']) ??
               previous?.title ??
+              (file['name']?.toString().replaceFirst(RegExp(r'\.[^.]+$'), '') ?? 'Sin título');
+              previous?.title ??
               (file['name']?.toString().replaceFirst(RegExp(r'\.[^.]+, '') ?? 'Sin título');
           final artist = _nonEmpty(metadata?['artist']) ?? previous?.artist ?? 'Artista desconocido';
           final album = _nonEmpty(metadata?['album']) ?? previous?.album ?? 'Álbum desconocido';
