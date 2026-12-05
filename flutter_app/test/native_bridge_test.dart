@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:musica/src/data/local_music_database.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/platform/native_bridge.dart';
+import 'package:musica/src/platform/rust_engine.dart';
 
 const _channel = MethodChannel('com.musicaplayer/native');
 
@@ -28,6 +30,17 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
     await LocalMusicDatabase.instance.close();
+  });
+
+  test('el análisis Rust procesa un lote en worker isolate y tolera biblioteca ausente', () async {
+    final parsed = await extractFlacTagsBatchInBackground(
+      <Uint8List>[Uint8List.fromList(<int>[1, 2, 3])],
+    );
+
+    expect(parsed, hasLength(1));
+    // En el runner Flutter de escritorio no se empaqueta la .so Android.
+    // La capa debe fallar de forma aislada y conservar los metadatos Android.
+    expect(parsed.single, isEmpty);
   });
 
   test('solicitudes simultáneas de la misma carátula comparten una sola carga nativa', () async {
