@@ -162,10 +162,10 @@ jobs:
         run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
       # Pull requests validate compilation and tests without generating APK artifacts.
       - name: Build debug APK
-        if: github.event_name != 'pull_request'
+        if: always()
         run: flutter build apk --debug
       - name: Upload debug APK
-        if: github.event_name != 'pull_request'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Musica-debug-apk
