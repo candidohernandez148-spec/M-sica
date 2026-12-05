@@ -1099,10 +1099,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     return Scaffold(
       appBar: null,
       body: SafeArea(
-        child: loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(children: [
-                if (scanningLibrary)
+        // Keep the navigation and Home screen interactive while SQLite and
+        // SAF initialization run. A blocking full-screen spinner hid the
+        // first useful frame on slower devices and made startup look stalled.
+        child: Column(children: [
+                if (loading || scanningLibrary)
                   const LinearProgressIndicator(
                     minHeight: 2,
                     backgroundColor: Color(0xFF292B31),
