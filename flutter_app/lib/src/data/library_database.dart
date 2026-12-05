@@ -24,6 +24,8 @@ class LibraryDatabase {
 
   Database? _database;
   Future<Database>? _openingDatabase;
+  String? _databasePath;
+  Future<void> _backupTail = Future<void>.value();
 
   Future<Database> get database {
     final current = _database;
@@ -39,8 +41,9 @@ class LibraryDatabase {
     try {
       final root = _useInMemoryDatabaseForTesting ? null : await getDatabasesPath();
       final databasePath = root == null ? ':memory:' : p.join(root, 'library.db');
-      final db = await openDatabase(
-      databasePath,
+      _databasePath = root == null ? null : databasePath;
+      Future<Database> openAt(String path) => openDatabase(
+      path,
       version: 5,
       onConfigure: (db) => configureLibraryDatabase(
         db,
@@ -146,6 +149,7 @@ class LibraryDatabase {
         }
       },
     );
+      final db = await _openWithBackupRecovery(databasePath, openAt);
       // Legacy data migration is intentionally bypassed for isolated widget
       // tests; production always retains the on-disk migration path.
       if (root != null) {
@@ -158,6 +162,59 @@ class LibraryDatabase {
     }
   }
 
+
+  Future<Database> _openWithBackupRecovery(
+    String primaryPath,
+    Future<Database> Function(String path) openAt,
+  ) async {
+    if (primaryPath == ':memory:') return openAt(primaryPath);
+    final backupPath = '$primaryPath.backup';
+    final primary = File(primaryPath);
+    final backup = File(backupPath);
+    if (!await primary.exists() && await backup.exists()) {
+      await backup.copy(primaryPath);
+    }
+    try {
+      return await openAt(primaryPath);
+    } catch (_) {
+      if (!await backup.exists()) rethrow;
+      final failedPath = '$primaryPath.corrupt';
+      if (await File(failedPath).exists()) await File(failedPath).delete();
+      if (await primary.exists()) await primary.rename(failedPath);
+      for (final suffix in ['-wal', '-shm']) {
+        final sidecar = File('$primaryPath$suffix');
+        if (await sidecar.exists()) await sidecar.delete();
+      }
+      await backup.copy(primaryPath);
+      return openAt(primaryPath);
+    }
+  }
+
+  Future<void> _refreshBackup(Database db) {
+    final path = _databasePath;
+    if (path == null) return Future<void>.value();
+    _backupTail = _backupTail.then((_) async {
+      final backupPath = '$path.backup';
+      final tempPath = '$backupPath.tmp';
+      final previousPath = '$backupPath.previous';
+      final temp = File(tempPath);
+      final backup = File(backupPath);
+      final previous = File(previousPath);
+      if (await temp.exists()) await temp.delete();
+      await db.execute("VACUUM INTO '${tempPath.replaceAll("'", "''")}'");
+      if (await previous.exists()) await previous.delete();
+      if (await backup.exists()) await backup.rename(previousPath);
+      try {
+        await temp.rename(backupPath);
+        if (await previous.exists()) await previous.delete();
+      } catch (_) {
+        if (await backup.exists()) await backup.delete();
+        if (await previous.exists()) await previous.rename(backupPath);
+        rethrow;
+      }
+    });
+    return _backupTail;
+  }
 
   /// Imports user-owned collections from the previous database exactly once.
   /// Cached track rows and user-owned collections are copied so the first
@@ -475,6 +532,7 @@ class LibraryDatabase {
         )
       ''');
     });
+    await _refreshBackup(db);
   }
 
   /// Reads collection membership from normalized SQLite relations rather
@@ -766,6 +824,7 @@ class LibraryDatabase {
       for (final uri in uris) { batch.insert('favorites', {'uri': uri}); }
       await batch.commit(noResult: true);
     });
+    await _refreshBackup(db);
   }
 
   Future<List<String>> loadRecents() async {
@@ -787,6 +846,7 @@ class LibraryDatabase {
       }
       await batch.commit(noResult: true);
     });
+    await _refreshBackup(db);
   }
 
   Future<Map<String, List<String>>> loadPlaylists() async {
@@ -828,6 +888,7 @@ class LibraryDatabase {
         await txn.delete('playlists', where: 'name NOT IN ($placeholders)', whereArgs: names);
       }
     });
+    await _refreshBackup(db);
   }
 }
 
