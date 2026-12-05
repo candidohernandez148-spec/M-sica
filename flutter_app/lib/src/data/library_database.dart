@@ -164,6 +164,10 @@ class LibraryDatabase {
         );
       }
 
+      final artists = legacy == null ? <Map<String, Object?>>[] : await _readLegacyTable(legacy, 'artists');
+      final albums = legacy == null ? <Map<String, Object?>>[] : await _readLegacyTable(legacy, 'albums');
+      final genres = legacy == null ? <Map<String, Object?>>[] : await _readLegacyTable(legacy, 'genres');
+      final tracks = legacy == null ? <Map<String, Object?>>[] : await _readLegacyTable(legacy, 'tracks');
       final favorites = legacy == null
           ? <Map<String, Object?>>[]
           : await _readLegacyTable(legacy, 'favorites');
@@ -178,6 +182,22 @@ class LibraryDatabase {
           : await _readLegacyTable(legacy, 'playlist_tracks');
 
       await target.transaction((txn) async {
+        // Copy normalized parents before tracks so their stable IDs remain valid.
+        final catalogBatch = txn.batch();
+        for (final row in artists) {
+          catalogBatch.insert('artists', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        for (final row in albums) {
+          catalogBatch.insert('albums', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        for (final row in genres) {
+          catalogBatch.insert('genres', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        for (final row in tracks) {
+          catalogBatch.insert('tracks', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        await catalogBatch.commit(noResult: true);
+
         final batch = txn.batch();
         for (final row in favorites) {
           final uri = row['uri'];
