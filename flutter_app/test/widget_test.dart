@@ -100,10 +100,10 @@ void main() {
     });
 
     try {
-      // Initialize the FFI-backed SQLite connection outside the widget fake-
-      // async zone. The app's first frame then waits only for an already-open
-      // local database, not filesystem/plugin startup.
-      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
+      // Let the app initialize SQLite through its real startup path. The
+      // pump helper below drains FFI-backed I/O between frames, so the test
+      // exercises the same first-launch sequence as production without
+      // blocking before the widget tree is mounted.
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0;
           frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
