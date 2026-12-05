@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../data/local_music_database.dart';
+import '../data/library_database.dart';
 import '../models/track.dart';
 import 'diagnostics_service.dart';
 import 'rust_engine.dart';
@@ -64,7 +64,7 @@ class NativeBridge {
 
   static Future<void> _persistLibrarySnapshot(List<MusicTrack> tracks) {
     final pending = _libraryWriteQueue.then(
-      (_) => LocalMusicDatabase.instance.saveLibrary(tracks),
+      (_) => LibraryDatabase.instance.saveLibrary(tracks),
     );
     _libraryWriteQueue = pending.catchError((Object error, StackTrace stack) {
       DiagnosticsService.instance.captureError(
@@ -100,7 +100,7 @@ class NativeBridge {
         // scan() persists the authoritative snapshot after the SAF pass.
         return tracks;
       } catch (_) {
-        final tracks = await LocalMusicDatabase.instance.loadLibrary();
+        final tracks = await LibraryDatabase.instance.loadLibrary();
         return tracks.where(_isSupportedAudioTrack).toList();
       }
     });
@@ -344,13 +344,26 @@ class NativeBridge {
   static Future<void> playQueue(List<MusicTrack> tracks, int startIndex) =>
       DiagnosticsService.instance.measure(
         'playQueue',
-        () => _channel.invokeMethod<void>('playQueue', {
-          'uris': tracks.map((t) => t.uri).toList(),
-          'titles': tracks.map((t) => t.title).toList(),
-          'artists': tracks.map((t) => t.artist).toList(),
-          'albums': tracks.map((t) => t.album).toList(),
-          'index': startIndex,
-        }),
+        () async {
+          // Resolve only the selected/visible/album URIs and the four fields
+          // required by Media3. Never serialize the entire SQLite library.
+          final rows = await LibraryDatabase.instance.getTracksForUris(
+            tracks.map((track) => track.uri).toList(growable: false),
+          );
+          final byUri = <String, MusicTrack>{
+            for (final row in rows) row.uri: row,
+          };
+          final titles = tracks.map((track) => byUri[track.uri]?.title ?? track.title).toList();
+          final artists = tracks.map((track) => byUri[track.uri]?.artist ?? track.artist).toList();
+          final albums = tracks.map((track) => byUri[track.uri]?.album ?? track.album).toList();
+          await _channel.invokeMethod<void>('playQueue', {
+            'uris': tracks.map((track) => track.uri).toList(growable: false),
+            'titles': titles,
+            'artists': artists,
+            'albums': albums,
+            'index': startIndex,
+          });
+        },
         persistStart: true,
         startDetails: <String, Object?>{
           'trackCount': tracks.length,
@@ -442,18 +455,18 @@ class NativeBridge {
         _channel.invokeMethod<void>('seekTo', {'positionMs': positionMs}));
 
   static Future<Set<String>> loadFavorites() async {
-    final saved = await LocalMusicDatabase.instance.loadFavorites();
+    final saved = await LibraryDatabase.instance.loadFavorites();
     if (saved.isNotEmpty) return saved;
     try {
       final prefs = await SharedPreferences.getInstance();
       final legacy = (prefs.getStringList('favorite_uris') ?? <String>[]).toSet();
-      if (legacy.isNotEmpty) await LocalMusicDatabase.instance.saveFavorites(legacy);
+      if (legacy.isNotEmpty) await LibraryDatabase.instance.saveFavorites(legacy);
       return legacy;
     } catch (_) { return <String>{}; }
   }
 
   static Future<void> saveFavorites(Set<String> favorites) async {
-    await LocalMusicDatabase.instance.saveFavorites(favorites);
+    await LibraryDatabase.instance.saveFavorites(favorites);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList('favorite_uris', favorites.toList());
@@ -461,18 +474,18 @@ class NativeBridge {
   }
 
   static Future<List<String>> loadRecentUris() async {
-    final saved = await LocalMusicDatabase.instance.loadRecents();
+    final saved = await LibraryDatabase.instance.loadRecents();
     if (saved.isNotEmpty) return saved;
     try {
       final prefs = await SharedPreferences.getInstance();
       final legacy = prefs.getStringList('recent_uris') ?? <String>[];
-      if (legacy.isNotEmpty) await LocalMusicDatabase.instance.saveRecents(legacy);
+      if (legacy.isNotEmpty) await LibraryDatabase.instance.saveRecents(legacy);
       return legacy;
     } catch (_) { return <String>[]; }
   }
 
   static Future<void> saveRecentUris(List<String> uris) async {
-    await LocalMusicDatabase.instance.saveRecents(uris);
+    await LibraryDatabase.instance.saveRecents(uris);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList('recent_uris', uris);
@@ -480,7 +493,7 @@ class NativeBridge {
   }
 
   static Future<Map<String, List<String>>> loadPlaylists() async {
-    final saved = await LocalMusicDatabase.instance.loadPlaylists();
+    final saved = await LibraryDatabase.instance.loadPlaylists();
     if (saved.isNotEmpty) return saved;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -489,13 +502,13 @@ class NativeBridge {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final legacy = decoded.map((key, value) =>
           MapEntry(key, List<String>.from(value as List)));
-      if (legacy.isNotEmpty) await LocalMusicDatabase.instance.savePlaylists(legacy);
+      if (legacy.isNotEmpty) await LibraryDatabase.instance.savePlaylists(legacy);
       return legacy;
     } catch (_) { return <String, List<String>>{}; }
   }
 
   static Future<void> savePlaylists(Map<String, List<String>> playlists) async {
-    await LocalMusicDatabase.instance.savePlaylists(playlists);
+    await LibraryDatabase.instance.savePlaylists(playlists);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('local_playlists', jsonEncode(playlists));
