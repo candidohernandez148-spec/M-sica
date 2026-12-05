@@ -50,29 +50,17 @@ jobs:
           cargo install cargo-ndk --locked
       - name: Fetch official Media3 FFmpeg extension source
         run: |
-          # Media3 1.11.1 is an annotated Git tag. Fetch its peeled commit
-          # explicitly so checkout never relies on --branch resolving a tag object.
-          MEDIA3_COMMIT="8c6678b657ede1e7883fc164ef73ed483c7796c3"
-          git init media3
-          git -C media3 remote add origin https://github.com/androidx/media.git
-          git -C media3 fetch --depth 1 origin "$MEDIA3_COMMIT"
-          git -C media3 checkout --detach FETCH_HEAD
-          ACTUAL_MEDIA3_COMMIT="$(git -C media3 rev-parse HEAD)"
-          if [[ "$ACTUAL_MEDIA3_COMMIT" != "$MEDIA3_COMMIT" ]]; then
-            echo "::error::Media3 commit inesperado: $ACTUAL_MEDIA3_COMMIT"
-            exit 1
-          fi
-          echo "Media3 1.11.1 fijado en $ACTUAL_MEDIA3_COMMIT"
+          git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
           # Keep the included Media3 build-logic toolchain aligned with the host app.
           # Maven Central can rate-limit shared CI egress; use Google's public Central mirror first.
-          sed -i '1i pluginManagement { repositories { maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal(); google() } }' media3/build-logic-settings/settings.gradle.kts
+          sed -i '1i pluginManagement { repositories { maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }; gradlePluginPortal(); google() } }' media3/build-logic-settings/settings.gradle.kts
           sed -i \
             -e 's/androidGradlePlugin = "9.0.1"/androidGradlePlugin = "9.3.1"/' \
             -e 's/kotlinComposeCompiler = "2.2.0"/kotlinComposeCompiler = "2.4.20"/' \
             -e 's/kotlinGradlePlugin = "2.2.0"/kotlinGradlePlugin = "2.4.20"/' \
             media3/gradle/libs.versions.toml
           grep -E 'androidGradlePlugin =|kotlinComposeCompiler =|kotlinGradlePlugin =' media3/gradle/libs.versions.toml
-          printf 'sdk.dir=%s\\n' "$ANDROID_HOME" > media3/local.properties
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > media3/local.properties
           FFMPEG_MODULE_PATH="$GITHUB_WORKSPACE/flutter_app/media3/libraries/decoder_ffmpeg/src/main"
           git clone --depth 1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_MODULE_PATH/jni/ffmpeg"
       - name: Build LGPL FFmpeg audio decoders for Android
@@ -82,34 +70,24 @@ jobs:
           bash "$FFMPEG_MODULE_PATH/jni/build_ffmpeg.sh" \
             "$FFMPEG_MODULE_PATH" "$ANDROID_NDK_HOME" linux-x86_64 27 \
             alac aac mp3 flac opus vorbis
-      - name: Set app version
+      - name: Calculate app version
         id: app-version
         shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            # Build this PR against the currently published app version.
-            VERSION_CODE="1698"
-            VERSION_NAME="1.1.698"
-          else
-            # Preserve the repository's existing monotonic versioning for main releases.
-            UPDATE_COUNT="$(git rev-list --count HEAD)"
-            VERSION_CODE="$((1000 + UPDATE_COUNT))"
-            VERSION_NAME="1.1.${UPDATE_COUNT}"
-          fi
+          UPDATE_COUNT="$(git rev-list --count HEAD)"
+          VERSION_CODE="$((2000 + UPDATE_COUNT))"
+          VERSION_NAME="2.0.$UPDATE_COUNT"
           echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Versión de la aplicación: $VERSION_NAME (versionCode $VERSION_CODE)"
-      - name: Test Rust engine (debug)
+      - name: Test Rust engine
         run: cargo test --manifest-path rust/Cargo.toml
-      - name: Test Rust engine (release)
-        run: cargo test --release --manifest-path rust/Cargo.toml
       - name: Build Rust Android libraries
         run: cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release
       - name: Install Flutter packages
         run: |
           flutter pub get
-          printf 'flutter.sdk=%s\\nsdk.dir=%s\\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
+          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
       - name: Analyze Flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       # Cada suite corre por separado y guarda el log completo, diagnóstico y código de salida.
@@ -174,28 +152,13 @@ jobs:
         if: always()
         timeout-minutes: 20
         run: cd android && ./gradlew :app:testDebugUnitTest --no-daemon
-      # Pull requests validate compilation and tests without generating APK artifacts.
       - name: Build debug APK
-        if: success()
         run: flutter build apk --debug
       - name: Upload debug APK
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Musica-debug-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-      # Pull requests also compile the optimized Flutter/Android release variant.
-      # It remains unsigned here; signing and publication stay restricted to main.
-      - name: Build unsigned release APK (pull request validation)
-        if: github.event_name == 'pull_request' && success()
-        run: flutter build apk --release
-      - name: Upload unsigned release validation APK
-        if: github.event_name == 'pull_request' && success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Musica-release-validation-unsigned
-          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
       - name: Decode release keystore
         if: github.event_name != 'pull_request'

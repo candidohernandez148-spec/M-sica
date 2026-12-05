@@ -40,10 +40,6 @@ void main() {
           loadCollections: (_) async => <LibraryCollection>[],
         );
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: buildScreen())));
-    // The artwork sits below the first-install card and shortcut grid.
-    // Drive the outer Home list directly; scrollUntilVisible can resolve
-    // multiple nested Scrollables when recent-item text is duplicated.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -720));
     await tester.pump(const Duration(milliseconds: 100));
     expect(artworkLoads, 1);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: buildScreen())));

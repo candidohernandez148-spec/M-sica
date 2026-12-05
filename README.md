@@ -8,7 +8,7 @@ música es un reproductor Android centrado en una biblioteca de audio local, con
 
 ## Estado de la migración
 
-La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. Kotlin combina los tags FLAC con los metadatos de Android y ahora incluye un parser ID3v2 acotado para MP3 (v2.2, v2.3 y v2.4), con lectura de USLT y SYLT para letras incrustadas no sincronizadas y sincronizadas. También conserva ISRC, letras incrustadas sincronizadas/no sincronizadas, compositor, letrista, editorial, sello, copyright, comentarios, número y total de pista/disco, BPM, catálogo, código de barras y el mapa de etiquetas originales. Estos datos se persisten en SQLite junto con la biblioteca. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local admite la biblioteca o lista completa (sin un límite artificial de 100 canciones) y carga las carátulas de forma diferida para evitar decodificar toda la colección a la vez; las carátulas incrustadas se redimensionan y almacenan en caché. La migración de la experiencia local se está completando en esta rama; el estado final de cada formato y función depende de las pruebas de CI y de dispositivo descritas más abajo.
+La rama de migración incorpora una nueva aplicación Flutter, el puente Flutter-Kotlin, la selección persistente de carpeta, el escaneo recursivo de archivos de audio y un servicio de reproducción Media3. El motor Rust analiza bloques Vorbis Comments de FLAC y extrae letras incrustadas sin leer el flujo de audio. Kotlin combina los tags FLAC con los metadatos de Android y ahora incluye un parser ID3v2 acotado para MP3 (v2.2, v2.3 y v2.4), con lectura de USLT y SYLT para letras incrustadas no sincronizadas y sincronizadas. También conserva ISRC, letras incrustadas sincronizadas/no sincronizadas, compositor, letrista, editorial, sello, copyright, comentarios, número y total de pista/disco, BPM, catálogo, código de barras y el mapa de etiquetas originales. Estos datos se persisten en SQLite junto con la biblioteca. La biblioteca local conserva una caché incremental por URI, tamaño y fecha de modificación; los favoritos y las listas personalizadas se guardan en el dispositivo. La cola local de reproducción está acotada para reducir el consumo de memoria y las carátulas incrustadas se redimensionan y almacenan en caché. La migración de la experiencia local se está completando en esta rama; el estado final de cada formato y función depende de las pruebas de CI y de dispositivo descritas más abajo.
 
 ## Experiencia de usuario
 
@@ -24,11 +24,10 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 
 ## Arquitectura
 
-- Flutter presenta las pantallas y conserva el estado de navegación y del minirreproductor.
-- Dart → Kotlin utiliza **MethodChannel** para órdenes/consultas; Kotlin → Dart utiliza **EventChannel** para estados y cambios de reproducción emitidos por Media3.
-- Kotlin mantiene permisos SAF, URI persistentes, lectura acotada de bloques de metadatos, caché local y el servicio MediaSession/Media3.
-- Dart → Rust utiliza **dart:ffi** desde isolates de trabajo; Kotlin y Rust no se llaman directamente. Dart coordina la lectura SAF, el análisis nativo y la actualización de cachés.
-- El servicio Android es el único propietario de ExoPlayer; la interfaz Flutter no crea un segundo reproductor. Rust solo analiza metadatos y letras incrustadas.
+- Flutter presenta las pantallas y conserva el estado de navegación.
+- Kotlin mantiene permisos SAF, URI persistentes, lectura de metadatos Android y el servicio MediaSession.
+- Rust se compila como biblioteca nativa Android (cdylib) y se conecta mediante Dart FFI para analizar tags/letras FLAC; el audio continúa en Media3 y Rust todavía no es un decodificador.
+- La comunicación Flutter-Kotlin utiliza MethodChannel.
 
 ## Requisitos y compilación
 

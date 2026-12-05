@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
@@ -111,31 +110,7 @@ class NowPlayingScreen extends StatelessWidget {
   Widget _queueRow(int index, MusicTrack item) {
     final active = index == currentQueueIndex;
     final artwork = item.artworkPath;
-    return Dismissible(
-      key: ValueKey('queue-dismiss-' + index.toString() + '-' + item.uri),
-      direction: active || onRemoveQueueItem == null
-          ? DismissDirection.none
-          : DismissDirection.endToStart,
-      confirmDismiss: (_) async => true,
-      onDismissed: (_) => onRemoveQueueItem?.call(index),
-      background: Container(
-        margin: const EdgeInsets.only(bottom: 7),
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        alignment: Alignment.centerRight,
-        decoration: BoxDecoration(
-          color: const Color(0xFF9B526B).withValues(alpha: .28),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Icon(Icons.playlist_remove_rounded, color: Color(0xFFFFA9BD)),
-            SizedBox(width: 8),
-            Text('Quitar', style: TextStyle(color: Color(0xFFFFA9BD), fontWeight: FontWeight.w700)),
-          ],
-        ),
-      ),
-      child: Container(
+    return Container(
       key: ValueKey('queue-track-' + index.toString() + '-' + item.uri),
       margin: const EdgeInsets.only(bottom: 7),
       decoration: BoxDecoration(
@@ -153,10 +128,23 @@ class NowPlayingScreen extends StatelessWidget {
         leading: SizedBox(
           width: 44,
           height: 44,
-          child: _QueueArtwork(
-            uri: item.uri,
-            artworkPath: artwork,
-            onLoadArtwork: onLoadArtwork,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: artwork == null
+                ? const ColoredBox(
+                    color: Color(0xFF292631),
+                    child: Icon(Icons.music_note_rounded, color: _accent),
+                  )
+                : Image.file(
+                    File(artwork),
+                    fit: BoxFit.cover,
+                    cacheWidth: 112,
+                    cacheHeight: 112,
+                    errorBuilder: (_, __, ___) => const ColoredBox(
+                      color: Color(0xFF292631),
+                      child: Icon(Icons.music_note_rounded, color: _accent),
+                    ),
+                  ),
           ),
         ),
         title: Text(
@@ -201,7 +189,6 @@ class NowPlayingScreen extends StatelessWidget {
         onTap: () => onPlayQueueItem(index),
         ),
       ),
-      ),
     );
   }
 
@@ -209,59 +196,16 @@ class NowPlayingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF090A0D),
-      body: GestureDetector(
-        key: const ValueKey('player-swipe-area'),
-        onHorizontalDragEnd: (details) {
-          final velocity = details.primaryVelocity ?? 0;
-          if (velocity.abs() < 350) return;
-          if (velocity < 0) {
-            onNext();
-          } else {
-            onPrevious();
-          }
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF292435), Color(0xFF15151D), Color(0xFF090A0D)],
-                  stops: [0, .46, 1],
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: _NowPlayingBackgroundArtwork(
-                uri: track.uri,
-                artworkPath: track.artworkPath,
-                onLoadArtwork: onLoadArtwork,
-              ),
-            ),
-            if (track.artworkPath != null && track.artworkPath!.isNotEmpty)
-              Positioned.fill(
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xD9090A0D),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: .48),
-                          const Color(0xB8090A0D),
-                          const Color(0xF2090A0D),
-                        ],
-                        stops: const [0, .48, 1],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            SafeArea(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF292435), Color(0xFF15151D), Color(0xFF090A0D)],
+            stops: [0, .46, 1],
+          ),
+        ),
+        child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 380 || constraints.maxHeight < 700;
@@ -440,160 +384,18 @@ class NowPlayingScreen extends StatelessWidget {
                         child: const Text('La cola está vacía', style: TextStyle(color: Colors.white60)),
                       )
                     else
-                      SizedBox(
-                        height: 420,
-                        child: ListView.builder(
-                          key: const ValueKey('playback-queue-list'),
-                          itemCount: queue.length,
-                          itemBuilder: (context, index) =>
-                              _queueRow(index, queue[index]),
-                        ),
-                      ),
+                      ...queue.asMap().entries.map((entry) => _queueRow(entry.key, entry.value)),
                   ],
                 ),
               );
             },
           ),
         ),
-          ],
-        ),
       ),
     );
   }
 }
 
-
-class _QueueArtwork extends StatefulWidget {
-  const _QueueArtwork({
-    required this.uri,
-    required this.artworkPath,
-    required this.onLoadArtwork,
-  });
-
-  final String uri;
-  final String? artworkPath;
-  final Future<String?> Function(String uri)? onLoadArtwork;
-
-  @override
-  State<_QueueArtwork> createState() => _QueueArtworkState();
-}
-
-class _QueueArtworkState extends State<_QueueArtwork> {
-  Future<String?>? _artworkFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant _QueueArtwork oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.uri != widget.uri ||
-        oldWidget.artworkPath != widget.artworkPath) {
-      _load();
-    }
-  }
-
-  void _load() {
-    _artworkFuture = widget.artworkPath == null
-        ? widget.onLoadArtwork?.call(widget.uri)
-        : null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget imageFor(String? path) {
-      if (path == null || path.isEmpty) {
-        return const ColoredBox(
-          color: Color(0xFF292631),
-          child: Icon(Icons.music_note_rounded, color: Color(0xFFB6A0E8)),
-        );
-      }
-      return Image.file(
-        File(path),
-        fit: BoxFit.cover,
-        cacheWidth: 112,
-        cacheHeight: 112,
-        errorBuilder: (_, __, ___) => const ColoredBox(
-          color: Color(0xFF292631),
-          child: Icon(Icons.music_note_rounded, color: Color(0xFFB6A0E8)),
-        ),
-      );
-    }
-
-    if (widget.artworkPath != null) return imageFor(widget.artworkPath);
-    if (_artworkFuture == null) return imageFor(null);
-    return FutureBuilder<String?>(
-      future: _artworkFuture,
-      builder: (context, snapshot) => imageFor(snapshot.data),
-    );
-  }
-}
-
-class _NowPlayingBackgroundArtwork extends StatefulWidget {
-  const _NowPlayingBackgroundArtwork({
-    required this.uri,
-    required this.artworkPath,
-    required this.onLoadArtwork,
-  });
-
-  final String uri;
-  final String? artworkPath;
-  final Future<String?> Function(String uri)? onLoadArtwork;
-
-  @override
-  State<_NowPlayingBackgroundArtwork> createState() =>
-      _NowPlayingBackgroundArtworkState();
-}
-
-class _NowPlayingBackgroundArtworkState
-    extends State<_NowPlayingBackgroundArtwork> {
-  Future<String?>? _artworkFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant _NowPlayingBackgroundArtwork oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.uri != widget.uri ||
-        oldWidget.artworkPath != widget.artworkPath) {
-      _load();
-    }
-  }
-
-  void _load() {
-    _artworkFuture = widget.artworkPath == null
-        ? widget.onLoadArtwork?.call(widget.uri)
-        : null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget image(String? path) {
-      if (path == null || path.isEmpty) return const SizedBox.shrink();
-      return Image.file(
-        File(path),
-        key: const ValueKey('player-background-artwork'),
-        fit: BoxFit.cover,
-        cacheWidth: 360,
-        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-      );
-    }
-
-    if (widget.artworkPath != null) return image(widget.artworkPath);
-    if (_artworkFuture == null) return const SizedBox.shrink();
-    return FutureBuilder<String?>(
-      future: _artworkFuture,
-      builder: (context, snapshot) => image(snapshot.data),
-    );
-  }
-}
 
 class _NowPlayingArtwork extends StatefulWidget {
   const _NowPlayingArtwork({

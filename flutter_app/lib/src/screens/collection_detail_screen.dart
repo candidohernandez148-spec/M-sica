@@ -111,17 +111,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             ? 'Género'
             : 'Álbum';
 
-    return GestureDetector(
-      key: const ValueKey('collection-detail-swipe-back'),
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        // A right swipe returns to the previous collection or main tab.
-        if (velocity > 350 && Navigator.of(context).canPop()) {
-          Navigator.of(context).maybePop();
-        }
-      },
-      child: Scaffold(
+    return Scaffold(
       appBar: AppBar(title: Text(detailKind)),
       body: CustomScrollView(slivers: [
         SliverToBoxAdapter(child: Padding(
@@ -281,7 +271,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           childCount: ordered.length,
         )),
       ]),
-      ),
     );
   }
 }

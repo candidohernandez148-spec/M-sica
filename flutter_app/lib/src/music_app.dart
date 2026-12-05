@@ -4,82 +4,16 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'models/track.dart';
-import 'data/library_database.dart';
+import 'data/local_music_database.dart';
 import 'screens/collection_detail_screen.dart';
 import 'platform/native_bridge.dart';
 import 'platform/diagnostics_service.dart';
-import 'platform/artwork_load_coordinator.dart';
 import 'platform/rust_engine.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/now_playing_screen.dart';
-
-const int maxPlaybackQueueTracks = 1000;
-
-({List<MusicTrack> items, int index}) limitPlaybackQueue(
-  List<MusicTrack> items,
-  int requestedIndex,
-) {
-  if (items.isEmpty) {
-    return (items: const <MusicTrack>[], index: 0);
-  }
-  if (items.length <= maxPlaybackQueueTracks) {
-    return (
-      items: List<MusicTrack>.unmodifiable(items),
-      index: requestedIndex.clamp(0, items.length - 1).toInt(),
-    );
-  }
-  final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
-  // Keep a full 1,000-track window around the selected item whenever the
-  // library is large enough, so both previous and upcoming tracks remain usable.
-  final maxStart = items.length - maxPlaybackQueueTracks;
-  final start = (selectedIndex - maxPlaybackQueueTracks ~/ 2)
-      .clamp(0, maxStart).toInt();
-  final end = start + maxPlaybackQueueTracks;
-  return (
-    items: List<MusicTrack>.unmodifiable(items.sublist(start, end)),
-    index: selectedIndex - start,
-  );
-}
-
-int playbackQueueIndexOf(List<MusicTrack> queue, MusicTrack track) =>
-    queue.indexWhere((queued) => queued.uri == track.uri);
-
-({List<MusicTrack> items, int index}) deduplicatePlaybackQueue(
-  List<MusicTrack> items,
-  int requestedIndex,
-) {
-  if (items.isEmpty) {
-    return (items: const <MusicTrack>[], index: 0);
-  }
-  final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
-  var selectedUri = '';
-  for (var index = selectedIndex; index < items.length; index++) {
-    if (items[index].uri.isNotEmpty) {
-      selectedUri = items[index].uri;
-      break;
-    }
-  }
-  if (selectedUri.isEmpty) {
-    for (var index = selectedIndex - 1; index >= 0; index--) {
-      if (items[index].uri.isNotEmpty) {
-        selectedUri = items[index].uri;
-        break;
-      }
-    }
-  }
-  final seen = <String>{};
-  final unique = <MusicTrack>[];
-  var uniqueSelectedIndex = 0;
-  for (final item in items) {
-    if (item.uri.isEmpty || !seen.add(item.uri)) continue;
-    if (item.uri == selectedUri) uniqueSelectedIndex = unique.length;
-    unique.add(item);
-  }
-  return (items: List<MusicTrack>.unmodifiable(unique), index: uniqueSelectedIndex);
-}
 
 List<MusicTrack> restoreQueueWithLibrary(
   List<MusicTrack> savedQueue,
@@ -95,24 +29,27 @@ List<MusicTrack> restoreQueueWithLibrary(
 
 ({List<MusicTrack> items, int index}) buildQueueForTrack(
   List<MusicTrack> library,
-  MusicTrack selected,
-) {
+  MusicTrack selected, {
+  int maxItems = 100,
+  int contextBefore = 50,
+}) {
   final start = library.indexWhere((item) => item.uri == selected.uri);
   if (start < 0) {
     final items = <MusicTrack>[
       selected,
       ...library.where((item) => item.uri != selected.uri),
-    ];
+    ].take(maxItems).toList();
     return (items: items, index: 0);
   }
-  return (items: List<MusicTrack>.unmodifiable(library), index: start);
+  final offset = start > contextBefore ? start - contextBefore : 0;
+  return (
+    items: library.skip(offset).take(maxItems).toList(),
+    index: start - offset,
+  );
 }
 
 class MusicaApp extends StatelessWidget {
-  const MusicaApp({super.key, this.initializeLocalState = true});
-  /// Allows navigation-only widget tests to render without opening SQLite or
-  /// restoring SAF/playback state. Production keeps this enabled by default.
-  final bool initializeLocalState;
+  const MusicaApp({super.key});
   @override Widget build(BuildContext context) {
     const background = Color(0xFF090A0C);
     const surface = Color(0xFF15171B);
@@ -180,19 +117,13 @@ class MusicaApp extends StatelessWidget {
         sliderTheme: const SliderThemeData(trackHeight: 3, overlayShape: RoundSliderOverlayShape(overlayRadius: 16)),
         dividerTheme: const DividerThemeData(color: Color(0xFF292B31), thickness: .7, space: 1),
       ),
-      home: _Shell(initializeLocalState: initializeLocalState),
+      home: const _Shell(),
     );
   }
 }
-class _Shell extends StatefulWidget {
-  const _Shell({this.initializeLocalState = true});
-  final bool initializeLocalState;
-  @override State<_Shell> createState() => _ShellState();
-}
+class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
 class _ShellState extends State<_Shell> with WidgetsBindingObserver {
-  int tab = 0;
-  final Set<int> _builtTabs = <int>{0};
-  bool loading = true, hasFolder = false;
+  int tab = 0; bool loading = true, hasFolder = false;
   String folderName = 'Sin carpeta seleccionada';
   String libraryFilter = 'Todo';
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
@@ -202,76 +133,34 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   List<MusicTrack> currentQueue = <MusicTrack>[];
   int currentQueueIndex = 0;
   bool playingPlaylist = false;
-  bool _isStarting = false;
   Timer? playbackSyncTimer;
-  StreamSubscription<Map<Object?, Object?>>? playbackEventsSubscription;
   Timer? positionTimer;
   int positionMs = 0;
   int playRequestGeneration = 0;
   final ValueNotifier<int> playbackRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> positionNotifier = ValueNotifier<int>(0);
-  late final ArtworkLoadCoordinator artworkLoads =
-      ArtworkLoadCoordinator(NativeBridge.loadArtwork, maxConcurrent: 2);
   bool syncingPlayback = false;
   bool scanningLibrary = false;
   bool scanRequestedAgain = false;
   bool shuffleEnabled = false;
   int repeatMode = 0;
-  int _refreshGeneration = 0;
-  bool _firstLibraryContentRecorded = false;
-  bool startupStorageReady = false;
-  final Stopwatch _appStartupWatch = Stopwatch()..start();
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    NativeBridge.scanState.addListener(_onLibraryScanStateChanged);
-    if (widget.initializeLocalState) {
-      // Platform event streams and playback polling are part of production
-      // startup. Navigation-only widget tests deliberately omit them: the
-      // Android EventChannel has no native producer in a Flutter test process.
-      playbackEventsSubscription = NativeBridge.playbackEvents().listen(
-        (event) {
-          if (!mounted) return;
-          if (event['type'] == 'position') {
-            final rawPosition = event['positionMs'];
-            if (rawPosition is num) {
-              final duration = playing?.durationMs ?? 0;
-              positionMs = rawPosition.toInt().clamp(
-                0,
-                duration > 0 ? duration : 1 << 30,
-              ).toInt();
-              positionNotifier.value = positionMs;
-            }
-            return;
-          }
-          // Media3 remains the source of truth. State/track events trigger an
-          // immediate snapshot refresh instead of waiting for the 3-second poll.
-          unawaited(syncPlaybackSnapshot());
-        },
-        onError: (Object error, StackTrace stack) {
-          DiagnosticsService.instance.captureError(
-            error, stack, source: 'playback_event_channel',
-          );
-        },
-      );
-      unawaited(initializeStartup());
-      playbackSyncTimer = Timer.periodic(
-        const Duration(seconds: 3), (_) => syncPlaybackSnapshot(),
-      );
-      positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        final current = playing;
-        if (!mounted || paused || current == null || current.durationMs <= 0) return;
-        // Keep the clock in memory and notify only playback-specific widgets.
-        // Calling setState here would rebuild every tab (including off-screen
-        // lists and artwork) once per second.
-        positionMs = (positionMs + 1000).clamp(0, current.durationMs).toInt();
-        positionNotifier.value = positionMs;
-      });
-    } else {
-      // Navigation-only tests intentionally avoid SQLite, SAF, playback
-      // EventChannels, and periodic background work.
-      loading = false;
-    }
+    loadFavorites();
+    loadPlaylists();
+    loadRecent();
+    initializeMediaAccess();
+    playbackSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => syncPlaybackSnapshot());
+    positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final current = playing;
+      if (!mounted || paused || current == null || current.durationMs <= 0) return;
+      // Keep the clock in memory and notify only playback-specific widgets.
+      // Calling setState here would rebuild every tab (including off-screen
+      // lists and artwork) once per second.
+      positionMs = (positionMs + 1000).clamp(0, current.durationMs).toInt();
+      positionNotifier.value = positionMs;
+    });
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -284,49 +173,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
   @override void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    NativeBridge.scanState.removeListener(_onLibraryScanStateChanged);
     playbackSyncTimer?.cancel();
-    unawaited(playbackEventsSubscription?.cancel());
     positionTimer?.cancel();
     playbackRevision.dispose();
     positionNotifier.dispose();
-    artworkLoads.clearCache();
-    // A navigation-only widget test never initializes diagnostics or
-    // schedules diagnostic persistence. Avoid starting SharedPreferences I/O
-    // from dispose in that isolated test mode.
-    if (widget.initializeLocalState) {
-      unawaited(DiagnosticsService.instance.flush());
-    }
     super.dispose();
   }
-  void _onLibraryScanStateChanged() {
-    if (!mounted) return;
-    final phase = NativeBridge.scanState.value.phase;
-    final active = phase != LibraryScanPhase.idle &&
-        phase != LibraryScanPhase.completed &&
-        phase != LibraryScanPhase.failed;
-    if (scanningLibrary != active) {
-      setState(() => scanningLibrary = active);
-    }
-    if (phase == LibraryScanPhase.completed) {
-      unawaited(_reloadLibraryAfterEnrichment());
-    }
-  }
-
-  Future<void> _reloadLibraryAfterEnrichment() async {
-    try {
-      final latest = await LibraryDatabase.instance.loadLibraryForDisplay();
-      if (!mounted) return;
-      setState(() => tracks = latest);
-    } catch (error, stack) {
-      DiagnosticsService.instance.captureError(
-        error, stack, source: 'reload_library_after_rust',
-      );
-    }
-  }
-
-  Future<String?> loadArtwork(String uri) => artworkLoads.load(uri);
-
   Future<void> loadFavorites() async {
     final saved = await NativeBridge.loadFavorites();
     if (mounted) setState(() => favorites = saved);
@@ -396,175 +248,46 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackRevision.value++;
     await NativeBridge.saveFavorites(next);
   }
-  Future<void> initializeStartup() async {
-    // Resolve the SAF folder while reading the durable catalog. The first
-    // database read is kept ahead of the remaining preferences so scanning
-    // can begin promptly as soon as the cached tracks are available.
-    final folderFuture = _resolveSelectedFolder();
-    try {
-      final cached = await LibraryDatabase.instance.loadLibraryForDisplay();
-      if (!mounted) return;
-      setState(() {
-        tracks = cached;
-        loading = false;
-      });
-      if (!_firstLibraryContentRecorded && cached.isNotEmpty) {
-        _firstLibraryContentRecorded = true;
-        if (_appStartupWatch.isRunning) _appStartupWatch.stop();
-        DiagnosticsService.instance.record(
-          'completed',
-          operation: 'firstLibraryContentVisible',
-          durationMs: _appStartupWatch.elapsedMilliseconds,
-          details: <String, Object?>{'source': 'sqlite', 'trackCount': cached.length},
-        );
-      }
-
-      // Start playback restoration without awaiting it. A delayed MediaSession
-      // snapshot must never prevent the SAF scan from starting.
-      unawaited(syncPlaybackSnapshot());
-      final hasSelectedFolder = await folderFuture;
-      if (!mounted) return;
-      if (hasSelectedFolder) {
-        await scanLibraryIncrementally();
-      }
-
-      // Load secondary local state sequentially after the catalog/scan work.
-      // This avoids competing startup queries against SQLite's single connection.
-      final savedFavorites = await NativeBridge.loadFavorites();
-      if (!mounted) return;
-      setState(() => favorites = savedFavorites);
-
-      final savedPlaylists = await NativeBridge.loadPlaylists();
-      if (!mounted) return;
-      setState(() => playlists = savedPlaylists);
-
-      final savedRecent = await NativeBridge.loadRecentUris();
-      if (!mounted) return;
-      setState(() {
-        recentUris = savedRecent;
-        startupStorageReady = true;
-      });
-    } catch (error, stack) {
-      if (mounted) {
-        DiagnosticsService.instance.captureError(
-          error, stack, source: 'initialize_startup',
-        );
-        setState(() {
-          loading = false;
-          startupStorageReady = true;
-        });
-      }
-    }
-  }
-
-  Future<bool> _resolveSelectedFolder() async {
-    try {
-      final folder = await NativeBridge.hasFolder();
-      if (!mounted) return false;
-      if (!folder) {
-        setState(() {
-          hasFolder = false;
-          folderName = 'Sin carpeta seleccionada';
-          scanningLibrary = false;
-        });
-        return false;
-      }
-      final folderDetails = await NativeBridge.folderInfo();
-      if (!mounted) return false;
-      setState(() {
-        hasFolder = true;
-        folderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
-      });
-      return true;
-    } catch (error, stack) {
-      if (mounted) {
-        DiagnosticsService.instance.captureError(
-          error, stack, source: 'resolve_selected_folder',
-        );
-      }
-      return false;
-    }
+  Future<void> initializeMediaAccess() async {
+    // No se solicita acceso global: la biblioteca usa exclusivamente el permiso
+    // persistente concedido por el usuario al elegir su carpeta mediante SAF.
+    if (mounted) await refresh();
   }
 
   Future<void> refresh({bool forceScan = false}) async {
-    final generation = ++_refreshGeneration;
     final diagnosticsWatch = Stopwatch()..start();
-    DiagnosticsService.instance.record(
-      'started',
-      operation: 'libraryRefreshAttempt',
-      details: <String, Object?>{'generation': generation, 'forceScan': forceScan},
-    );
-    try {
-      // Start folder validation immediately and independently of SQLite and
-      // playback restoration. SAF listing can therefore begin while the
-      // cached catalog is still being read.
-      unawaited(_refreshSelectedFolder(generation));
-
-      final cached = await LibraryDatabase.instance.loadLibraryForDisplay();
-      if (!mounted || generation != _refreshGeneration) return;
-      setState(() {
-        tracks = cached;
-        loading = false;
-      });
-      if (!_firstLibraryContentRecorded && cached.isNotEmpty) {
-        _firstLibraryContentRecorded = true;
-        if (_appStartupWatch.isRunning) _appStartupWatch.stop();
-        DiagnosticsService.instance.record(
-          'completed',
-          operation: 'firstLibraryContentVisible',
-          durationMs: _appStartupWatch.elapsedMilliseconds,
-          details: <String, Object?>{'source': 'sqlite', 'trackCount': cached.length},
-        );
-      }
-      // Playback restoration is deliberately detached from folder discovery
-      // and the incremental scan. A slow MediaSession snapshot must not gate
-      // the local library or the first visible screen.
-      unawaited(syncPlaybackSnapshot());
-    } catch (error, stack) {
-      if (generation == _refreshGeneration) {
-        DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
-        if (mounted) setState(() => loading = false);
-      }
-    } finally {
-      diagnosticsWatch.stop();
-      DiagnosticsService.instance.record(
-        'completed',
-        operation: 'refreshLibrary',
-        durationMs: diagnosticsWatch.elapsedMilliseconds,
-        details: <String, Object?>{
-          'generation': generation,
-          'current': generation == _refreshGeneration,
-        },
-      );
-    }
-  }
-
-  Future<void> _refreshSelectedFolder(int generation) async {
     try {
       final folder = await NativeBridge.hasFolder();
-      if (!mounted || generation != _refreshGeneration) return;
+      final folderDetails = folder ? await NativeBridge.folderInfo() : null;
+      final selectedFolderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
       if (!folder) {
-        setState(() {
+        if (mounted) setState(() {
           hasFolder = false;
           folderName = 'Sin carpeta seleccionada';
-          scanningLibrary = false;
+          tracks = [];
+          loading = false;
         });
+        await syncPlaybackSnapshot();
         return;
       }
-
-      final folderDetails = await NativeBridge.folderInfo();
-      if (!mounted || generation != _refreshGeneration) return;
-      setState(() {
-        hasFolder = true;
-        folderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
-      });
-      unawaited(scanLibraryIncrementally());
-    } catch (error, stack) {
-      if (mounted && generation == _refreshGeneration) {
-        DiagnosticsService.instance.captureError(
-          error, stack, source: 'refresh_selected_folder',
-        );
+      final cached = await NativeBridge.cachedLibrary();
+      if (mounted) setState(() { hasFolder = true; folderName = selectedFolderName; tracks = cached; loading = false; });
+      // Render the saved snapshot immediately, then reconcile the selected
+      // SAF tree in the background so newly added/changed tracks appear without
+      // making every app launch wait for metadata extraction.
+      if (cached.isNotEmpty && !forceScan) {
+        await syncPlaybackSnapshot();
+        unawaited(scanLibraryIncrementally());
+        return;
       }
+      await scanLibraryIncrementally();
+      await syncPlaybackSnapshot();
+    } catch (error, stack) {
+      DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
+      if (mounted) setState(() => loading = false);
+    } finally {
+      diagnosticsWatch.stop();
+      DiagnosticsService.instance.record('completed', operation: 'refreshLibrary', durationMs: diagnosticsWatch.elapsedMilliseconds);
     }
   }
 
@@ -588,27 +311,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
               hasFolder = true;
               loading = false;
             });
-            if (!_firstLibraryContentRecorded && latest.isNotEmpty) {
-              _firstLibraryContentRecorded = true;
-              if (_appStartupWatch.isRunning) _appStartupWatch.stop();
-              DiagnosticsService.instance.record(
-                'completed', operation: 'firstLibraryContentVisible',
-                durationMs: _appStartupWatch.elapsedMilliseconds,
-                details: <String, Object?>{'source': 'scan', 'trackCount': latest.length},
-              );
-            }
-            DiagnosticsService.instance.record(
-              'completed', operation: 'libraryScanResultsVisible',
-              details: <String, Object?>{'trackCount': latest.length},
-            );
           }
         } catch (error, stack) {
           DiagnosticsService.instance.captureError(
             error, stack, source: 'incremental_library_scan',
           );
-          // A failed SAF reconciliation must not block already-persisted Rust
-          // work from a previous launch. No current scan transaction is active.
-          unawaited(NativeBridge.resumeRustEnrichment());
           // Keep the last complete SQLite/SAF snapshot visible on scan failures.
         }
       } while (scanRequestedAgain && mounted);
@@ -621,7 +328,6 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> syncPlaybackSnapshot() async {
     if (syncingPlayback) return;
     final diagnosticsWatch = Stopwatch()..start();
-    final miniRestoreWatch = Stopwatch()..start();
     syncingPlayback = true;
     try {
       final snapshot = await NativeBridge.playbackSnapshot();
@@ -633,32 +339,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           .map(MusicTrack.fromMap)
           .where((track) => track.uri.isNotEmpty)
           .toList();
-      final rawIndex = snapshot['index'];
-      final requestedIndex = rawIndex is num ? rawIndex.toInt() : 0;
-      final uniqueSnapshotQueue = deduplicatePlaybackQueue(savedQueue, requestedIndex);
-      final boundedSnapshotQueue = limitPlaybackQueue(
-        uniqueSnapshotQueue.items,
-        uniqueSnapshotQueue.index,
-      );
-      if (uniqueSnapshotQueue.items.length != savedQueue.length ||
-          boundedSnapshotQueue.items.length != uniqueSnapshotQueue.items.length) {
-        unawaited(NativeBridge.updateQueue(
-          boundedSnapshotQueue.items,
-          boundedSnapshotQueue.index,
-          (snapshot['positionMs'] as num?)?.toInt() ?? 0,
-          playWhenReady: snapshot['playWhenReady'] as bool? ?? false,
-          shuffleEnabled: snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled,
-          repeatMode: (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode,
-        ).catchError((Object error, StackTrace stack) {
-          DiagnosticsService.instance.captureError(
-            error, stack, source: 'normalize_playback_queue',
-          );
-        }));
-      }
-      final queueSnapshot = boundedSnapshotQueue.items;
       final nextShuffle = snapshot['shuffleEnabled'] as bool? ?? shuffleEnabled;
       final nextRepeat = (snapshot['repeatMode'] as num?)?.toInt() ?? repeatMode;
-      if (queueSnapshot.isEmpty) {
+      if (savedQueue.isEmpty) {
         final needsUpdate = shuffleEnabled != nextShuffle || repeatMode != nextRepeat ||
             currentQueue.isNotEmpty || playing != null;
         if (needsUpdate && mounted) {
@@ -678,10 +361,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         return;
       }
 
-      final index = boundedSnapshotQueue.index;
+      final rawIndex = snapshot['index'];
+      final index = ((rawIndex is num ? rawIndex.toInt() : 0))
+          .clamp(0, savedQueue.length - 1).toInt();
       // Resolve queue metadata in one pass. A nested queue × library scan
       // becomes expensive when a large SD-card library is polled every 2 s.
-      final queue = restoreQueueWithLibrary(queueSnapshot, tracks);
+      final queue = restoreQueueWithLibrary(savedQueue, tracks);
       final selected = queue[index];
       final sameTrack = playing?.uri == selected.uri;
       final nextPlaying = sameTrack ? playing! : selected;
@@ -721,14 +406,6 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         });
         positionNotifier.value = positionMs;
         if (!sameTrack) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            miniRestoreWatch.stop();
-            DiagnosticsService.instance.record(
-              'completed', operation: 'miniPlayerRestored',
-              durationMs: miniRestoreWatch.elapsedMilliseconds,
-              details: <String, Object?>{'queueSize': queue.length},
-            );
-          });
           // Persist recents off the playback-poll path. A slow SD-card/SQLite
           // write must not hold the snapshot lock or delay the next poll.
           unawaited(NativeBridge.saveRecentUris(nextRecentUris).catchError(
@@ -746,9 +423,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         // synchronization wait for MediaMetadataRetriever or bitmap I/O.
         unawaited(() async {
           try {
-            final artwork = await DiagnosticsService.instance.measure(
-        'miniPlayerArtwork', () => loadArtwork(selected.uri),
-      );
+            final artwork = await NativeBridge.loadArtwork(selected.uri);
             if (mounted &&
                 playing?.uri == selected.uri &&
                 playing?.artworkPath == null &&
@@ -770,42 +445,16 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       DiagnosticsService.instance.record('completed', operation: 'syncPlaybackSnapshot', durationMs: diagnosticsWatch.elapsedMilliseconds);
     }
   }
-  Future<void> chooseFolder() async {
-    final watch = Stopwatch()..start();
-    final selected = await NativeBridge.chooseFolder();
-    DiagnosticsService.instance.record(
-      selected ? 'completed' : 'cancelled', operation: 'firstFolderSelection',
-      durationMs: watch.elapsedMilliseconds,
-    );
-    if (selected) await refresh(forceScan: true);
-  }
+  Future<void> chooseFolder() async { if (await NativeBridge.chooseFolder()) await refresh(forceScan: true); }
   void openHomeCollection(LibraryCollection collection, bool isArtist) {
-    final kind = isArtist ? 'Artistas' : 'Álbumes';
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => FutureBuilder<List<MusicTrack>>(
-        future: LibraryDatabase.instance.loadCollectionTracks(kind, collection.id),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Scaffold(
-              appBar: AppBar(title: Text(collection.title)),
-              body: const Center(child: Text('No se pudo cargar esta colección')),
-            );
-          }
-          if (!snapshot.hasData) {
-            return Scaffold(
-              appBar: AppBar(title: Text(collection.title)),
-              body: const Center(child: CircularProgressIndicator()),
-            );
-          }
-          return CollectionDetailScreen(
-            title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
-            tracks: snapshot.data!,
-            isArtist: isArtist,
-            onPlay: playPlaylist,
-            onPlayTrack: play,
-            onLoadArtwork: loadArtwork,
-          );
-        },
+      builder: (_) => CollectionDetailScreen(
+        title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
+        tracks: collection.tracks,
+        isArtist: isArtist,
+        onPlay: playPlaylist,
+        onPlayTrack: play,
+        onLoadArtwork: NativeBridge.loadArtwork,
       ),
     ));
   }
@@ -815,22 +464,18 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       'Álbumes' => 'Álbumes', 'Artistas' => 'Artistas', 'Géneros' => 'Géneros',
       'FLAC Lossless' => 'FLAC', 'MP3' => 'MP3', _ => 'Todo',
     };
-    setState(() { libraryFilter = filter; tab = 2; _builtTabs.add(2); });
+    setState(() { libraryFilter = filter; tab = 2; });
   }
   Future<void> play(MusicTrack t) async {
-    // A context-free single-track action must not expand to the whole library.
-    await playItems(<MusicTrack>[t], 0);
+    final selection = buildQueueForTrack(tracks, t);
+    await playItems(selection.items, selection.index);
   }
-  Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection, 0, playlist: true);
+  Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection.take(100).toList(), 0, playlist: true);
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
     if (queue.isEmpty) return;
     final diagnosticsWatch = Stopwatch()..start();
-    final uniqueQueue = deduplicatePlaybackQueue(queue, index);
-    final boundedQueue = limitPlaybackQueue(uniqueQueue.items, uniqueQueue.index);
-    final playbackQueue = boundedQueue.items;
-    if (playbackQueue.isEmpty) return;
-    final startIndex = boundedQueue.index;
-    final selected = playbackQueue[startIndex];
+    final startIndex = index.clamp(0, queue.length - 1).toInt();
+    final selected = queue[startIndex];
     final requestId = ++playRequestGeneration;
 
     // Save the last confirmed state in case Android rejects this request.
@@ -848,117 +493,76 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
     // Update Flutter first so the mini player is visible immediately. Media3
     // prepares the selected local file asynchronously after this visual update.
-    final miniPlayerWatch = Stopwatch()..start();
     if (mounted) {
       setState(() {
         playing = selected;
-        _isStarting = true;
         paused = false;
         positionMs = 0;
-        currentQueue = playbackQueue;
+        currentQueue = queue;
         currentQueueIndex = startIndex;
         playingPlaylist = playlist;
         recentUris = nextRecentUris;
       });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      miniPlayerWatch.stop();
-      DiagnosticsService.instance.record(
-        'completed', operation: 'miniPlayerVisible',
-        durationMs: miniPlayerWatch.elapsedMilliseconds,
-        details: <String, Object?>{'queueSize': playbackQueue.length},
-      );
-    });
     positionNotifier.value = 0;
     playbackRevision.value++;
 
-    // Do not make the UI action wait for Media3. The optimistic state is
-    // already visible; native startup, rollback, persistence and artwork run
-    // independently so awaiting playItems cannot deadlock a pending test.
-    unawaited(() async {
+    try {
       try {
-        try {
-          await NativeBridge.playQueue(playbackQueue, startIndex);
-        } catch (error, stack) {
-          DiagnosticsService.instance.captureError(
-            error, stack, source: 'start_playback',
-          );
-          if (mounted && requestId == playRequestGeneration) {
-            setState(() {
-              playing = previousPlaying;
-              _isStarting = false;
-              paused = previousPaused;
-              positionMs = previousPosition;
-              currentQueue = previousQueue;
-              currentQueueIndex = previousQueueIndex;
-              playingPlaylist = previousPlaylist;
-              recentUris = previousRecentUris;
-            });
-            positionNotifier.value = previousPosition;
-            playbackRevision.value++;
-            final detail = error.toString();
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  detail.length > 220
-                      ? 'No se pudo reproducir la canción. Revisa el diagnóstico de la aplicación.'
-                      : 'No se pudo reproducir la canción: $detail',
-                ),
-              ),
-            );
-          }
-          return;
-        }
-
-        if (!mounted || requestId != playRequestGeneration) return;
-        setState(() => _isStarting = false);
-
-        try {
-          await NativeBridge.saveRecentUris(nextRecentUris);
-        } catch (error, stack) {
-          DiagnosticsService.instance.captureError(
-            error, stack, source: 'save_recent_tracks',
-          );
-        }
-
-        final artwork = await DiagnosticsService.instance.measure(
-          'miniPlayerArtwork', () => loadArtwork(selected.uri),
+        await NativeBridge.playQueue(queue, startIndex);
+      } catch (error, stack) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'start_playback',
         );
-        if (mounted &&
-            requestId == playRequestGeneration &&
-            playing?.uri == selected.uri &&
-            artwork != null) {
-          setState(() => playing = selected.copyWithArtwork(artwork));
+        if (mounted && requestId == playRequestGeneration) {
+          setState(() {
+            playing = previousPlaying;
+            paused = previousPaused;
+            positionMs = previousPosition;
+            currentQueue = previousQueue;
+            currentQueueIndex = previousQueueIndex;
+            playingPlaylist = previousPlaylist;
+            recentUris = previousRecentUris;
+          });
+          positionNotifier.value = previousPosition;
+          playbackRevision.value++;
         }
-      } finally {
-        diagnosticsWatch.stop();
-        DiagnosticsService.instance.record(
-          'completed',
-          operation: 'playItems',
-          durationMs: diagnosticsWatch.elapsedMilliseconds,
-          details: <String, Object?>{'queueSize': playbackQueue.length},
+        return;
+      }
+
+      if (!mounted || requestId != playRequestGeneration) return;
+
+      try {
+        await NativeBridge.saveRecentUris(nextRecentUris);
+      } catch (error, stack) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'save_recent_tracks',
         );
       }
-    }());
+
+      final artwork = await NativeBridge.loadArtwork(selected.uri);
+      if (mounted &&
+          requestId == playRequestGeneration &&
+          playing?.uri == selected.uri &&
+          artwork != null) {
+        setState(() => playing = selected.copyWithArtwork(artwork));
+      }
+    } finally {
+      diagnosticsWatch.stop();
+      DiagnosticsService.instance.record(
+        'completed',
+        operation: 'playItems',
+        durationMs: diagnosticsWatch.elapsedMilliseconds,
+        details: <String, Object?>{'queueSize': queue.length},
+      );
+    }
   }
   Future<void> addToQueue(MusicTrack track) async {
-    if (track.uri.isEmpty) return;
     if (currentQueue.isEmpty || playing == null) {
       await play(track);
       return;
     }
-    if (playbackQueueIndexOf(currentQueue, track) >= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Esta canción ya está en A continuación.')),
-      );
-      return;
-    }
-    if (currentQueue.length >= maxPlaybackQueueTracks) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('La cola admite un máximo de 1,000 canciones.')),
-      );
-      return;
-    }
+    if (currentQueue.length >= 100) return;
     await NativeBridge.addToQueue(track);
     if (!mounted) return;
     setState(() => currentQueue = [...currentQueue, track]);
@@ -1007,8 +611,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackRevision.value++;
   }
 
-  Future<void> skipTrack(int offset) => DiagnosticsService.instance.measure(
-    'skipTrack', () async {
+  Future<void> skipTrack(int offset) async {
     if (tracks.isEmpty || playing == null) return;
     if (currentQueue.isNotEmpty) {
       if (offset < 0) {
@@ -1022,25 +625,19 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       final next = current < 0 ? 0 : (current + offset + tracks.length) % tracks.length;
       await play(tracks[next]);
     }
-  });
+  }
   Future<void> showLyrics() async {
     final track = playing;
     if (track == null) return;
-    // The library snapshot intentionally omits large embedded fields. Read
-    // the selected track's stored lyrics only when the lyrics sheet is opened.
-    final storedLyrics = track.lyrics;
-    String? lyrics = storedLyrics == null || storedLyrics.trim().isEmpty
-        ? (await LibraryDatabase.instance.loadTrackByUri(track.uri))?.lyrics
-        : storedLyrics;
+    String? lyrics;
     if (track.format.toLowerCase() == 'flac' && RustEngine.instance.available) {
       final metadata = await NativeBridge.readFlacMetadata(track.uri);
       if (metadata != null) {
-        final embedded = RustEngine.instance.extractFlacLyrics(metadata);
-        if (embedded != null && embedded.trim().isNotEmpty) lyrics = embedded;
+        lyrics = RustEngine.instance.extractFlacLyrics(metadata);
       }
     }
     if (!mounted) return;
-    final text = (lyrics ?? '').trim();
+    final text = (lyrics ?? track.lyrics).trim();
     final lyricsScrollController = ScrollController();
     var lastAutoScrollIndex = -1;
     await showModalBottomSheet<void>(context: context, isScrollControlled: true,
@@ -1087,22 +684,20 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     lastAutoScrollIndex = active;
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (!lyricsScrollController.hasClients) return;
-                      final target = (active * 96.0 -
+                      final target = (active * 76.0 -
                           lyricsScrollController.position.viewportDimension / 2 + 29)
                           .clamp(0.0, lyricsScrollController.position.maxScrollExtent);
                       lyricsScrollController.animateTo(target,
                         duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
                     });
                   }
-                  const lyricRowExtent = 96.0;
                   return ListView.builder(
                     controller: lyricsScrollController,
-                    itemExtent: lyricRowExtent,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemExtent: 76,
                     itemCount: rows.length,
                     itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                      child: Center(child: Text(rows[index].text, maxLines: 3,
+                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                      child: Center(child: Text(rows[index].text, maxLines: 2,
                         overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
                         style: TextStyle(fontSize: index == active ? 19 : 16,
                           height: 1.35, fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
@@ -1115,13 +710,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     );
     lyricsScrollController.dispose();
   }
-  Future<void> togglePlayback() => DiagnosticsService.instance.measure(
-    'togglePlayback', () async {
-      if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
-      if (mounted) setState(() => paused = !paused);
-      playbackRevision.value++;
-    },
-  );
+  Future<void> togglePlayback() async {
+    if (paused) { await NativeBridge.resume(); } else { await NativeBridge.pause(); }
+    if (mounted) setState(() => paused = !paused);
+    playbackRevision.value++;
+  }
   Future<void> seekTo(int value) async {
     final duration = playing?.durationMs ?? 0;
     final target = value.clamp(0, duration > 0 ? duration : 0).toInt();
@@ -1133,34 +726,18 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   void openNowPlaying() {
     final track = playing;
     if (track == null) return;
-    final playerOpenWatch = Stopwatch()..start();
-    var playerFrameRecorded = false;
     Navigator.of(context).push(PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 360),
       reverseTransitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (_, __, ___) => ValueListenableBuilder<int>(
         valueListenable: playbackRevision,
         builder: (context, _, child) {
-          if (!playerFrameRecorded) {
-            playerFrameRecorded = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              playerOpenWatch.stop();
-              DiagnosticsService.instance.record(
-                'completed', operation: 'openFullPlayer',
-                durationMs: playerOpenWatch.elapsedMilliseconds,
-                details: <String, Object?>{'queueSize': currentQueue.length},
-              );
-            });
-          }
           final current = playing ?? track;
           return NowPlayingScreen(
             track: current, queue: currentQueue, currentQueueIndex: currentQueueIndex,
             positionMs: positionMs, positionListenable: positionNotifier, isPaused: paused,
-            onToggle: () => DiagnosticsService.instance.measure('fullPlayerToggle', togglePlayback),
-            onPrevious: () => DiagnosticsService.instance.measure('fullPlayerPrevious', () => skipTrack(-1)),
-            onNext: () => DiagnosticsService.instance.measure('fullPlayerNext', () => skipTrack(1)),
-            onSeek: (value) => DiagnosticsService.instance.measure('fullPlayerSeek', () => seekTo(value)),
-            onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
+            onToggle: togglePlayback, onPrevious: () => skipTrack(-1), onNext: () => skipTrack(1),
+            onSeek: seekTo, onLyrics: showLyrics, isFavorite: favorites.contains(current.uri),
             onFavorite: () => toggleFavorite(current),
             shuffleEnabled: shuffleEnabled,
             repeatMode: repeatMode,
@@ -1178,9 +755,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             onPlayQueueItem: (index) => playItems(
               currentQueue, index, playlist: playingPlaylist,
             ),
-            onLoadArtwork: (uri) => DiagnosticsService.instance.measure(
-              'fullPlayerArtwork', () => loadArtwork(uri),
-            ),
+            onLoadArtwork: NativeBridge.loadArtwork,
             onRemoveQueueItem: removeQueueItem,
             onMoveQueueItem: moveQueueItem,
           );
@@ -1209,14 +784,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final tracksByUri = <String, MusicTrack>{for (final track in tracks) track.uri: track};
     final recentTracks = recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: recentTracks, scanningLibrary: scanningLibrary, collectionsReady: startupStorageReady, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onLibrary: () => setState(() { tab = 2; _builtTabs.add(2); }), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: recentTracks, onPlay: play, onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: NativeBridge.loadArtwork),
       SearchScreen(
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
-        onPlayQueue: (queue, index) => unawaited(playItems(queue, index)),
         onAddToQueue: addToQueue,
-        onLoadArtwork: loadArtwork, onExplore: openLibraryShortcut,
+        onLoadArtwork: NativeBridge.loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, scanningLibrary: scanningLibrary, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
+      LibraryScreen(tracks: tracks, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: NativeBridge.loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
       SettingsScreen(
         hasFolder: hasFolder,
         folderLabel: folderName,
@@ -1248,46 +822,16 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     return Scaffold(
       appBar: null,
       body: SafeArea(
-        // Keep the navigation and Home screen interactive while SQLite and
-        // SAF initialization run. A blocking full-screen spinner hid the
-        // first useful frame on slower devices and made startup look stalled.
-        child: Column(children: [
-                if (loading || scanningLibrary)
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(children: [
+                if (scanningLibrary)
                   const LinearProgressIndicator(
                     minHeight: 2,
                     backgroundColor: Color(0xFF292B31),
                     valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
                   ),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onHorizontalDragEnd: (details) {
-                      final velocity = details.primaryVelocity ?? 0;
-                      if (velocity.abs() < 350) return;
-                      setState(() {
-                        if (velocity < 0 && tab < pages.length - 1) {
-                          tab++;
-                          _builtTabs.add(tab);
-                        } else if (velocity > 0 && tab > 0) {
-                          tab--;
-                          _builtTabs.add(tab);
-                        }
-                      });
-                    },
-                    child: IndexedStack(
-                      index: tab,
-                      // Build only the requested tab, not every tab before it.
-                      // Previously opening Settings also constructed Search and
-                      // Library, delaying navigation on slower devices.
-                      children: List<Widget>.generate(
-                        pages.length,
-                        (index) => _builtTabs.contains(index)
-                            ? pages[index]
-                            : const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                ),
+                Expanded(child: IndexedStack(index: tab, children: pages)),
               ]),
       ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1395,27 +939,21 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       constraints: const BoxConstraints.tightFor(width: 36, height: 40),
                       padding: EdgeInsets.zero,
                       tooltip: 'Anterior',
-                      onPressed: () => DiagnosticsService.instance.measure('miniPlayerPrevious', () => skipTrack(-1)),
+                      onPressed: () => skipTrack(-1),
                       icon: const Icon(Icons.skip_previous_rounded, size: 22),
                     ),
                     IconButton(
                       constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                       padding: EdgeInsets.zero,
-                      tooltip: _isStarting ? 'Iniciando' : paused ? 'Reanudar' : 'Pausar',
-                      onPressed: _isStarting ? null : () => DiagnosticsService.instance.measure('miniPlayerToggle', togglePlayback),
-                      icon: _isStarting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 25),
+                      tooltip: paused ? 'Reanudar' : 'Pausar',
+                      onPressed: togglePlayback,
+                      icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 25),
                     ),
                     IconButton(
                       constraints: const BoxConstraints.tightFor(width: 36, height: 40),
                       padding: EdgeInsets.zero,
                       tooltip: 'Siguiente',
-                      onPressed: () => DiagnosticsService.instance.measure('miniPlayerNext', () => skipTrack(1)),
+                      onPressed: () => skipTrack(1),
                       icon: const Icon(Icons.skip_next_rounded, size: 22),
                     ),
                   ]),
@@ -1441,7 +979,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
               child: NavigationBar(
                 height: 66,
                 selectedIndex: tab,
-                onDestinationSelected: (v) => setState(() { tab = v; _builtTabs.add(v); }),
+                onDestinationSelected: (v) => setState(() => tab = v),
                 destinations: const [
                   NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
                   NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),

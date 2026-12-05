@@ -1,17 +1,14 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
-import '../data/library_database.dart';
+import '../data/local_music_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    this.scanningLibrary = false, this.collectionsReady = true, required this.onPlay, this.onPlayQueue, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
+    required this.onPlay, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
-  final bool scanningLibrary;
-  final bool collectionsReady;
   final ValueChanged<MusicTrack> onPlay;
-  final void Function(List<MusicTrack>, int)? onPlayQueue;
   final VoidCallback onLibrary;
   final ValueChanged<String> onShortcut;
   final void Function(LibraryCollection collection, bool isArtist) onOpenCollection;
@@ -28,9 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<MusicTrack> get tracks => widget.tracks;
   List<MusicTrack> get recentTracks => widget.recentTracks;
-  bool get scanningLibrary => widget.scanningLibrary;
   ValueChanged<MusicTrack> get onPlay => widget.onPlay;
-  void Function(List<MusicTrack>, int)? get onPlayQueue => widget.onPlayQueue;
   VoidCallback get onLibrary => widget.onLibrary;
   ValueChanged<String> get onShortcut => widget.onShortcut;
   void Function(LibraryCollection collection, bool isArtist) get onOpenCollection => widget.onOpenCollection;
@@ -45,27 +40,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.collectionsReady != widget.collectionsReady ||
-        (widget.collectionsReady && !identical(oldWidget.tracks, widget.tracks))) {
-      _loadCollections();
-    }
+    if (!identical(oldWidget.tracks, widget.tracks)) _loadCollections();
   }
 
   void _loadCollections() {
-    if (!widget.collectionsReady) {
-      albumsFuture = Future<List<LibraryCollection>>.value(const []);
-      artistsFuture = Future<List<LibraryCollection>>.value(const []);
-      return;
-    }
-    final customLoader = widget.loadCollections;
-    // Home needs only a dozen album and artist cards. Fetch representative
-    // rows instead of every track and its extended metadata; full contents
-    // are queried only when a card is opened.
-    Future<List<LibraryCollection>> load(String kind) => customLoader != null
-        ? customLoader(kind)
-        : LibraryDatabase.instance.loadCollectionPreviews(kind, limit: 12);
-    albumsFuture = load('Álbumes');
-    artistsFuture = load('Artistas');
+    final loader = widget.loadCollections ?? LocalMusicDatabase.instance.loadCollections;
+    albumsFuture = loader('Álbumes');
+    artistsFuture = loader('Artistas');
   }
 
   String get greeting {
@@ -87,20 +68,6 @@ class _HomeScreenState extends State<HomeScreen> {
       Text(greeting, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: compactWidth ? 27 : 30, fontWeight: FontWeight.w800)),
       const SizedBox(height: 4),
       Text('Tu música, en un solo lugar', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
-      const SizedBox(height: 18),
-      // Keep the first-install / empty-library state near the top of the
-      // scroll view so it is visible while the initial SAF scan is running.
-      if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
-        Icon(scanningLibrary ? Icons.sync_rounded : Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
-        Text(scanningLibrary ? 'Buscando tu música' : 'Tu biblioteca está lista para comenzar'),
-        Text(scanningLibrary
-          ? 'Estamos leyendo la carpeta seleccionada. Tus canciones aparecerán aquí al terminar.'
-          : 'Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
-        if (scanningLibrary) const Padding(
-          padding: EdgeInsets.only(top: 12),
-          child: LinearProgressIndicator(minHeight: 2),
-        ) else TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
-      ]))),
       const SizedBox(height: 18),
       GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
         itemCount: shortcuts.length, gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -126,14 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
         itemCount: recentTracks.take(12).length, separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, i) {
           final track = recentTracks[i];
-          return SizedBox(width: 118, child: InkWell(onTap: () {
-            final queue = recentTracks.take(12).toList(growable: false);
-            if (onPlayQueue != null) {
-              onPlayQueue!(queue, i);
-            } else {
-              onPlay(track);
-            }
-          }, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return SizedBox(width: 118, child: InkWell(onTap: () => onPlay(track), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _HomeArtwork(uri: track.uri, size: 118, onLoadArtwork: onLoadArtwork, fallbackIcon: Icons.album),
             const SizedBox(height: 8), Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
@@ -182,7 +142,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ])));
             }));
         }),
-
+      if (tracks.isEmpty) Card(color: const Color(0xFF24232D), child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
+        const Icon(Icons.library_music_outlined, size: 40), const SizedBox(height: 10),
+        const Text('Tu biblioteca está lista para comenzar'),
+        const Text('Selecciona una carpeta para explorar tu música local.', textAlign: TextAlign.center),
+        TextButton(onPressed: onLibrary, child: const Text('Elegir carpeta')),
+      ]))),
     ]);
   }
 

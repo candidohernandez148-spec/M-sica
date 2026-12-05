@@ -6,11 +6,6 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import java.util.UUID
-import java.util.Locale
-import java.util.ArrayDeque
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import java.io.File
@@ -19,60 +14,20 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.security.MessageDigest
 import androidx.documentfile.provider.DocumentFile
-import android.provider.DocumentsContract
-import android.provider.DocumentsContract.Document
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.EventChannel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    private data class SafChildEntry(
-        val uri: Uri,
-        val name: String,
-        val mimeType: String,
-        val modified: Long,
-        val size: Long
-    ) {
-        val isDirectory: Boolean
-            get() = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
-    }
-
-    private data class ScanCandidate(
-        val file: DocumentFile,
-        val extension: String,
-        val uri: String,
-        val modified: Long,
-        val size: Long,
-        val cached: JSONObject?
-    )
-
-    private data class ScanCandidateResult(
-        val metadata: JSONObject?,
-        val size: Long,
-        val metadataNeedsRefresh: Boolean,
-        val cacheHit: Boolean,
-        val fileStatMs: Long,
-        val metadataReadMs: Long,
-        val metadataFailed: Boolean
-    )
-
-    private val AUDIO_EXT = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
     private val requestFolder = 4107
     private val requestNotifications = 4108
     private var pending: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
-    // SAF document providers can be slow. Process a small bounded batch of
-    // file stats/metadata reads in parallel, without competing with artwork.
-    private val metadataExecutor = Executors.newFixedThreadPool(4)
-    // Keep artwork work isolated from SAF scanning, with two bounded workers
-    // so a burst of visible covers does not serialize every decode behind one
-    // slow document provider. Each decode is downsampled before it is written.
-    private val artworkExecutor = Executors.newFixedThreadPool(2)
+    // Artwork decoding is isolated so a library scan never waits behind image work.
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
 
     /**
@@ -91,111 +46,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-
-    /** Persiste el request activo antes de iniciar el servicio Media3. */
-    private fun beginPlaybackRequest(requestId: String) {
-        getSharedPreferences("musica_playback_status", MODE_PRIVATE).edit()
-            .putString("request_id", requestId)
-            .putString("state", "buffering")
-            .remove("error")
-            .remove("details")
-            .putLong("updated_at", System.currentTimeMillis())
-            .commit()
-    }
-
-    /** Envía las colas por memoria compartida y evita el límite Binder de 1 MB. */
-    private fun buildQueueIntent(call: MethodCall, serviceAction: String): Intent {
-        val payload = MusicaPlaybackService.QueuePayload(
-            call.argument<ArrayList<String>>("uris") ?: arrayListOf(),
-            call.argument<ArrayList<String>>("titles") ?: arrayListOf(),
-            call.argument<ArrayList<String>>("artists") ?: arrayListOf(),
-            call.argument<ArrayList<String>>("albums") ?: arrayListOf()
-        )
-        return Intent(this, MusicaPlaybackService::class.java).apply {
-            action = serviceAction
-            putExtra(
-                MusicaPlaybackService.EXTRA_HANDOFF,
-                MusicaPlaybackService.putHandoff(payload)
-            )
-            putExtra("index", call.argument<Int>("index") ?: 0)
-        }
-    }
-
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        EventChannel(
-            engine.dartExecutor.binaryMessenger,
-            "com.musicaplayer/playback_events"
-        ).setStreamHandler(object : EventChannel.StreamHandler {
-            private var activeSink: EventChannel.EventSink? = null
-
-            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
-                activeSink = events
-                PlaybackEvents.attach(
-                    events,
-                    readPlaybackSnapshot()?.plus("type" to "snapshot")
-                )
-            }
-
-            override fun onCancel(arguments: Any?) {
-                activeSink?.let(PlaybackEvents::detach)
-                activeSink = null
-            }
-        })
-
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.musicaplayer/native").setMethodCallHandler { call, result ->
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
                 "folderInfo" -> result.success(readFolderInfo())
                 "cachedLibrary" -> result.success(readCachedLibrary())
-                "listAudioFiles" -> scanExecutor.execute {
-                    try {
-                        val snapshot = listAudioFilesSaf()
-                        runOnUiThread { result.success(snapshot) }
-                    } catch (error: Exception) {
-                        recordNativeDiagnostic("listAudioFiles", error)
-                        runOnUiThread {
-                            result.error("list_failed", error.message ?: error.toString(), null)
-                        }
-                    }
-                }
-                "readMetadataBatch" -> {
-                    val uris = call.argument<List<String>>("uris").orEmpty().take(50)
-                    scanExecutor.execute {
-                        try {
-                            val tasks = uris.map { rawUri ->
-                                java.util.concurrent.Callable { readOneMetadata(rawUri) }
-                            }
-                            val rows = metadataExecutor.invokeAll(tasks).mapIndexed { index, future ->
-                                try { future.get() } catch (error: Exception) {
-                                    mapOf(
-                                        "uri" to uris[index],
-                                        "metadataError" to (error.message ?: "metadata_failed"),
-                                        "needsRust" to (Uri.parse(uris[index]).lastPathSegment
-                                            ?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
-                                            ?.let { it in setOf("flac", "ogg", "opus", "wav") } == true)
-                                    )
-                                }
-                            }
-                            runOnUiThread { result.success(rows) }
-                        } catch (error: Exception) {
-                            recordNativeDiagnostic("readMetadataBatch", error)
-                            runOnUiThread {
-                                result.error("metadata_batch_failed", error.message ?: error.toString(), null)
-                            }
-                        }
-                    }
-                }
-                "updateCachedMetadata" -> {
-                    val uri = call.argument<String>("uri")
-                    val tags = call.argument<Map<String, String>>("tags")
-                    if (uri.isNullOrBlank() || tags == null) {
-                        result.error("invalid_metadata", "URI o etiquetas inválidas", null)
-                    } else {
-                        result.success(updateCachedMetadata(uri, tags))
-                    }
-                }
                 "playbackSnapshot" -> result.success(readPlaybackSnapshot())
                 "diagnosticsSnapshot" -> result.success(readNativeDiagnostics())
                 "clearDiagnostics" -> {
@@ -203,60 +61,20 @@ class MainActivity : FlutterActivity() {
                         .remove("native_events").apply()
                     result.success(true)
                 }
-                "readRustMetadata" -> {
-                    val uri = call.argument<String>("uri")
-                    val format = call.argument<String>("format")?.lowercase()
-                    if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav")) {
-                        result.success(null)
-                    } else metadataExecutor.execute {
-                        try {
-                            val parsedUri = Uri.parse(uri)
-                            if (!isSupportedAudioDocument(parsedUri, format)) {
-                                throw java.io.FileNotFoundException(
-                                    "El documento SAF ya no está accesible o cambió de formato: $uri"
-                                )
-                            }
-                            val metadata = when (format) {
-                                "flac" -> readFlacMetadata(uri)
-                                "ogg", "opus" -> contentResolver.openInputStream(parsedUri)
-                                    ?.use(ContainerCommentParser::readOggComments)
-                                "wav" -> contentResolver.openInputStream(parsedUri)
-                                    ?.use(ContainerCommentParser::readWavInfo)
-                                else -> null
-                            }
-                            runOnUiThread { result.success(metadata) }
-                        } catch (error: Exception) {
-                            recordNativeDiagnostic("readRustMetadata", error)
-                            runOnUiThread {
-                                result.error("metadata_read_failed", error.message ?: error.toString(), null)
-                            }
-                        }
-                    }
-                }
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
-                    else metadataExecutor.execute {
-                        try {
-                            val metadata = readFlacMetadata(uri)
-                            runOnUiThread { result.success(metadata) }
-                        } catch (error: Exception) {
-                            recordNativeDiagnostic("readFlacMetadata", error)
-                            runOnUiThread { result.error("flac_metadata_failed", error.message, null) }
-                        }
+                    else scanExecutor.execute {
+                        val metadata = readFlacMetadata(uri)
+                        runOnUiThread { result.success(metadata) }
                     }
                 }
                 "loadArtwork" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
                     else artworkExecutor.execute {
-                        try {
-                            val path = loadArtwork(uri)
-                            runOnUiThread { result.success(path) }
-                        } catch (error: Exception) {
-                            recordNativeDiagnostic("loadArtwork", error)
-                            runOnUiThread { result.success(null) }
-                        }
+                        val path = loadArtwork(uri)
+                        runOnUiThread { result.success(path) }
                     }
                 }
                 "scanLibrary" -> scanExecutor.execute {
@@ -280,57 +98,51 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "updateQueue" -> {
-                    val intent = buildQueueIntent(call, MusicaPlaybackService.UPDATE_QUEUE).apply {
+                    val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
+                    val intent = Intent(this, MusicaPlaybackService::class.java).apply {
+                        action = MusicaPlaybackService.UPDATE_QUEUE
+                        putStringArrayListExtra("uris", uris)
+                        putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
+                        putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
+                        putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
+                        putExtra("index", call.argument<Int>("index") ?: 0)
                         putExtra("positionMs", call.argument<Number>("positionMs")?.toLong() ?: 0L)
                         putExtra("playWhenReady", call.argument<Boolean>("playWhenReady") ?: false)
                         putExtra("shuffleEnabled", call.argument<Boolean>("shuffleEnabled") ?: false)
                         putExtra("repeatMode", call.argument<Int>("repeatMode") ?: 0)
                     }
-                    try {
-                        startService(intent)
-                        result.success(null)
-                    } catch (error: Exception) {
-                        result.error("queue_update_failed", error.message ?: error.toString(), null)
-                    }
+                    startService(intent)
+                    result.success(null)
                 }
                 "playQueue" -> {
                     requestNotificationPermissionIfNeeded()
                     val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
-                    if (uris.isEmpty()) {
-                        result.error("empty_queue", "La cola está vacía", null)
-                    } else {
-                        val requestId = UUID.randomUUID().toString()
-                        val intent = buildQueueIntent(call, MusicaPlaybackService.PLAY).apply {
-                            putExtra(MusicaPlaybackService.EXTRA_REQUEST_ID, requestId)
+                    if (uris.isEmpty()) { result.error("empty_queue", "La cola está vacía", null) }
+                    else {
+                        val intent = Intent(this, MusicaPlaybackService::class.java).apply {
+                            action = MusicaPlaybackService.PLAY
+                            putStringArrayListExtra("uris", uris)
+                            putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
+                            putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
+                            putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
+                            putExtra("index", call.argument<Int>("index") ?: 0)
                         }
-                        try {
-                            beginPlaybackRequest(requestId)
-                            startForegroundService(intent)
-                            awaitPlaybackStart(requestId, result, 0)
-                        } catch (error: Exception) {
-                            result.error("playback_start_failed", error.message ?: error.toString(), null)
-                        }
+                        startForegroundService(intent)
+                        result.success(null)
                     }
                 }
                 "play" -> {
                     val raw = call.argument<String>("uri")
                     if (raw.isNullOrBlank()) result.error("invalid_uri", "URI vacía", null)
                     else {
-                        val requestId = UUID.randomUUID().toString()
                         val i = Intent(this, MusicaPlaybackService::class.java).apply {
                             action = MusicaPlaybackService.PLAY
                             data = Uri.parse(raw)
                             putExtra("title", call.argument<String>("title"))
                             putExtra("artist", call.argument<String>("artist"))
-                            putExtra(MusicaPlaybackService.EXTRA_REQUEST_ID, requestId)
                         }
-                        try {
-                            beginPlaybackRequest(requestId)
-                            startForegroundService(i)
-                            awaitPlaybackStart(requestId, result, 0)
-                        } catch (error: Exception) {
-                            result.error("playback_start_failed", error.message ?: error.toString(), null)
-                        }
+                        startForegroundService(i)
+                        result.success(null)
                     }
                 }
                 "skipNext" -> {
@@ -376,53 +188,6 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-    }
-
-    /**
-     * Do not report a successful play request until Media3 confirms that the
-     * selected source is actually rendering. This prevents Flutter's optimistic
-     * mini-player state from masking SAF/provider and decoder failures.
-     */
-    private fun awaitPlaybackStart(
-        requestId: String,
-        result: MethodChannel.Result,
-        attempt: Int
-    ) {
-        val status = getSharedPreferences("musica_playback_status", MODE_PRIVATE)
-        val activeRequest = status.getString("request_id", null)
-        if (activeRequest != null && activeRequest != requestId) {
-            result.error("playback_superseded", "La solicitud fue reemplazada por otra reproducción", null)
-            return
-        }
-        if (activeRequest == requestId) {
-            when (status.getString("state", "buffering")) {
-                "playing" -> {
-                    result.success(null)
-                    return
-                }
-                "error" -> {
-                    result.error(
-                        "playback_failed",
-                        status.getString("error", "Media3 no pudo reproducir este archivo"),
-                        status.getString("details", null)
-                    )
-                    return
-                }
-            }
-        }
-        val state = status.getString("state", "buffering")
-        val maxAttempts = if (state == "fallback") 600 else 200
-        if (attempt >= maxAttempts) {
-            result.error(
-                "playback_timeout",
-                "Media3 no confirmó la reproducción a tiempo",
-                mapOf("requestId" to requestId, "lastState" to (state ?: "unknown"))
-            )
-            return
-        }
-        Handler(Looper.getMainLooper()).postDelayed({
-            awaitPlaybackStart(requestId, result, attempt + 1)
-        }, 100L)
     }
 
     private fun chooseFolder(result: MethodChannel.Result) {
@@ -476,119 +241,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         scanExecutor.shutdownNow()
-        metadataExecutor.shutdownNow()
         artworkExecutor.shutdownNow()
         super.onDestroy()
     }
 
-
-
-    /** Lista documentos SAF sin abrir ni analizar el contenido de audio. */
-    private fun listAudioFilesSaf(): Map<String, Any?> {
-        val saved = prefs.getString("tree_uri", null)
-            ?: throw IllegalStateException("No hay carpeta seleccionada")
-        val treeUri = Uri.parse(saved)
-        val permission = contentResolver.persistedUriPermissions.any {
-            it.uri == treeUri && it.isReadPermission
-        }
-        if (!permission) throw SecurityException("El permiso de la carpeta fue revocado")
-
-        val stack = ArrayDeque<String>()
-        val visited = HashSet<String>()
-        val files = ArrayList<Map<String, Any?>>()
-        stack.addLast(DocumentsContract.getTreeDocumentId(treeUri))
-        val projection = arrayOf(
-            Document.COLUMN_DOCUMENT_ID,
-            Document.COLUMN_DISPLAY_NAME,
-            Document.COLUMN_MIME_TYPE,
-            Document.COLUMN_SIZE,
-            Document.COLUMN_LAST_MODIFIED
-        )
-
-        while (stack.isNotEmpty()) {
-            val parentId = stack.removeLast()
-            if (!visited.add(parentId)) continue
-            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
-            val cursor = try {
-                contentResolver.query(childrenUri, projection, null, null, null)
-            } catch (_: Exception) {
-                null
-            } ?: contentResolver.query(
-                childrenUri,
-                arrayOf(
-                    Document.COLUMN_DOCUMENT_ID,
-                    Document.COLUMN_DISPLAY_NAME,
-                    Document.COLUMN_MIME_TYPE
-                ),
-                null, null, null
-            ) ?: throw java.io.IOException("El proveedor SAF no pudo listar $parentId")
-            cursor.use { rows ->
-                val idColumn = rows.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = rows.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
-                val mimeColumn = rows.getColumnIndex(Document.COLUMN_MIME_TYPE)
-                val sizeColumn = rows.getColumnIndex(Document.COLUMN_SIZE)
-                val modifiedColumn = rows.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
-                if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
-                    throw java.io.IOException("El proveedor SAF devolvió columnas incompletas")
-                }
-                while (rows.moveToNext()) {
-                    val documentId = rows.getString(idColumn) ?: continue
-                    val name = rows.getString(nameColumn) ?: continue
-                    val mime = rows.getString(mimeColumn)
-                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        stack.addLast(documentId)
-                        continue
-                    }
-                    val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                    if (extension !in AUDIO_EXT) continue
-                    val size = if (sizeColumn >= 0 && !rows.isNull(sizeColumn)) rows.getLong(sizeColumn) else -1L
-                    val modified = if (modifiedColumn >= 0 && !rows.isNull(modifiedColumn)) rows.getLong(modifiedColumn) else 0L
-                    val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-                    files.add(mapOf(
-                        "uri" to documentUri.toString(),
-                        "name" to name,
-                        "size" to size,
-                        "lastModified" to modified,
-                        "format" to extension
-                    ))
-                }
-            }
-        }
-        return mapOf("complete" to true, "files" to files)
-    }
-
-    /** Cada URI tiene su propio retriever y se libera incluso si falla SAF/Media3. */
-    private fun readOneMetadata(rawUri: String): Map<String, Any?> {
-        val uri = Uri.parse(rawUri)
-        val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(applicationContext, uri)
-            mapOf(
-                "uri" to rawUri,
-                "title" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
-                "artist" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
-                "album" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
-                "albumArtist" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
-                "durationMs" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(),
-                "trackNo" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                    ?.substringBefore('/')?.toIntOrNull(),
-                "year" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR),
-                "format" to extension,
-                "needsRust" to (extension in setOf("flac", "ogg", "opus", "wav"))
-            )
-        } catch (error: Exception) {
-            recordNativeDiagnostic("readOneMetadata", error)
-            mapOf(
-                "uri" to rawUri,
-                "format" to extension,
-                "needsRust" to (extension in setOf("flac", "ogg", "opus", "wav")),
-                "metadataError" to (error.message ?: error.toString())
-            )
-        } finally {
-            try { retriever.release() } catch (_: Exception) { }
-        }
-    }
 
     private fun recordNativeDiagnostic(component: String, error: Throwable) {
         try {
@@ -618,18 +274,8 @@ class MainActivity : FlutterActivity() {
                 )
             }
         }
-        val lastScan = try {
-            JSONObject(prefs.getString("last_scan_stats", "{}") ?: "{}")
-                .let { stats ->
-                    if (stats.length() == 0) null
-                    else stats.keys().asSequence().associateWith { key -> stats.opt(key) }
-                }
-        } catch (_: Exception) {
-            null
-        }
         return mapOf(
             "events" to rows,
-            "lastScan" to (lastScan ?: emptyMap<String, Any>()),
             "appVersion" to (packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"),
             "manufacturer" to Build.MANUFACTURER,
             "model" to Build.MODEL,
@@ -639,8 +285,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun readPlaybackSnapshot(): Map<String, Any>? {
-        val sessionPrefs = getSharedPreferences("musica_playback_session", MODE_PRIVATE)
-        val raw = sessionPrefs.getString("snapshot", null) ?: return null
+        val raw = getSharedPreferences("musica_playback_session", MODE_PRIVATE)
+            .getString("snapshot", null) ?: return null
         return try {
             val snapshot = JSONObject(raw)
             val queueJson = snapshot.optJSONArray("queue") ?: JSONArray()
@@ -656,21 +302,14 @@ class MainActivity : FlutterActivity() {
                 )
             }
             val safeIndex = if (queue.isEmpty()) 0
-                else sessionPrefs.getInt("index", snapshot.optInt("index", 0))
-                    .coerceIn(0, queue.lastIndex)
+                else snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex)
             mapOf(
                 "queue" to queue,
                 "index" to safeIndex,
-                "positionMs" to sessionPrefs.getLong(
-                    "position_ms", snapshot.optLong("positionMs", 0L)
-                ).coerceAtLeast(0L),
-                "playWhenReady" to sessionPrefs.getBoolean(
-                    "play_when_ready", snapshot.optBoolean("playWhenReady", false)
-                ),
-                "shuffleEnabled" to sessionPrefs.getBoolean(
-                    "shuffle_enabled", snapshot.optBoolean("shuffleEnabled", false)
-                ),
-                "repeatMode" to sessionPrefs.getInt("repeat_mode", snapshot.optInt("repeatMode", 0))
+                "positionMs" to snapshot.optLong("positionMs", 0L).coerceAtLeast(0L),
+                "playWhenReady" to snapshot.optBoolean("playWhenReady", false),
+                "shuffleEnabled" to snapshot.optBoolean("shuffleEnabled", false),
+                "repeatMode" to snapshot.optInt("repeatMode", 0)
             )
         } catch (_: Exception) {
             null
@@ -686,50 +325,10 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    /**
-     * Persist Dart/Rust-enriched metadata into the SAF cache too. Without this,
-     * the first scan would show Rust tags but the next launch would restore the
-     * older Android-only cache entry.
-     */
-    private fun updateCachedMetadata(uri: String, tags: Map<String, String>): Boolean {
-        return try {
-            val array = JSONArray(prefs.getString("tracks_cache", "[]"))
-            var updated = false
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                if (item.optString("uri") != uri) continue
-                val merged = item.optJSONObject("tags") ?: JSONObject()
-                tags.forEach { (key, value) ->
-                    if (value.isNotBlank()) {
-                        merged.put(key, value)
-                        when (key) {
-                            "trackNumber" -> value.substringBefore('/').trim().toIntOrNull()
-                                ?.let { item.put(key, it) }
-                            else -> item.put(key, value)
-                        }
-                    }
-                }
-                item.put("tags", merged)
-                updated = true
-                break
-            }
-            if (updated) prefs.edit().putString("tracks_cache", array.toString()).apply()
-            updated
-        } catch (error: Exception) {
-            recordNativeDiagnostic("updateCachedMetadata", error)
-            false
-        }
-    }
-
     private fun readCachedLibrary(): List<Map<String, Any>> {
         val array = JSONArray(prefs.getString("tracks_cache", "[]"))
         return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
-            // Older cache snapshots may predate the audio-only scan policy.
-            // Require a recognized audio format before restoring any cached row.
-            val format = item.optString("format").lowercase(java.util.Locale.ROOT)
-            if (!AudioFilePolicy.isSupportedExtension(format)) return@mapNotNull null
-            if (item.optString("uri").isBlank()) return@mapNotNull null
             val row = mutableMapOf<String, Any>()
             listOf("uri", "title", "artist", "album", "format", "year", "genre", "albumArtist", "isrc", "composer", "lyricist", "lyrics", "comment", "publisher", "copyright", "trackTotal", "discNumber", "discTotal", "bpm", "label", "catalogNumber", "barcode").forEach { key ->
                 val value = item.optString(key, "")
@@ -749,10 +348,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun readFlacMetadata(rawUri: String): ByteArray? {
-        val source = Uri.parse(rawUri)
-        if (!isSupportedAudioDocument(source, "flac")) return null
         return try {
-            contentResolver.openInputStream(source)?.use { stream ->
+            contentResolver.openInputStream(Uri.parse(rawUri))?.use { stream ->
                 val signature = ByteArray(4)
                 if (!readFullyOrFalse(stream, signature) ||
                     !signature.contentEquals(byteArrayOf(0x66, 0x4c, 0x61, 0x43))
@@ -798,14 +395,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun isSupportedAudioDocument(uri: Uri, expectedExtension: String? = null): Boolean {
-        val document = DocumentFile.fromSingleUri(this, uri) ?: return false
-        if (!document.isFile) return false
-        val extension = AudioFilePolicy.extensionOf(document.name) ?: return false
-        return AudioFilePolicy.isSupportedExtension(extension) &&
-            (expectedExtension == null || extension == expectedExtension)
-    }
-
     private fun readFullyOrFalse(stream: java.io.InputStream, target: ByteArray): Boolean {
         var offset = 0
         while (offset < target.size) {
@@ -832,16 +421,11 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun loadArtwork(rawUri: String): String? {
-        val source = Uri.parse(rawUri)
-        val document = DocumentFile.fromSingleUri(this, source)
-        // Album artwork must come from a supported audio container; standalone
-        // image files are never scanned or opened by this path.
-        if (document?.isFile != true ||
-            !AudioFilePolicy.isSupportedAudioName(document.name)
-        ) return null
         val directory = File(cacheDir, "embedded_artwork")
         if (!directory.exists()) directory.mkdirs()
-        val revision = "${document.lastModified()}:${document.length()}"
+        val source = Uri.parse(rawUri)
+        val document = DocumentFile.fromSingleUri(this, source)
+        val revision = "${document?.lastModified() ?: 0L}:${document?.length() ?: 0L}"
         val cacheKey = MessageDigest.getInstance("SHA-256")
             .digest("$rawUri|$revision".toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
@@ -862,45 +446,13 @@ class MainActivity : FlutterActivity() {
             try {
                 FileOutputStream(target).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
             } finally { bitmap.recycle() }
-            if (target.isFile && target.length() > 0) {
-                pruneArtworkCache(directory, target)
-                target.absolutePath
-            } else null
+            if (target.isFile && target.length() > 0) target.absolutePath else null
         } catch (error: Exception) {
             recordNativeDiagnostic("loadArtwork", error)
             null
         } finally {
             try { retriever.release() } catch (_: Exception) { }
         }
-    }
-
-    /**
-     * Keep the on-disk thumbnail cache bounded. A user may have thousands of
-     * songs and embedded covers; retaining every decoded cover forever can
-     * quietly consume substantial app-private storage.
-     */
-    private fun pruneArtworkCache(directory: File, newest: File) {
-        val files = directory.listFiles { file ->
-            file.isFile && file.extension.equals("jpg", ignoreCase = true)
-        } ?: return
-        val maxEntries = 384
-        val maxBytes = 64L * 1024L * 1024L
-        var totalBytes = files.sumOf { it.length() }
-        var remaining = files.size
-        if (remaining <= maxEntries && totalBytes <= maxBytes) return
-
-        files.asSequence()
-            .filter { it != newest }
-            .sortedBy { it.lastModified() }
-            .forEach { candidate ->
-                if (remaining > maxEntries || totalBytes > maxBytes) {
-                    val size = candidate.length()
-                    if (candidate.delete()) {
-                        remaining--
-                        totalBytes -= size
-                    }
-                }
-            }
     }
 
     private fun deduplicateTracks(tracks: List<Map<String, Any>>): List<Map<String, Any>> {
@@ -943,116 +495,10 @@ class MainActivity : FlutterActivity() {
     // La biblioteca se limita estrictamente al árbol SAF autorizado por el usuario.
     private fun scanLibrarySources(): List<Map<String, Any>> = scanFolder()
 
-    // Query all child attributes in one provider round-trip per directory.
-    // Some removable-storage providers do not implement the full projection;
-    // in that case, fall back to DocumentFile for that directory only.
-    private fun listSafChildren(
-        treeUri: Uri,
-        directoryUri: Uri
-    ): Pair<List<SafChildEntry>, Boolean> {
-        val documentId = if (directoryUri == treeUri) {
-            DocumentsContract.getTreeDocumentId(treeUri)
-        } else {
-            DocumentsContract.getDocumentId(directoryUri)
-        }
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
-        val requiredColumns = arrayOf(
-            Document.COLUMN_DOCUMENT_ID,
-            Document.COLUMN_DISPLAY_NAME,
-            Document.COLUMN_MIME_TYPE
-        )
-        val fullProjection = requiredColumns + arrayOf(
-            Document.COLUMN_LAST_MODIFIED,
-            Document.COLUMN_SIZE
-        )
-
-        fun queryChildren(projection: Array<String>): List<SafChildEntry> {
-            return contentResolver.query(
-                childrenUri, projection, null, null, null
-            )?.use { cursor ->
-                val idColumn = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
-                val mimeColumn = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
-                val modifiedColumn = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
-                val sizeColumn = cursor.getColumnIndex(Document.COLUMN_SIZE)
-                if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
-                    throw IllegalStateException("El proveedor SAF omitió columnas obligatorias")
-                }
-                buildList {
-                    while (cursor.moveToNext()) {
-                        val childId = cursor.getString(idColumn)?.takeIf { it.isNotBlank() } ?: continue
-                        val name = cursor.getString(nameColumn)?.takeIf { it.isNotBlank() } ?: continue
-                        val mimeType = cursor.getString(mimeColumn)?.takeIf { it.isNotBlank() } ?: continue
-                        val modified = if (modifiedColumn >= 0 && !cursor.isNull(modifiedColumn)) {
-                            cursor.getLong(modifiedColumn)
-                        } else 0L
-                        val size = if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
-                            cursor.getLong(sizeColumn)
-                        } else 0L
-                        add(
-                            SafChildEntry(
-                                DocumentsContract.buildDocumentUriUsingTree(treeUri, childId),
-                                name,
-                                mimeType,
-                                modified,
-                                size
-                            )
-                        )
-                    }
-                }
-            } ?: throw IllegalStateException("El proveedor SAF no devolvió el listado")
-        }
-
-        return try {
-            queryChildren(fullProjection) to false
-        } catch (fullQueryError: Exception) {
-            // Retry without optional stat columns before using the legacy fallback.
-            // Entries from this reduced projection are safe but cannot validate cache revisions.
-            try {
-                queryChildren(requiredColumns) to true
-            } catch (reducedQueryError: Exception) {
-                if (directoryUri != treeUri) {
-                    reducedQueryError.addSuppressed(fullQueryError)
-                    throw IllegalStateException(
-                        "El proveedor SAF no pudo listar una carpeta anidada",
-                        reducedQueryError
-                    )
-                }
-
-                // DocumentFile can safely list the selected tree root. Do not use
-                // fromTreeUri for nested document URIs: it resolves back to the root.
-                val root = DocumentFile.fromTreeUri(this, treeUri)
-                    ?: throw IllegalStateException("No se pudo abrir la carpeta SAF", reducedQueryError)
-                try {
-                    root.listFiles().mapNotNull { file ->
-                        val name = file.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        val mimeType = if (file.isDirectory) {
-                            DocumentsContract.Document.MIME_TYPE_DIR
-                        } else {
-                            file.type ?: return@mapNotNull null
-                        }
-                        SafChildEntry(
-                            file.uri,
-                            name,
-                            mimeType,
-                            if (file.isDirectory) 0L else file.lastModified(),
-                            if (file.isDirectory) 0L else file.length()
-                        )
-                    }.let { it to true }
-                } catch (fallbackError: Exception) {
-                    fallbackError.addSuppressed(fullQueryError)
-                    fallbackError.addSuppressed(reducedQueryError)
-                    throw IllegalStateException("No se pudo listar la carpeta SAF", fallbackError)
-                }
-            }
-        }
-    }
-
     private fun scanFolder(): List<Map<String, Any>> {
         val raw = prefs.getString("tree_uri", null)
             ?: throw IllegalStateException("No hay una carpeta de música seleccionada")
-        val treeUri = Uri.parse(raw)
-        val root = DocumentFile.fromTreeUri(this, treeUri)
+        val root = DocumentFile.fromTreeUri(this, Uri.parse(raw))
             ?: throw IllegalStateException("No se pudo abrir la carpeta SAF guardada")
         // SAF providers may return an empty listing when a persisted grant has
         // been revoked or removable storage is unavailable. Never interpret
@@ -1074,38 +520,32 @@ class MainActivity : FlutterActivity() {
             if (uri.isNotBlank()) cache[uri] = item
         }
 
-        val scanStartedAt = android.os.SystemClock.elapsedRealtime()
-        var directoriesVisited = 0
-        var audioFilesVisited = 0
-        var cacheHits = 0
-        var metadataReads = 0
-        var metadataFailures = 0
-        var directoryListingMs = 0L
-        var fileStatMs = 0L
-        var safBatchQueries = 0
-        var safFallbackDirectories = 0
-        var metadataReadMs = 0L
-        var metadataBatchWallMs = 0L
         val found = mutableListOf<Map<String, Any>>()
         val visitedDirectories = mutableSetOf<String>()
         val visitedFiles = mutableSetOf<String>()
         val persisted = JSONArray()
-        val candidates = mutableListOf<ScanCandidate>()
-        val pendingDirectories = java.util.ArrayDeque<Uri>()
-        pendingDirectories.addLast(treeUri)
+        val pendingDirectories = java.util.ArrayDeque<DocumentFile>()
+        val extensions = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
+        pendingDirectories.addLast(root)
 
         // Iterative breadth-first traversal avoids stack overflows on deeply nested
         // SD-card folders. A failed directory listing aborts the snapshot so that
         // an incomplete SAF traversal can never erase valid cached library entries.
         while (pendingDirectories.isNotEmpty()) {
-            val directoryUri = pendingDirectories.removeFirst()
-            val directoryKey = directoryUri.normalizeScheme().toString()
+            val directory = pendingDirectories.removeFirst()
+            val directoryKey = directory.uri.normalizeScheme().toString()
             if (!visitedDirectories.add(directoryKey)) continue
-            directoriesVisited++
+            if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
+                val error = SecurityException("No se puede leer el directorio SAF: $directoryKey")
+                recordNativeDiagnostic("validateSafDirectory", error)
+                throw IllegalStateException(
+                    "No se pudo leer una carpeta de la biblioteca; se conservó la biblioteca anterior",
+                    error
+                )
+            }
 
-            val listingStartedAt = android.os.SystemClock.elapsedRealtime()
-            val (children, usedFallback) = try {
-                listSafChildren(treeUri, directoryUri)
+            val children = try {
+                directory.listFiles()
             } catch (error: Exception) {
                 recordNativeDiagnostic("listSafDirectory", error)
                 throw IllegalStateException(
@@ -1113,123 +553,72 @@ class MainActivity : FlutterActivity() {
                     error
                 )
             }
-            directoryListingMs += android.os.SystemClock.elapsedRealtime() - listingStartedAt
-            safBatchQueries++
-            if (usedFallback) safFallbackDirectories++
 
-            for (child in children) {
-                if (child.isDirectory) {
-                    pendingDirectories.addLast(child.uri)
+            for (file in children) {
+                if (file.isDirectory) {
+                    pendingDirectories.addLast(file)
                     continue
                 }
-                val extension = AudioFilePolicy.extensionOf(child.name) ?: continue
-                if (!AudioFilePolicy.isSupportedExtension(extension)) continue
-                val uri = child.uri.toString()
-                if (!visitedFiles.add(child.uri.normalizeScheme().toString())) continue
-                audioFilesVisited++
-                val file = DocumentFile.fromSingleUri(this, child.uri)
-                    ?: throw IllegalStateException("No se pudo abrir el archivo SAF: $uri")
-                candidates += ScanCandidate(
-                    file, extension, uri, child.modified, child.size, cache[uri]
-                )
-            }
-        }
 
-        // Directory queries already provide cached file revisions in one round-trip.
-        // Keep metadata reads bounded to 12-item batches and four workers so a
-        // cold scan cannot overwhelm slower removable-storage providers.
-        for (batch in candidates.chunked(12)) {
-            val batchStartedAt = android.os.SystemClock.elapsedRealtime()
-            val tasks = batch.map { candidate ->
-                java.util.concurrent.Callable {
-                    // Modification time and size were already returned by the
-                    // directory's grouped DocumentsContract query.
-                    val modified = candidate.modified
-                    val size = candidate.size
-                    val statDuration = 0L
-                    val old = candidate.cached
-                    // Some SAF providers report 0 for size/lastModified. Those values
-                    // cannot validate a cache entry, so metadata is read again.
-                    val needsRefresh = !(old != null && modified > 0L && size > 0L &&
-                        old.optLong("modified") == modified && old.optLong("size") == size)
-                    if (!needsRefresh) {
-                        ScanCandidateResult(old, size, false, true, statDuration, 0L, false)
-                    } else {
-                        // Keep the previous usable catalog entry if Android's
-                        // metadata retriever cannot parse a damaged or uncommon file.
-                        val metadataStartedAt = android.os.SystemClock.elapsedRealtime()
-                        val parsed = readMetadata(candidate.file, candidate.extension, modified, size)
-                        val readDuration = android.os.SystemClock.elapsedRealtime() - metadataStartedAt
-                        val metadata = parsed ?: old?.let { cached ->
-                            JSONObject(cached.toString()).apply {
-                                put("modified", modified)
-                                put("size", size)
-                            }
+                val extension = file.name?.substringAfterLast('.', "")?.lowercase() ?: ""
+                if (!file.isFile || extension !in extensions) continue
+
+                val uri = file.uri.toString()
+                if (!visitedFiles.add(file.uri.normalizeScheme().toString())) continue
+                val modified = file.lastModified()
+                val size = file.length()
+                val old = cache[uri]
+                // Some SAF providers report 0 for size/lastModified. Those values
+                // cannot validate a cache entry, so metadata is read again.
+                val metadata = if (old != null && modified > 0L && size > 0L &&
+                    old.optLong("modified") == modified && old.optLong("size") == size
+                ) {
+                    old
+                } else {
+                    // Keep the previous usable catalog entry if Android's
+                    // metadata retriever cannot parse a damaged or uncommon file.
+                    // The file remains visible and can still be tried by Media3.
+                    readMetadata(file, extension, modified, size) ?: old?.let { cached ->
+                        JSONObject(cached.toString()).apply {
+                            put("modified", modified)
+                            put("size", size)
                         }
-                        ScanCandidateResult(
-                            metadata, size, true, false, statDuration, readDuration,
-                            parsed == null && old == null
-                        )
                     }
                 }
-            }
-            val results = metadataExecutor.invokeAll(tasks)
-            metadataBatchWallMs += android.os.SystemClock.elapsedRealtime() - batchStartedAt
-            for (resultIndex in results.indices) {
-                val candidate = batch[resultIndex]
-                val outcome = try {
-                    results[resultIndex].get()
-                } catch (error: Exception) {
-                    recordNativeDiagnostic("scanCandidate", error)
-                    throw IllegalStateException(
-                        "No se pudo inspeccionar un archivo de la biblioteca; se conservó la biblioteca anterior",
-                        error
+
+                if (metadata != null) {
+                    persisted.put(metadata)
+                    found += mapOf(
+                        "uri" to uri,
+                        "title" to metadata.optString("title", "Sin título"),
+                        "artist" to metadata.optString("artist", "Artista desconocido"),
+                        "album" to metadata.optString("album", "Álbum desconocido"),
+                        "durationMs" to metadata.optInt("durationMs", 0),
+                        "format" to extension,
+                        "year" to metadata.optString("year", ""),
+                        "genre" to metadata.optString("genre", ""),
+                        "albumArtist" to metadata.optString("albumArtist", ""),
+                        "trackNumber" to metadata.optInt("trackNumber", 0),
+                        "isrc" to metadata.optString("isrc", ""),
+                        "composer" to metadata.optString("composer", ""),
+                        "lyricist" to metadata.optString("lyricist", ""),
+                        "lyrics" to metadata.optString("lyrics", ""),
+                        "comment" to metadata.optString("comment", ""),
+                        "publisher" to metadata.optString("publisher", ""),
+                        "copyright" to metadata.optString("copyright", ""),
+                        "trackTotal" to metadata.optString("trackTotal", ""),
+                        "discNumber" to metadata.optString("discNumber", ""),
+                        "discTotal" to metadata.optString("discTotal", ""),
+                        "bpm" to metadata.optString("bpm", ""),
+                        "label" to metadata.optString("label", ""),
+                        "catalogNumber" to metadata.optString("catalogNumber", ""),
+                        "barcode" to metadata.optString("barcode", ""),
+                        "tags" to metadata.optJSONObject("tags")?.let { tags ->
+                            tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
+                        }.orEmpty(),
+                        "size" to size
                     )
                 }
-                fileStatMs += outcome.fileStatMs
-                metadataReadMs += outcome.metadataReadMs
-                if (outcome.cacheHit) cacheHits++
-                if (outcome.metadataNeedsRefresh) metadataReads++
-                if (outcome.metadataFailed) metadataFailures++
-
-                val metadata = outcome.metadata ?: continue
-                persisted.put(metadata)
-                found += mapOf(
-                    "uri" to candidate.uri,
-                    "title" to metadata.optString("title", "Sin título"),
-                    "artist" to metadata.optString("artist", "Artista desconocido"),
-                    "album" to metadata.optString("album", "Álbum desconocido"),
-                    "durationMs" to metadata.optInt("durationMs", 0),
-                    "format" to candidate.extension,
-                    "year" to metadata.optString("year", ""),
-                    "genre" to metadata.optString("genre", ""),
-                    "albumArtist" to metadata.optString("albumArtist", ""),
-                    "trackNumber" to metadata.optInt("trackNumber", 0),
-                    "isrc" to metadata.optString("isrc", ""),
-                    "composer" to metadata.optString("composer", ""),
-                    "lyricist" to metadata.optString("lyricist", ""),
-                    "lyrics" to metadata.optString("lyrics", ""),
-                    "comment" to metadata.optString("comment", ""),
-                    "publisher" to metadata.optString("publisher", ""),
-                    "copyright" to metadata.optString("copyright", ""),
-                    "trackTotal" to metadata.optString("trackTotal", ""),
-                    "discNumber" to metadata.optString("discNumber", ""),
-                    "discTotal" to metadata.optString("discTotal", ""),
-                    "bpm" to metadata.optString("bpm", ""),
-                    "label" to metadata.optString("label", ""),
-                    "catalogNumber" to metadata.optString("catalogNumber", ""),
-                    "barcode" to metadata.optString("barcode", ""),
-                    "tags" to metadata.optJSONObject("tags")?.let { tags ->
-                        tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
-                    }.orEmpty(),
-                    "size" to outcome.size,
-                    "lastModified" to candidate.modified,
-                    // Rust reparses only new/changed supported comment containers.
-                    "metadataNeedsRust" to (
-                        candidate.extension in setOf("flac", "ogg", "opus", "wav") &&
-                            outcome.metadataNeedsRefresh
-                    )
-                )
             }
         }
 
@@ -1240,27 +629,8 @@ class MainActivity : FlutterActivity() {
             val item = persisted.optJSONObject(index) ?: continue
             if (item.optString("uri") in uniqueUris) uniqueCache.put(item)
         }
-        // Commit only after every directory and bounded metadata batch completed.
+        // Commit only after every directory was listed successfully.
         prefs.edit().putString("tracks_cache", uniqueCache.toString()).apply()
-        val scanStats = JSONObject().apply {
-            put("completedAt", System.currentTimeMillis())
-            put("durationMs", android.os.SystemClock.elapsedRealtime() - scanStartedAt)
-            put("directoriesVisited", directoriesVisited)
-            put("audioFilesVisited", audioFilesVisited)
-            put("cacheHits", cacheHits)
-            put("metadataReads", metadataReads)
-            put("metadataFailures", metadataFailures)
-            put("metadataWorkers", 4)
-            put("metadataBatchSize", 12)
-            put("directoryListingMs", directoryListingMs)
-            put("fileStatMs", fileStatMs)
-            put("safBatchQueries", safBatchQueries)
-            put("safFallbackDirectories", safFallbackDirectories)
-            put("metadataReadMs", metadataReadMs)
-            put("metadataBatchWallMs", metadataBatchWallMs)
-            put("returnedTracks", uniqueTracks.size)
-        }
-        prefs.edit().putString("last_scan_stats", scanStats.toString()).apply()
         return uniqueTracks
     }
 
@@ -1450,26 +820,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun readMp4Tags(file: DocumentFile): Map<String, String> = try {
-        contentResolver.openInputStream(file.uri)?.use(Mp4MetadataParser::parse) ?: emptyMap()
-    } catch (error: Exception) {
-        recordNativeDiagnostic("readMp4Tags", error)
-        emptyMap()
-    }
-
     private fun readMetadata(
         file: DocumentFile, extension: String, modified: Long, size: Long
     ): JSONObject? {
-        // Defense in depth: metadata readers are never invoked for non-audio files,
-        // even if a future caller bypasses the SAF scanner's extension filter.
-        if (!file.isFile || !AudioFilePolicy.isSupportedExtension(extension) ||
-            !AudioFilePolicy.isSupportedAudioName(file.name)
-        ) return null
         val retriever = MediaMetadataRetriever()
         val embeddedTags = when (extension) {
             "flac" -> readFlacMetadata(file.uri.toString())?.let(::parseFlacVorbisComments).orEmpty()
-            "mp3", "aac" -> readMp3Id3Tags(file)
-            "m4a" -> readMp4Tags(file)
+            "mp3" -> readMp3Id3Tags(file)
             "aif", "aiff" -> readAiffTags(file)
             else -> emptyMap()
         }
