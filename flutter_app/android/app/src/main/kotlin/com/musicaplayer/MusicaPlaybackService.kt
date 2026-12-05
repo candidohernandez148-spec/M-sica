@@ -31,6 +31,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 
 import io.flutter.plugin.common.EventChannel
@@ -687,16 +688,25 @@ class MusicaPlaybackService : MediaSessionService() {
         const val EXTRA_REQUEST_ID = "playback_request_id"
         const val EXTRA_HANDOFF = "playback_queue_handoff"
         private val handoffs = ConcurrentHashMap<String, QueuePayload>()
+        private val handoffOrder = ConcurrentLinkedQueue<String>()
 
         fun putHandoff(payload: QueuePayload): String {
-            if (handoffs.size > 8) handoffs.clear()
             val id = UUID.randomUUID().toString()
             handoffs[id] = payload
+            handoffOrder.add(id)
+            while (handoffs.size > 8) {
+                val oldest = handoffOrder.poll() ?: break
+                handoffs.remove(oldest)
+            }
             return id
         }
 
-        private fun takeHandoff(id: String?): QueuePayload? =
-            if (id == null) null else handoffs.remove(id)
+        private fun takeHandoff(id: String?): QueuePayload? {
+            if (id == null) return null
+            val payload = handoffs.remove(id)
+            handoffOrder.remove(id)
+            return payload
+        }
 
         private const val PERSIST_INTERVAL_MS = 2_000L
         private const val QUEUE_PERSIST_DEBOUNCE_MS = 450L
