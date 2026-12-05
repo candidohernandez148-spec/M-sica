@@ -100,7 +100,7 @@ class MainActivity : FlutterActivity() {
             }
 
             override fun onCancel(arguments: Any?) {
-                PlaybackEvents.detachCurrent()
+                PlaybackEvents.detach(events)
             }
         })
 
