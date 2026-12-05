@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
+import 'sqlite_database_configuration.dart';
 import '../models/track.dart';
 
 /// SQLite persistence owned by Flutter. Android SAF URIs remain the stable
@@ -28,11 +29,7 @@ class LibraryDatabase {
       final db = await openDatabase(
       p.join(root, 'library.db'),
       version: 5,
-      onConfigure: (db) async {
-        await db.rawQuery('PRAGMA journal_mode = WAL');
-        await db.execute('PRAGMA foreign_keys = ON');
-        await db.execute('PRAGMA recursive_triggers = ON');
-      },
+      onConfigure: (db) => SqliteDatabaseConfiguration.configure(db),
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
         await db.execute('''
