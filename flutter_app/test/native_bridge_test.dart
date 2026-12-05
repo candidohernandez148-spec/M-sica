@@ -23,6 +23,7 @@ void main() {
   setUp(() async {
     await LocalMusicDatabase.instance.close();
     final root = await getDatabasesPath();
+    await deleteDatabase(p.join(root, 'library.db'));
     await deleteDatabase(p.join(root, 'musica_library.db'));
   });
 
