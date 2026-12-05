@@ -26,8 +26,11 @@ class LocalMusicDatabase {
       final root = await getDatabasesPath();
       final db = await openDatabase(
       p.join(root, 'musica_library.db'),
-      version: 3,
-      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
+      version: 4,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute('PRAGMA recursive_triggers = ON');
+      },
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
         await db.execute('''
@@ -45,11 +48,19 @@ class LocalMusicDatabase {
             bpm TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '',
             catalog_number TEXT NOT NULL DEFAULT '', barcode TEXT NOT NULL DEFAULT '',
             tags_json TEXT NOT NULL DEFAULT '{}',
+            size INTEGER NOT NULL DEFAULT 0,
+            last_modified INTEGER NOT NULL DEFAULT 0,
+            has_lyrics INTEGER NOT NULL DEFAULT 0,
+            needs_rust INTEGER NOT NULL DEFAULT 0,
+            track_no INTEGER,
+            disc_no INTEGER,
+            scan_gen INTEGER NOT NULL DEFAULT 0,
             updated_at INTEGER NOT NULL, artist_id INTEGER, album_id INTEGER,
             genre_id INTEGER
           )
         ''');
         await _createLibraryIndexes(db);
+        await _createTracksFts(db, rebuild: false);
         await db.execute('CREATE TABLE favorites (uri TEXT PRIMARY KEY)');
         await db.execute('CREATE TABLE recent_tracks (uri TEXT PRIMARY KEY, played_at INTEGER NOT NULL)');
         await db.execute('''
@@ -100,6 +111,19 @@ class LocalMusicDatabase {
           }
           await db.execute("ALTER TABLE tracks ADD COLUMN tags_json TEXT NOT NULL DEFAULT '{}'");
         }
+        if (oldVersion < 4) {
+          await db.execute("ALTER TABLE tracks ADD COLUMN size INTEGER NOT NULL DEFAULT 0");
+          await db.execute("ALTER TABLE tracks ADD COLUMN last_modified INTEGER NOT NULL DEFAULT 0");
+          await db.execute("ALTER TABLE tracks ADD COLUMN has_lyrics INTEGER NOT NULL DEFAULT 0");
+          await db.execute("ALTER TABLE tracks ADD COLUMN needs_rust INTEGER NOT NULL DEFAULT 0");
+          await db.execute("ALTER TABLE tracks ADD COLUMN track_no INTEGER");
+          await db.execute("ALTER TABLE tracks ADD COLUMN disc_no INTEGER");
+          await db.execute("ALTER TABLE tracks ADD COLUMN scan_gen INTEGER NOT NULL DEFAULT 0");
+          await db.execute("UPDATE tracks SET has_lyrics = CASE WHEN LENGTH(TRIM(lyrics)) > 0 THEN 1 ELSE 0 END");
+          await db.execute("UPDATE tracks SET track_no = CAST(track_number AS INTEGER) WHERE track_number <> ''");
+          await db.execute("UPDATE tracks SET disc_no = CAST(disc_number AS INTEGER) WHERE disc_number GLOB '[0-9]*'");
+          await _createTracksFts(db, rebuild: true);
+        }
       },
     );
       _database = db;
@@ -126,6 +150,10 @@ class LocalMusicDatabase {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.transaction((txn) async {
+      final generationRows = await txn.rawQuery(
+        'SELECT COALESCE(MAX(scan_gen), 0) + 1 AS next_generation FROM tracks',
+      );
+      final scanGeneration = generationRows.single['next_generation'] as int;
       await txn.execute('''
         CREATE TEMP TABLE IF NOT EXISTS scanned_track_uris (
           uri TEXT PRIMARY KEY
@@ -140,7 +168,8 @@ class LocalMusicDatabase {
         'genre', 'album_artist', 'track_number', 'artwork_path', 'isrc',
         'composer', 'lyricist', 'lyrics', 'comment', 'publisher', 'copyright',
         'track_total', 'disc_number', 'disc_total', 'bpm', 'label',
-        'catalog_number', 'barcode', 'tags_json',
+        'catalog_number', 'barcode', 'tags_json', 'size', 'last_modified',
+        'has_lyrics', 'needs_rust', 'track_no', 'disc_no', 'scan_gen',
       ]);
       final existingByUri = <String, Map<String, Object?>>{
         for (final row in existingRows)
@@ -177,8 +206,18 @@ class LocalMusicDatabase {
             previous['label'] == track.label &&
             previous['catalog_number'] == track.catalogNumber &&
             previous['barcode'] == track.barcode &&
-            previous['tags_json'] == tagsJson;
-        if (unchanged) continue;
+            previous['tags_json'] == tagsJson &&
+            previous['size'] == track.sizeBytes &&
+            previous['last_modified'] == track.lastModifiedMs &&
+            previous['has_lyrics'] == (track.lyrics.trim().isNotEmpty ? 1 : 0) &&
+            previous['needs_rust'] == (track.needsRust ? 1 : 0) &&
+            previous['track_no'] == track.trackNumber &&
+            previous['disc_no'] == _leadingNumber(track.discNumber);
+        if (unchanged) {
+          await txn.update('tracks', {'scan_gen': scanGeneration},
+              where: 'uri = ?', whereArgs: [track.uri]);
+          continue;
+        }
 
         final artistId = await _ensureArtist(txn, track.artist);
         final albumArtistId = await _ensureArtist(txn,
@@ -197,6 +236,13 @@ class LocalMusicDatabase {
           'disc_number': track.discNumber, 'disc_total': track.discTotal, 'bpm': track.bpm,
           'label': track.label, 'catalog_number': track.catalogNumber, 'barcode': track.barcode,
           'tags_json': tagsJson,
+          'size': track.sizeBytes,
+          'last_modified': track.lastModifiedMs,
+          'has_lyrics': track.lyrics.trim().isNotEmpty ? 1 : 0,
+          'needs_rust': track.needsRust ? 1 : 0,
+          'track_no': track.trackNumber > 0 ? track.trackNumber : null,
+          'disc_no': _leadingNumber(track.discNumber),
+          'scan_gen': scanGeneration,
           'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
@@ -285,6 +331,22 @@ class LocalMusicDatabase {
     final query = rawQuery.trim().toLowerCase();
     if (query.isEmpty) return const <MusicTrack>[];
     final db = await database;
+    final boundedLimit = limit.clamp(1, 1000);
+    final ftsQuery = '"' + query.replaceAll('"', '""') + '"*';
+    try {
+      final ftsRows = await db.rawQuery('''
+        SELECT tracks.* FROM tracks
+        INNER JOIN tracks_fts ON tracks_fts.docid = tracks.rowid
+        WHERE tracks_fts MATCH ?
+        ORDER BY tracks.title COLLATE NOCASE
+        LIMIT ?
+      ''', [ftsQuery, boundedLimit]);
+      if (ftsRows.isNotEmpty) {
+        return ftsRows.map(MusicTrack.fromMap).toList(growable: false);
+      }
+    } catch (_) {
+      // Keep substring search available if the FTS query is malformed.
+    }
     final pattern = '%$query%';
     final rows = await db.rawQuery('''
       SELECT tracks.* FROM tracks
@@ -303,7 +365,7 @@ class LocalMusicDatabase {
       ORDER BY tracks.title COLLATE NOCASE
       LIMIT ?
     ''', [pattern, pattern, pattern, pattern, pattern, pattern,
-      pattern, pattern, pattern, limit.clamp(1, 1000)]);
+      pattern, pattern, pattern, boundedLimit]);
     return rows.map(MusicTrack.fromMap).toList(growable: false);
   }
 
@@ -455,9 +517,46 @@ Future<void> _createNormalizedTables(DatabaseExecutor db) async {
 Future<void> _createLibraryIndexes(DatabaseExecutor db) async {
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album)');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_disc_track ON tracks(album, disc_no, track_no)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_genre_id ON tracks(genre_id)');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_scan_gen ON tracks(scan_gen)');
+}
+
+int? _leadingNumber(String value) {
+  final match = RegExp(r'^\s*(\d+)').firstMatch(value);
+  return match == null ? null : int.tryParse(match.group(1)!);
+}
+
+Future<void> _createTracksFts(DatabaseExecutor db, {required bool rebuild}) async {
+  await db.execute('''
+    CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts
+    USING fts4(title, artist, album, content='tracks')
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_ai AFTER INSERT ON tracks BEGIN
+      INSERT INTO tracks_fts(rowid, title, artist, album)
+      VALUES (new.rowid, new.title, new.artist, new.album);
+    END
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
+      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
+      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+    END
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE ON tracks BEGIN
+      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
+      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+      INSERT INTO tracks_fts(rowid, title, artist, album)
+      VALUES (new.rowid, new.title, new.artist, new.album);
+    END
+  ''');
+  if (rebuild) {
+    await db.execute("INSERT INTO tracks_fts(tracks_fts) VALUES ('rebuild')");
+  }
 }
 
 /// A collection backed by a normalized SQLite entity row.
