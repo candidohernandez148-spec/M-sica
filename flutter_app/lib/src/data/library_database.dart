@@ -112,6 +112,9 @@ class LibraryDatabase {
           }
           await db.execute("ALTER TABLE tracks ADD COLUMN tags_json TEXT NOT NULL DEFAULT '{}'");
         }
+        if (oldVersion < 5) {
+          await _createLibraryIndexes(db);
+        }
         if (oldVersion < 4) {
           await db.execute("ALTER TABLE tracks ADD COLUMN size INTEGER NOT NULL DEFAULT 0");
           await db.execute("ALTER TABLE tracks ADD COLUMN last_modified INTEGER NOT NULL DEFAULT 0");
@@ -138,8 +141,8 @@ class LibraryDatabase {
 
 
   /// Imports user-owned collections from the previous database exactly once.
-  /// Track rows are deliberately not copied: the SAF incremental scan rebuilds
-  /// the current catalog, while URI-based favorites/recents/playlists survive.
+  /// Cached track rows and user-owned collections are copied so the first
+  /// frame can render from SQLite before the next incremental SAF scan.
   Future<void> _migrateLegacyCollections(
     Database target,
     String legacyPath,
@@ -844,6 +847,11 @@ Future<void> _createLibraryIndexes(DatabaseExecutor db) async {
   final columnNames = trackColumns.map((row) => row['name'] as String).toSet();
   if (columnNames.contains('disc_no') && columnNames.contains('track_no')) {
     await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_disc_track ON tracks(album, disc_no, track_no)');
+  }
+  if (columnNames.contains('disc_no') && columnNames.contains('track_no')) {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tracks_library ON tracks(artist, album, disc_no, track_no, title)',
+    );
   }
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id)');
