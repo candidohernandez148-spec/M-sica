@@ -1,8 +1,6 @@
 package com.musicaplayer
 
-import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -63,7 +61,6 @@ class MainActivity : FlutterActivity() {
 
     private val AUDIO_EXT = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
     private val requestFolder = 4107
-    private val requestNotifications = 4108
     private var pending: MethodChannel.Result? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
     // SAF document providers can be slow. Process a small bounded batch of
@@ -74,23 +71,6 @@ class MainActivity : FlutterActivity() {
     // slow document provider. Each decode is downsampled before it is written.
     private val artworkExecutor = Executors.newFixedThreadPool(2)
     private val prefs by lazy { getSharedPreferences("musica_local_library", MODE_PRIVATE) }
-
-    /**
-     * Android 13+ requires a runtime notification permission. Playback may still
-     * start when permission is denied, but the user is asked before the first
-     * foreground playback session so media controls can appear in the shade.
-     */
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                requestNotifications
-            )
-        }
-    }
-
 
     /** Persiste el request activo antes de iniciar el servicio Media3. */
     private fun beginPlaybackRequest(requestId: String) {
@@ -294,7 +274,6 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "playQueue" -> {
-                    requestNotificationPermissionIfNeeded()
                     val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
                     if (uris.isEmpty()) {
                         result.error("empty_queue", "La cola está vacía", null)
