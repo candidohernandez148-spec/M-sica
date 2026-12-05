@@ -361,7 +361,7 @@ class LibraryDatabase {
             track.albumArtist.trim().isEmpty ? track.artist : track.albumArtist);
         final albumId = await _ensureAlbum(txn, track.album, albumArtistId, track.year);
         final genreId = await _ensureGenre(txn, track.genre);
-        await txn.insert('tracks', {
+        final trackValues = {
           'uri': track.uri, 'title': track.title, 'artist': track.artist,
           'album': track.album, 'duration_ms': track.durationMs,
           'format': track.format, 'year': track.year, 'genre': track.genre,
@@ -381,7 +381,13 @@ class LibraryDatabase {
           'disc_no': _leadingNumber(track.discNumber),
           'scan_gen': scanGeneration,
           'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        };
+        if (previous == null) {
+          await txn.insert('tracks', trackValues);
+        } else {
+          await txn.update('tracks', trackValues,
+              where: 'uri = ?', whereArgs: [track.uri]);
+        }
       }
       await txn.delete(
         'tracks',
@@ -511,6 +517,48 @@ class LibraryDatabase {
     final db = await database;
     final rows = await db.query('tracks', orderBy: 'title COLLATE NOCASE');
     return rows.map((row) => MusicTrack.fromMap(row)).toList();
+  }
+
+
+  /// Returns a stable, bounded page for the library list.
+  Future<List<MusicTrack>> getTracksPage({
+    int offset = 0,
+    int limit = 200,
+  }) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT * FROM tracks
+      ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE,
+        disc_no, track_no, title COLLATE NOCASE, uri
+      LIMIT ? OFFSET ?
+    ''', [limit.clamp(1, 500), offset < 0 ? 0 : offset]);
+    return rows.map((row) => MusicTrack.fromMap(row)).toList(growable: false);
+  }
+
+  /// Resolves a playback queue without loading the whole library.
+  /// The returned list preserves the caller's visible/album ordering.
+  Future<List<MusicTrack>> getTracksForUris(List<String> uris) async {
+    if (uris.isEmpty) return const <MusicTrack>[];
+    final db = await database;
+    final result = <MusicTrack>[];
+    for (var start = 0; start < uris.length; start += 400) {
+      final chunk = uris.skip(start).take(400).toList(growable: false);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await db.rawQuery('''
+        SELECT uri, title, artist, album, duration_ms, format
+        FROM tracks WHERE uri IN ($placeholders)
+      ''', chunk);
+      final byUri = <String, MusicTrack>{
+        for (final row in rows)
+          if (row['uri'] is String)
+            row['uri'] as String: MusicTrack.fromMap(row),
+      };
+      for (final uri in chunk) {
+        final track = byUri[uri];
+        if (track != null) result.add(track);
+      }
+    }
+    return result;
   }
 
   Future<Set<String>> loadFavorites() async {
