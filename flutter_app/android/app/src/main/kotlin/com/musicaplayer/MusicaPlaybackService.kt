@@ -254,7 +254,9 @@ class MusicaPlaybackService : MediaSessionService() {
                 put("stack", error.stackTraceToString())
             })
             while (events.length() > 100) events.remove(0)
-            prefs.edit().putString("native_events", events.toString()).apply()
+            // Keep native playback failures available to the next diagnostic
+            // report even if Android terminates the service immediately.
+            prefs.edit().putString("native_events", events.toString()).commit()
         } catch (_: Exception) { }
     }
 
