@@ -9,6 +9,7 @@ import 'package:musica/src/data/local_music_database.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
+import 'package:musica/src/platform/native_bridge.dart';
 
 const _nativeChannel = MethodChannel('com.musicaplayer/native');
 const _playbackEventsChannel = MethodChannel('com.musicaplayer/playback_events');
@@ -33,6 +34,9 @@ void main() {
   });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // Scan state is process-wide; reset it so one widget test cannot leak a
+    // completed/failed phase into the next first-install scenario.
+    NativeBridge.scanState.value = const LibraryScanState();
     // Every MusicaApp instance subscribes to this EventChannel, not only the
     // startup-navigation test. Keep the platform stream mocked for the whole
     // widget-test lifecycle so other app tests do not raise MissingPluginException.
@@ -183,7 +187,9 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Opciones de canción en lista').first);
+    final firstTrackMenu = find.byIcon(Icons.more_vert).first;
+    await tester.ensureVisible(firstTrackMenu);
+    await tester.tap(firstTrackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Mover abajo'));
     expect(movedUri, 'content://track/first');
@@ -203,7 +209,9 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Opciones de canción en lista'));
+    final trackMenu = find.byIcon(Icons.more_vert);
+    await tester.ensureVisible(trackMenu);
+    await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Quitar de esta lista'));
     expect(removedUri, 'content://track/remove');
@@ -315,7 +323,14 @@ void main() {
         expect(find.text('Canción de prueba'), findsOneWidget);
 
         await tester.tap(find.text('Canción de prueba'));
-        await playStarted.future;
+        // MethodChannel completion runs on the real event loop, while widget
+        // frames use fake time. Pump both so the native mock can receive the
+        // play request instead of awaiting its Completer indefinitely.
+        for (var frame = 0; frame < 40 && !playStarted.isCompleted; frame++) {
+          await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
+        }
+        expect(playStarted.isCompleted, isTrue,
+            reason: 'La orden nativa de reproducción debe iniciarse.');
         await tester.pump();
 
         // Media3 is intentionally still pending here. The Flutter mini player
@@ -499,6 +514,9 @@ void main() {
     });
 
     try {
+      // This scenario must start from an empty durable catalog even when a
+      // previous test seeded SQLite with a playable track.
+      await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary(const []));
       await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 40 && !scanStarted.isCompleted; frame++) {
