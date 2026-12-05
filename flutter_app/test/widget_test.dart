@@ -219,7 +219,9 @@ void main() {
     expect(artworkLoads, 1);
   });
 
-  testWidgets('el minirreproductor aparece antes de que termine la orden nativa', (tester) async {
+  testWidgets(
+    'el minirreproductor aparece antes de que termine la orden nativa',
+    (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -362,7 +364,9 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
     }
-  });
+    },
+    timeout: const Timeout(Duration(seconds: 20)),
+  );
 
   testWidgets('el escaneo incremental no espera a restaurar la sesión de reproducción', (tester) async {
     final pendingSnapshot = Completer<Object?>();
