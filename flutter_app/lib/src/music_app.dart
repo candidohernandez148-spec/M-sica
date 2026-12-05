@@ -183,7 +183,9 @@ class MusicaApp extends StatelessWidget {
 }
 class _Shell extends StatefulWidget { const _Shell(); @override State<_Shell> createState() => _ShellState(); }
 class _ShellState extends State<_Shell> with WidgetsBindingObserver {
-  int tab = 0; bool loading = true, hasFolder = false;
+  int tab = 0;
+  final Set<int> _visitedTabs = <int>{0};
+  bool loading = true, hasFolder = false;
   String folderName = 'Sin carpeta seleccionada';
   String libraryFilter = 'Todo';
   List<MusicTrack> tracks = []; MusicTrack? playing; bool paused = false;
@@ -253,6 +255,14 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       positionNotifier.value = positionMs;
     });
   }
+  void _selectTab(int nextTab) {
+    if (nextTab < 0 || nextTab > 3 || nextTab == tab) return;
+    setState(() {
+      tab = nextTab;
+      _visitedTabs.add(nextTab);
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -774,7 +784,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       'Álbumes' => 'Álbumes', 'Artistas' => 'Artistas', 'Géneros' => 'Géneros',
       'FLAC Lossless' => 'FLAC', 'MP3' => 'MP3', _ => 'Todo',
     };
-    setState(() { libraryFilter = filter; tab = 2; });
+    setState(() {
+      libraryFilter = filter;
+      tab = 2;
+      _visitedTabs.add(2);
+    });
   }
   Future<void> play(MusicTrack t) async {
     // A context-free single-track action must not expand to the whole library.
@@ -1162,14 +1176,14 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final tracksByUri = <String, MusicTrack>{for (final track in tracks) track.uri: track};
     final recentTracks = recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: recentTracks, scanningLibrary: scanningLibrary, collectionsReady: startupStorageReady, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: recentTracks, scanningLibrary: scanningLibrary, collectionsReady: startupStorageReady, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onLibrary: () => _selectTab(2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
       SearchScreen(
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onPlayQueue: (queue, index) => unawaited(playItems(queue, index)),
         onAddToQueue: addToQueue,
         onLoadArtwork: loadArtwork, onExplore: openLibraryShortcut,
       ),
-      LibraryScreen(tracks: tracks, scanningLibrary: scanningLibrary, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
+      LibraryScreen(tracks: tracks, scanningLibrary: scanningLibrary, libraryReady: !loading, favorites: favorites, initialFilter: libraryFilter, playlists: playlists, recentUris: recentUris, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onChooseFolder: chooseFolder, onFilterChanged: (value) { if (libraryFilter != value) setState(() => libraryFilter = value); }, onFavorite: toggleFavorite, onCreatePlaylist: createPlaylist, onAddToPlaylist: addToPlaylist, onPlayPlaylist: playPlaylist, onLoadArtwork: loadArtwork, onRenamePlaylist: renamePlaylist, onDeletePlaylist: deletePlaylist, onRemoveFromPlaylist: removeFromPlaylist, onMoveInPlaylist: moveTrackInPlaylist, onAddToQueue: addToQueue),
       SettingsScreen(
         hasFolder: hasFolder,
         folderLabel: folderName,
@@ -1217,15 +1231,21 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     onHorizontalDragEnd: (details) {
                       final velocity = details.primaryVelocity ?? 0;
                       if (velocity.abs() < 350) return;
-                      setState(() {
-                        if (velocity < 0 && tab < pages.length - 1) {
-                          tab++;
-                        } else if (velocity > 0 && tab > 0) {
-                          tab--;
-                        }
-                      });
+                      final nextTab = velocity < 0 ? tab + 1 : tab - 1;
+                      _selectTab(nextTab);
                     },
-                    child: IndexedStack(index: tab, children: pages.take(tab + 1).toList(growable: false)),
+                    // Build tabs lazily, then keep visited tabs mounted. This
+                    // preserves library filters/scroll positions without
+                    // starting database queries for screens the user has not
+                    // opened yet.
+                    child: IndexedStack(
+                      index: tab,
+                      children: pages.asMap().entries.map((entry) =>
+                        _visitedTabs.contains(entry.key)
+                            ? entry.value
+                            : const SizedBox.shrink(),
+                      ).toList(growable: false),
+                    ),
                   ),
                 ),
               ]),
@@ -1381,7 +1401,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
               child: NavigationBar(
                 height: 66,
                 selectedIndex: tab,
-                onDestinationSelected: (v) => setState(() => tab = v),
+                onDestinationSelected: _selectTab,
                 destinations: const [
                   NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
                   NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
