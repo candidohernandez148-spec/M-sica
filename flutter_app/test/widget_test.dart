@@ -100,15 +100,14 @@ void main() {
     });
 
     try {
-      // Initialize the FFI-backed SQLite connection outside the widget fake-
-      // async zone. The app's first frame then waits only for an already-open
-      // local database, not filesystem/plugin startup.
-      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
+      // Let the app own the first database open, as it does on a real launch.
+      // FFI SQLite and platform-channel futures use real asynchronous I/O, so
+      // drain the event loop between frames instead of advancing fake time only.
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0;
           frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
           frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
       }
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
