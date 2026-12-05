@@ -505,14 +505,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                GestureDetector(
-                  key: ValueKey('playlist-track-menu-${track.uri}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _showPlaylistTrackMenu(context, track, playlistName),
-                  child: const SizedBox(
-                    width: 48,
-                    height: 56,
-                    child: Center(child: Icon(Icons.more_vert)),
+                Builder(
+                  builder: (buttonContext) => GestureDetector(
+                    key: ValueKey('playlist-track-menu-${track.uri}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _showPlaylistTrackMenu(buttonContext, track, playlistName),
+                    child: const SizedBox(
+                      width: 48,
+                      height: 56,
+                      child: Center(child: Icon(Icons.more_vert)),
+                    ),
                   ),
                 ),
               ],
