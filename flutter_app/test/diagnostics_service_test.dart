@@ -10,6 +10,7 @@ void main() {
 
   test('records playback start without blocking the native action', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    final diagnostics = DiagnosticsService.instance;
     var actionStarted = false;
 
     await diagnostics.measure(
@@ -32,6 +33,7 @@ void main() {
 
   test('aggregates high-frequency playback diagnostics', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    final diagnostics = DiagnosticsService.instance;
     await diagnostics.measure('loadArtwork', () async {});
     await diagnostics.measure('loadArtwork', () async {});
     final report = jsonDecode(await diagnostics.buildReport()) as Map<String, dynamic>;
