@@ -7,6 +7,29 @@ import 'package:musica/src/platform/diagnostics_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+
+  test('persists playback start before running the native action', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    var startWasPersistedBeforeAction = false;
+
+    await diagnostics.measure(
+      'playQueue',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString('temporary_diagnostics_events_v1');
+        final events = jsonDecode(raw ?? '[]') as List<dynamic>;
+        startWasPersistedBeforeAction = events.any((event) =>
+            event is Map &&
+            event['event'] == 'started' &&
+            event['operation'] == 'playQueue');
+      },
+      persistStart: true,
+      startDetails: <String, Object?>{'trackCount': 399, 'format': 'flac'},
+    );
+
+    expect(startWasPersistedBeforeAction, isTrue);
+  });
+
   test('builds a local report with operation timings and captured errors', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final diagnostics = DiagnosticsService.instance;
