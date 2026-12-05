@@ -429,8 +429,6 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         folderName = selectedFolderName;
         loading = false;
       });
-      unawaited(NativeBridge.resumeRustEnrichment());
-
       // Always reconcile asynchronously. An empty first-run database is
       // also a valid UI state while SAF discovers the selected folder.
       unawaited(scanLibraryIncrementally());
@@ -491,6 +489,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           DiagnosticsService.instance.captureError(
             error, stack, source: 'incremental_library_scan',
           );
+          // A failed SAF reconciliation must not block already-persisted Rust
+          // work from a previous launch. No current scan transaction is active.
+          unawaited(NativeBridge.resumeRustEnrichment());
           // Keep the last complete SQLite/SAF snapshot visible on scan failures.
         }
       } while (scanRequestedAgain && mounted);
