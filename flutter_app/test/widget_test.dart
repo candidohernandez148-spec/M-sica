@@ -187,9 +187,9 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final firstTrackMenu = find.byTooltip('Opciones de canción en lista').first;
+    final firstTrackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/first'));
     await tester.ensureVisible(firstTrackMenu);
-    // Tap the PopupMenuButton's hit target, not the decorative Icon child.
+    // Tap the keyed IconButton hit target, not its tooltip's layout surrogate.
     await tester.tap(firstTrackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Mover abajo'));
@@ -210,9 +210,9 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final trackMenu = find.byTooltip('Opciones de canción en lista');
+    final trackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/remove'));
     await tester.ensureVisible(trackMenu);
-    // Tap the PopupMenuButton's hit target, not the decorative Icon child.
+    // Tap the keyed IconButton hit target, not its tooltip's layout surrogate.
     await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Quitar de esta lista'));
@@ -373,9 +373,10 @@ void main() {
           findsOneWidget,
         );
 
-        // The mini-player lives on the shell surface; return from the
-        // full-screen player before checking its compact playback controls.
-        await tester.pageBack();
+        // openNowPlaying pushes a PageRouteBuilder without a Cupertino
+        // back button. Pop that exact route through its own widget context.
+        Navigator.of(tester.element(find.text('REPRODUCIENDO DESDE'))).pop();
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
         finishPlay.complete();
