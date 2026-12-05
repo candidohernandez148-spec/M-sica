@@ -162,7 +162,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
         if (filter == 'Todo' || filter == 'Favoritos' || filter == 'Recientes' || filter == 'FLAC' || filter == 'MP3')
           IconButton(
-            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : filter == 'Recientes' ? 'Reproducir recientes' : filter == 'FLAC' ? 'Reproducir FLAC' : filter == 'MP3' ? 'Reproducir MP3' : 'Reproducir toda la biblioteca',
+            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : filter == 'Recientes' ? 'Reproducir recientes' : filter == 'FLAC' ? 'Reproducir FLAC' : filter == 'MP3' ? 'Reproducir MP3' : 'Reproducir canciones visibles',
             onPressed: visible.isEmpty ? null : () => widget.onPlayPlaylist(visible),
             icon: const Icon(Icons.play_arrow_rounded),
           ),
