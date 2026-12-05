@@ -30,6 +30,47 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
+import io.flutter.plugin.common.EventChannel
+
+/**
+ * Process-local event relay. The MediaSessionService remains the playback
+ * owner; Flutter subscriptions are optional and never control player lifetime.
+ */
+object PlaybackEvents {
+    @Volatile
+    private var sink: EventChannel.EventSink? = null
+
+    @Volatile
+    private var latest: Map<String, Any?>? = null
+
+    private val main = Handler(Looper.getMainLooper())
+
+    fun attach(
+        eventSink: EventChannel.EventSink,
+        fallbackSnapshot: Map<String, Any?>? = null
+    ) {
+        sink = eventSink
+        val initial = latest ?: fallbackSnapshot
+        if (initial != null) {
+            main.post {
+                if (sink === eventSink) eventSink.success(initial)
+            }
+        }
+    }
+
+    fun detachCurrent() {
+        sink = null
+    }
+
+    fun emit(data: Map<String, Any?>) {
+        latest = data
+        val target = sink ?: return
+        main.post {
+            if (sink === target) target.success(data)
+        }
+    }
+}
+
 @OptIn(UnstableApi::class)
 class MusicaPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
@@ -85,6 +126,7 @@ class MusicaPlaybackService : MediaSessionService() {
         p.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 persistPlaybackState()
+                emitPlaybackEvent("snapshot")
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -92,19 +134,36 @@ class MusicaPlaybackService : MediaSessionService() {
                 if (!scheduleSafPlaybackFallback(player, error)) {
                     writePlaybackStatus("error", error.message ?: error.errorCodeName)
                 }
+                emitPlaybackEvent("error", error.message ?: error.errorCodeName)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) writePlaybackStatus("ready", null)
-                if (playbackState == Player.STATE_ENDED) writePlaybackStatus("ended", null)
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> emitPlaybackEvent("buffering")
+                    Player.STATE_READY -> {
+                        writePlaybackStatus("ready", null)
+                        emitPlaybackEvent("ready")
+                    }
+                    Player.STATE_ENDED -> {
+                        writePlaybackStatus("ended", null)
+                        emitPlaybackEvent("ended")
+                    }
+                    Player.STATE_IDLE -> emitPlaybackEvent("idle")
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) writePlaybackStatus("playing", null)
+                emitPlaybackEvent(if (isPlaying) "playing" else "paused")
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                emitPlaybackEvent(if (playWhenReady) "playWhenReady" else "paused")
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 scheduleCurrentArtwork()
+                emitPlaybackEvent("trackChanged")
             }
         })
         player = p
@@ -139,6 +198,30 @@ class MusicaPlaybackService : MediaSessionService() {
         session = builder.build()
         restorePlaybackState(p)
         handler.postDelayed(persistRunnable, PERSIST_INTERVAL_MS)
+    }
+
+    private fun emitPlaybackEvent(type: String, error: String? = null) {
+        val active = player ?: return
+        val item = active.currentMediaItem
+        val duration = active.duration.takeIf { it != C.TIME_UNSET && it >= 0L }
+        PlaybackEvents.emit(
+            mapOf(
+                "type" to type,
+                "isPlaying" to active.isPlaying,
+                "playWhenReady" to active.playWhenReady,
+                "playbackState" to active.playbackState,
+                "positionMs" to active.currentPosition.coerceAtLeast(0L),
+                "durationMs" to duration,
+                "index" to active.currentMediaItemIndex,
+                "uri" to item?.localConfiguration?.uri?.toString(),
+                "mediaId" to item?.mediaId,
+                "title" to item?.mediaMetadata?.title?.toString(),
+                "artist" to item?.mediaMetadata?.artist?.toString(),
+                "shuffleEnabled" to active.shuffleModeEnabled,
+                "repeatMode" to active.repeatMode,
+                "error" to error
+            )
+        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
