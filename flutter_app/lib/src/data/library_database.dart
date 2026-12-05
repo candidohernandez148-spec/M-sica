@@ -661,7 +661,7 @@ class LibraryDatabase {
       final chunk = uris.skip(start).take(400).toList(growable: false);
       final placeholders = List.filled(chunk.length, '?').join(',');
       final rows = await db.rawQuery('''
-        SELECT uri, title, artist, album, duration_ms, format
+        SELECT uri, title, artist, album
         FROM tracks WHERE uri IN ($placeholders)
       ''', chunk);
       final byUri = <String, MusicTrack>{
