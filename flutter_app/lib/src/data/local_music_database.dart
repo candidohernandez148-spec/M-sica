@@ -1,6 +1,11 @@
 import 'library_database.dart';
 
-/// Backwards-compatible exports for callers not yet migrated to the
-/// LibraryDatabase name. The single SQLite owner is LibraryDatabase.
+/// Backwards-compatible facade for callers not yet migrated to the
+/// LibraryDatabase name. Both names resolve to the same SQLite connection.
 export 'library_database.dart' show LibraryDatabase, LibraryCollection;
-typedef LocalMusicDatabase = LibraryDatabase;
+
+class LocalMusicDatabase {
+  LocalMusicDatabase._();
+
+  static LibraryDatabase get instance => LibraryDatabase.instance;
+}
