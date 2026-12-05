@@ -306,11 +306,23 @@ class LibraryDatabase {
     return database.query(table);
   }
 
-  /// Closes the connection. Also allows tests to isolate database state.
+  /// Closes the connection after any in-flight open has settled.
+  ///
+  /// Waiting for the open is important for test isolation and app shutdown:
+  /// otherwise a connection can finish opening after close() returns and stay
+  /// cached, allowing later async work to query a connection another test closed.
   Future<void> close() async {
-    // Do not wait for a pending open from a widget test's fake-async zone.
-    // Once the open completes it remains cached and can be closed normally;
-    // an already-open connection is always closed here.
+    final pendingOpen = _openingDatabase;
+    if (pendingOpen != null) {
+      try {
+        final opened = await pendingOpen;
+        if (identical(_database, opened)) _database = null;
+        if (opened.isOpen) await opened.close();
+      } catch (_) {
+        // Preserve the original open error; there is no live connection to close.
+      }
+    }
+
     final current = _database;
     _database = null;
     if (current != null && current.isOpen) await current.close();
