@@ -292,7 +292,6 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "play" -> {
-                    requestNotificationPermissionIfNeeded()
                     val raw = call.argument<String>("uri")
                     if (raw.isNullOrBlank()) result.error("invalid_uri", "URI vacía", null)
                     else {
