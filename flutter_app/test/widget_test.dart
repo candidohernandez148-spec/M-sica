@@ -30,6 +30,7 @@ void main() {
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+    LibraryDatabase.useInMemoryDatabaseForTesting();
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() async {
