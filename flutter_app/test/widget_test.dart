@@ -187,14 +187,12 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final firstTrackMenu = find.descendant(
-      of: find.byWidgetPredicate(
-        (widget) => widget is PopupMenuButton<String> &&
-            widget.tooltip == 'Opciones de canción en lista',
-      ).first,
-      matching: find.byIcon(Icons.more_vert),
-    );
+    final firstTrackMenu = find.byWidgetPredicate(
+      (widget) => widget is PopupMenuButton<String> &&
+          widget.tooltip == 'Opciones de canción en lista',
+    ).first;
     await tester.ensureVisible(firstTrackMenu);
+    // Tap the PopupMenuButton's hit target, not the decorative Icon child.
     await tester.tap(firstTrackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Mover abajo'));
@@ -215,14 +213,12 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final trackMenu = find.descendant(
-      of: find.byWidgetPredicate(
-        (widget) => widget is PopupMenuButton<String> &&
-            widget.tooltip == 'Opciones de canción en lista',
-      ),
-      matching: find.byIcon(Icons.more_vert),
+    final trackMenu = find.byWidgetPredicate(
+      (widget) => widget is PopupMenuButton<String> &&
+          widget.tooltip == 'Opciones de canción en lista',
     );
     await tester.ensureVisible(trackMenu);
+    // Tap the PopupMenuButton's hit target, not the decorative Icon child.
     await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Quitar de esta lista'));
@@ -387,11 +383,14 @@ void main() {
         // Completing the native MethodChannel mock resumes real asynchronous
         // work (including the SQLite recent-track write). Drain that I/O while
         // advancing widget frames before asserting the confirmed player state.
-        for (var frame = 0; frame < 12; frame++) {
-          await _pumpWithStartupIo(tester, const Duration(milliseconds: 80));
+        for (var frame = 0;
+            frame < 60 && find.byTooltip('Pausar').evaluate().isEmpty;
+            frame++) {
+          await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
         }
         expect(find.byTooltip('Pausar'), findsOneWidget,
             reason: 'El control de pausa aparece al confirmarse la orden nativa.');
+        expect(find.byTooltip('Iniciando'), findsNothing);
       } finally {
         if (!finishPlay.isCompleted) finishPlay.complete();
         await tester.pumpWidget(const SizedBox.shrink());
@@ -579,6 +578,20 @@ void main() {
       }
       expect(find.text('Primera canción'), findsOneWidget);
       expect(find.text('Buscando canciones…'), findsNothing);
+      for (var frame = 0;
+          frame < 40 &&
+              NativeBridge.scanState.value.phase != LibraryScanPhase.completed &&
+              NativeBridge.scanState.value.phase != LibraryScanPhase.failed;
+          frame++) {
+        await _pumpWithStartupIo(tester);
+      }
+      expect(NativeBridge.scanState.value.phase, LibraryScanPhase.completed,
+          reason: 'El escaneo debe finalizar antes de cerrar SQLite.');
+      // The completed scan triggers a background DB refresh. Await a read on
+      // the same connection in the real async zone so no sqflite timeout timer
+      // is left pending when WidgetTest disposes the shell.
+      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
+      await tester.pump();
       expect(tester.takeException(), isNull);
     } finally {
       if (!finishScan.isCompleted) finishScan.complete(<Object?>[]);
