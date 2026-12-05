@@ -499,8 +499,19 @@ class MainActivity : FlutterActivity() {
             val parentId = stack.removeLast()
             if (!visited.add(parentId)) continue
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
-            val cursor = contentResolver.query(childrenUri, projection, null, null, null)
-                ?: throw java.io.IOException("El proveedor SAF no pudo listar $parentId")
+            val cursor = try {
+                contentResolver.query(childrenUri, projection, null, null, null)
+            } catch (_: Exception) {
+                null
+            } ?: contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                ),
+                null, null, null
+            ) ?: throw java.io.IOException("El proveedor SAF no pudo listar $parentId")
             cursor.use { rows ->
                 val idColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                 val nameColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
