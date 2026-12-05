@@ -98,7 +98,11 @@ void main() {
 
     try {
       await tester.pumpWidget(const MusicaApp());
-      await tester.pump(const Duration(milliseconds: 100));
+      for (var frame = 0;
+          frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
       expect(find.text('Biblioteca'), findsOneWidget);
@@ -215,8 +219,20 @@ void main() {
           return true;
         case 'folderInfo':
           return <String, Object?>{'name': 'Tarjeta SD'};
-        case 'cachedLibrary':
-        case 'scanLibrary':
+        case 'listAudioFiles':
+          return <String, Object?>{
+            'complete': true,
+            'files': <Object?>[
+              <String, Object?>{
+                'uri': trackData['uri'],
+                'name': 'Canción de prueba.flac',
+                'size': 1024,
+                'lastModified': 1,
+                'format': 'flac',
+              },
+            ],
+          };
+        case 'readMetadataBatch':
           return <Object?>[trackData];
         case 'playbackSnapshot':
           return null;
@@ -330,8 +346,21 @@ void main() {
           return <Object?>[trackData];
         case 'playbackSnapshot':
           return pendingSnapshot.future;
-        case 'scanLibrary':
+        case 'listAudioFiles':
           if (!scanStarted.isCompleted) scanStarted.complete();
+          return <String, Object?>{
+            'complete': true,
+            'files': <Object?>[
+              <String, Object?>{
+                'uri': trackData['uri'],
+                'name': 'Canción en caché.flac',
+                'size': 1024,
+                'lastModified': 1,
+                'format': 'flac',
+              },
+            ],
+          };
+        case 'readMetadataBatch':
           return <Object?>[trackData];
         case 'loadArtwork':
           return null;
@@ -341,6 +370,9 @@ void main() {
     });
 
     try {
+      await LocalMusicDatabase.instance.saveLibrary([
+        MusicTrack.fromMap(trackData),
+      ]);
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 30 && !scanStarted.isCompleted; frame++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -394,8 +426,21 @@ void main() {
           return <Object?>[];
         case 'playbackSnapshot':
           return null;
-        case 'scanLibrary':
+        case 'listAudioFiles':
           if (!scanStarted.isCompleted) scanStarted.complete();
+          return <String, Object?>{
+            'complete': true,
+            'files': <Object?>[
+              <String, Object?>{
+                'uri': trackData['uri'],
+                'name': 'Primera canción.flac',
+                'size': 1024,
+                'lastModified': 1,
+                'format': 'flac',
+              },
+            ],
+          };
+        case 'readMetadataBatch':
           return finishScan.future;
         case 'loadArtwork':
           return null;
