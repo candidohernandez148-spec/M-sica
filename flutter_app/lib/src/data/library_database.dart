@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
 import '../models/track.dart';
+import 'sqlite_helpers.dart';
 
 /// SQLite persistence owned by Flutter. Android SAF URIs remain the stable
 /// identifiers; audio files themselves are never copied into the database.
@@ -11,13 +12,14 @@ class LibraryDatabase {
   static final LibraryDatabase instance = LibraryDatabase._();
   Database? _database;
   Future<Database>? _openingDatabase;
+  final _databaseInitializer = SingleFlightInitializer<Database>();
 
   Future<Database> get database {
     final current = _database;
     if (current != null) return Future<Database>.value(current);
     final pending = _openingDatabase;
     if (pending != null) return pending;
-    final opening = _openDatabase();
+    final opening = _databaseInitializer.getOrCreate(_openDatabase);
     _openingDatabase = opening;
     return opening;
   }
@@ -325,6 +327,8 @@ class LibraryDatabase {
 
     final current = _database;
     _database = null;
+    _openingDatabase = null;
+    _databaseInitializer.reset();
     if (current != null && current.isOpen) await current.close();
   }
 
