@@ -389,6 +389,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
     final tile = ListTile(
+    key: ValueKey('library-track-${track.uri}'),
     leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
     title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
@@ -400,6 +401,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
       if (playlistName != null)
         PopupMenuButton<String>(
+          key: ValueKey('playlist-track-menu-${track.uri}'),
           tooltip: 'Opciones de canción en lista',
           onSelected: (action) {
             if (action == 'queue') widget.onAddToQueue?.call(track);
