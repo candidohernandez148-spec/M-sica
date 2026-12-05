@@ -122,6 +122,7 @@ class LocalMusicDatabase {
           await db.execute("UPDATE tracks SET has_lyrics = CASE WHEN LENGTH(TRIM(lyrics)) > 0 THEN 1 ELSE 0 END");
           await db.execute("UPDATE tracks SET track_no = CAST(track_number AS INTEGER) WHERE track_number <> ''");
           await db.execute("UPDATE tracks SET disc_no = CAST(disc_number AS INTEGER) WHERE disc_number GLOB '[0-9]*'");
+          await _createLibraryIndexes(db);
           await _createTracksFts(db, rebuild: true);
         }
       },
@@ -211,7 +212,7 @@ class LocalMusicDatabase {
             previous['last_modified'] == track.lastModifiedMs &&
             previous['has_lyrics'] == (track.lyrics.trim().isNotEmpty ? 1 : 0) &&
             previous['needs_rust'] == (track.needsRust ? 1 : 0) &&
-            previous['track_no'] == track.trackNumber &&
+            previous['track_no'] == (track.trackNumber > 0 ? track.trackNumber : null) &&
             previous['disc_no'] == _leadingNumber(track.discNumber);
         if (unchanged) {
           await txn.update('tracks', {'scan_gen': scanGeneration},
@@ -517,11 +518,17 @@ Future<void> _createNormalizedTables(DatabaseExecutor db) async {
 Future<void> _createLibraryIndexes(DatabaseExecutor db) async {
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album)');
-  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_disc_track ON tracks(album, disc_no, track_no)');
+  final trackColumns = await db.rawQuery('PRAGMA table_info(tracks)');
+  final columnNames = trackColumns.map((row) => row['name'] as String).toSet();
+  if (columnNames.contains('disc_no') && columnNames.contains('track_no')) {
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_disc_track ON tracks(album, disc_no, track_no)');
+  }
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id)');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_genre_id ON tracks(genre_id)');
-  await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_scan_gen ON tracks(scan_gen)');
+  if (columnNames.contains('scan_gen')) {
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_scan_gen ON tracks(scan_gen)');
+  }
 }
 
 int? _leadingNumber(String value) {
@@ -547,7 +554,7 @@ Future<void> _createTracksFts(DatabaseExecutor db, {required bool rebuild}) asyn
     END
   ''');
   await db.execute('''
-    CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE ON tracks BEGIN
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
       INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
       VALUES ('delete', old.rowid, old.title, old.artist, old.album);
       INSERT INTO tracks_fts(rowid, title, artist, album)
