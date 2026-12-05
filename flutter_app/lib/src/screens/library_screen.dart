@@ -459,7 +459,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.endToStart) {
           if (!canRemoveFromPlaylist) return false;
-          widget.onRemoveFromPlaylist!(playlistName, track);
+          widget.onRemoveFromPlaylist!(playlistName!, track);
           return true;
         }
         if (direction == DismissDirection.startToEnd && canAddToQueue) {
