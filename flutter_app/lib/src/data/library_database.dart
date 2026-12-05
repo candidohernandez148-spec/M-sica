@@ -199,7 +199,9 @@ class LibraryDatabase {
         for (final row in tracks) {
           catalogBatch.insert('tracks', row, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
-        await catalogBatch.commit(noResult: true);
+        if (artists.isNotEmpty || albums.isNotEmpty || genres.isNotEmpty || tracks.isNotEmpty) {
+          await catalogBatch.commit(noResult: true);
+        }
 
         final batch = txn.batch();
         for (final row in favorites) {
@@ -233,7 +235,9 @@ class LibraryDatabase {
             }, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
         }
-        await batch.commit(noResult: true);
+        if (favorites.isNotEmpty || recents.isNotEmpty || playlists.isNotEmpty) {
+          await batch.commit(noResult: true);
+        }
 
         final playlistIds = (await txn.query(
           'playlists',
@@ -256,7 +260,9 @@ class LibraryDatabase {
             }, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
         }
-        await trackBatch.commit(noResult: true);
+        if (playlistTracks.isNotEmpty) {
+          await trackBatch.commit(noResult: true);
+        }
         await txn.insert('settings', {
           'key': 'legacy_collections_imported_v1',
           'value': '1',
