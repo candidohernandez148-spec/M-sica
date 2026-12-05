@@ -199,17 +199,18 @@ class MainActivity : FlutterActivity() {
                 "readRustMetadata" -> {
                     val uri = call.argument<String>("uri")
                     val format = call.argument<String>("format")?.lowercase()
-                    if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav") ||
-                        !isSupportedAudioDocument(Uri.parse(uri), format)
-                    ) {
+                    if (uri.isNullOrBlank() || format !in setOf("flac", "ogg", "opus", "wav")) {
                         result.success(null)
-                    } else scanExecutor.execute {
+                    } else scanMetadataExecutor.execute {
                         try {
-                            val metadata = when (format) {
+                            val parsedUri = Uri.parse(uri)
+                            val metadata = if (!isSupportedAudioDocument(parsedUri, format)) {
+                                null
+                            } else when (format) {
                                 "flac" -> readFlacMetadata(uri)
-                                "ogg", "opus" -> contentResolver.openInputStream(Uri.parse(uri))
+                                "ogg", "opus" -> contentResolver.openInputStream(parsedUri)
                                     ?.use(ContainerCommentParser::readOggComments)
-                                "wav" -> contentResolver.openInputStream(Uri.parse(uri))
+                                "wav" -> contentResolver.openInputStream(parsedUri)
                                     ?.use(ContainerCommentParser::readWavInfo)
                                 else -> null
                             }
@@ -217,7 +218,7 @@ class MainActivity : FlutterActivity() {
                         } catch (error: Exception) {
                             recordNativeDiagnostic("readRustMetadata", error)
                             runOnUiThread {
-                                result.error("metadata_read_failed", error.message, null)
+                                result.error("metadata_read_failed", error.message ?: error.toString(), null)
                             }
                         }
                     }
@@ -225,17 +226,27 @@ class MainActivity : FlutterActivity() {
                 "readFlacMetadata" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
-                    else scanExecutor.execute {
-                        val metadata = readFlacMetadata(uri)
-                        runOnUiThread { result.success(metadata) }
+                    else scanMetadataExecutor.execute {
+                        try {
+                            val metadata = readFlacMetadata(uri)
+                            runOnUiThread { result.success(metadata) }
+                        } catch (error: Exception) {
+                            recordNativeDiagnostic("readFlacMetadata", error)
+                            runOnUiThread { result.error("flac_metadata_failed", error.message, null) }
+                        }
                     }
                 }
                 "loadArtwork" -> {
                     val uri = call.argument<String>("uri")
                     if (uri.isNullOrBlank()) result.success(null)
                     else artworkExecutor.execute {
-                        val path = loadArtwork(uri)
-                        runOnUiThread { result.success(path) }
+                        try {
+                            val path = loadArtwork(uri)
+                            runOnUiThread { result.success(path) }
+                        } catch (error: Exception) {
+                            recordNativeDiagnostic("loadArtwork", error)
+                            runOnUiThread { result.success(null) }
+                        }
                     }
                 }
                 "scanLibrary" -> scanExecutor.execute {
