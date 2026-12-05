@@ -115,12 +115,9 @@ class NativeBridge {
       final activeRustWork = _rustEnrichmentFuture;
       scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
 
-      // SQLite is the startup source of truth; SAF only reports what changed.
-      final knownTracks = await LibraryDatabase.instance.loadLibrary();
-      final knownByUri = <String, MusicTrack>{
-        for (final track in knownTracks) track.uri: track,
-      };
-
+      // Start the potentially slow SAF traversal before waiting on SQLite.
+      // This keeps first-run discovery independent from playback restoration
+      // and from other asynchronous startup reads.
       final listing = await _channel.invokeMapMethod<Object?, Object?>('listAudioFiles');
       if (listing == null || listing['complete'] != true) {
         throw StateError('El recorrido SAF no terminó correctamente; se conserva la biblioteca.');
@@ -129,6 +126,12 @@ class NativeBridge {
       if (rawFiles is! List) {
         throw StateError('Kotlin devolvió un listado SAF inválido.');
       }
+
+      // SQLite is the startup source of truth; SAF only reports what changed.
+      final knownTracks = await LibraryDatabase.instance.loadLibrary();
+      final knownByUri = <String, MusicTrack>{
+        for (final track in knownTracks) track.uri: track,
+      };
       final files = rawFiles
           .whereType<Map>()
           .map((row) => Map<String, Object?>.from(row))
