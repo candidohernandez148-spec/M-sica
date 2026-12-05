@@ -213,6 +213,10 @@ class LibraryDatabase {
         if (await previous.exists()) await previous.rename(backupPath);
         rethrow;
       }
+    }).catchError((_) {
+      // A backup failure must never interrupt the primary catalog write or
+      // prevent the first library scan from becoming visible. The last valid
+      // snapshot is retained and the next committed change retries the copy.
     });
     return _backupTail;
   }
