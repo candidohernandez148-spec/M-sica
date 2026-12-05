@@ -53,6 +53,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _seedInitialPageOrLoad() {
     if (widget.tracks.isEmpty) {
+      // During the first SAF scan the database is being reconciled. Keep the
+      // empty/loading state visible instead of racing that transaction with
+      // an independent page query; didUpdateWidget seeds the page as soon as
+      // the completed scan publishes its catalog.
+      if (widget.scanningLibrary) {
+        pagedTracks = <MusicTrack>[];
+        _pageOffset = 0;
+        _hasMorePages = false;
+        return;
+      }
       _loadLibraryPage(reset: true);
       return;
     }
