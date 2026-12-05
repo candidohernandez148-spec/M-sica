@@ -370,23 +370,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     await NativeBridge.saveFavorites(next);
   }
   Future<void> initializeStartup() async {
-    // Resolve SAF permissions first, but do not start the scan until the
-    // local startup reads have completed. This keeps SQLite's single
-    // connection from being contended by several independent startup queries.
+    // Resolve the SAF folder while reading the durable catalog. The first
+    // database read is kept ahead of the remaining preferences so scanning
+    // can begin promptly as soon as the cached tracks are available.
     final folderFuture = _resolveSelectedFolder();
     try {
-      final savedFavorites = await NativeBridge.loadFavorites();
-      if (!mounted) return;
-      setState(() => favorites = savedFavorites);
-
-      final savedPlaylists = await NativeBridge.loadPlaylists();
-      if (!mounted) return;
-      setState(() => playlists = savedPlaylists);
-
-      final savedRecent = await NativeBridge.loadRecentUris();
-      if (!mounted) return;
-      setState(() => recentUris = savedRecent);
-
       final cached = await LibraryDatabase.instance.loadLibrary();
       if (!mounted) return;
       setState(() {
@@ -404,16 +392,31 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         );
       }
 
-      // Playback restoration remains independent: SAF scanning begins even
-      // if the native MediaSession snapshot is slow or temporarily unavailable.
+      // Start playback restoration without awaiting it. A delayed MediaSession
+      // snapshot must never prevent the SAF scan from starting.
       unawaited(syncPlaybackSnapshot());
       final hasSelectedFolder = await folderFuture;
       if (!mounted) return;
       if (hasSelectedFolder) {
-        unawaited(scanLibraryIncrementally());
-      } else {
-        setState(() => startupStorageReady = true);
+        await scanLibraryIncrementally();
       }
+
+      // Load secondary local state sequentially after the catalog/scan work.
+      // This avoids competing startup queries against SQLite's single connection.
+      final savedFavorites = await NativeBridge.loadFavorites();
+      if (!mounted) return;
+      setState(() => favorites = savedFavorites);
+
+      final savedPlaylists = await NativeBridge.loadPlaylists();
+      if (!mounted) return;
+      setState(() => playlists = savedPlaylists);
+
+      final savedRecent = await NativeBridge.loadRecentUris();
+      if (!mounted) return;
+      setState(() {
+        recentUris = savedRecent;
+        startupStorageReady = true;
+      });
     } catch (error, stack) {
       if (mounted) {
         DiagnosticsService.instance.captureError(
@@ -584,11 +587,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       } while (scanRequestedAgain && mounted);
     } finally {
       scanningLibrary = false;
-      if (mounted) {
-        setState(() {
-          startupStorageReady = true;
-        });
-      }
+      if (mounted) setState(() {});
     }
   }
 
