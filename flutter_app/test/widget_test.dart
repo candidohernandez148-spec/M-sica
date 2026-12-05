@@ -116,24 +116,32 @@ void main() {
       // Initialize the FFI-backed SQLite connection outside the widget fake-
       // async zone. The app's first frame then waits only for an already-open
       // local database, not filesystem/plugin startup.
-      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
+      debugPrint('[nav-test] before database load');
+      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary())
+          .timeout(const Duration(seconds: 15), onTimeout: () => throw TimeoutException('database load timed out'));
+      debugPrint('[nav-test] database loaded');
       await tester.pumpWidget(const MusicaApp());
+      debugPrint('[nav-test] app pumped');
       for (var frame = 0;
           frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
           frame++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
+      debugPrint('[nav-test] startup pump loop complete');
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
       expect(find.text('Biblioteca'), findsOneWidget);
     } finally {
       // Explicitly dispose the app shell so its periodic timers are cancelled
       // before the test process exits.
+      debugPrint('[nav-test] before app disposal');
       await tester.pumpWidget(const SizedBox.shrink());
+      debugPrint('[nav-test] app disposed');
       await tester.pump();
       // Let the debounced diagnostics write finish after async startup work
       // has been cancelled by disposing the app shell.
       await tester.pump(const Duration(milliseconds: 300));
+      debugPrint('[nav-test] before clearing channels');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
