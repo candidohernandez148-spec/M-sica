@@ -40,6 +40,7 @@ class NativeBridge {
   static final ValueNotifier<LibraryScanState> scanState =
       ValueNotifier<LibraryScanState>(const LibraryScanState());
   static Future<void>? _rustEnrichmentFuture;
+  static bool _rustEnrichmentRequestedAgain = false;
   static const _playbackEventsChannel =
       EventChannel('com.musicaplayer/playback_events');
 
@@ -293,13 +294,22 @@ class NativeBridge {
 
   static Future<void> resumeRustEnrichment() {
     final active = _rustEnrichmentFuture;
-    if (active != null) return active;
+    if (active != null) {
+      // A scan may add new needs_rust rows while an earlier startup batch is
+      // running. Drain one more pass after the current pass completes.
+      _rustEnrichmentRequestedAgain = true;
+      return active;
+    }
     final task = _enrichWithRust().catchError((Object error, StackTrace stack) {
       DiagnosticsService.instance.captureError(
         error, stack, source: 'rust_enrichment_queue',
       );
     }).whenComplete(() {
       _rustEnrichmentFuture = null;
+      if (_rustEnrichmentRequestedAgain) {
+        _rustEnrichmentRequestedAgain = false;
+        unawaited(resumeRustEnrichment());
+      }
     });
     _rustEnrichmentFuture = task;
     return task;
