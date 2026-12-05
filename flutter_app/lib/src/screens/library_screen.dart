@@ -387,77 +387,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
-  Future<void> _showPlaylistTrackMenu(
-    BuildContext buttonContext,
-    MusicTrack track,
-    String playlistName,
-  ) async {
-    final button = buttonContext.findRenderObject()! as RenderBox;
-    final overlay = Overlay.of(buttonContext).context.findRenderObject()! as RenderBox;
-    final topLeft = button.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromRect(
-      topLeft & button.size,
-      Offset.zero & overlay.size,
-    );
-    final uris = widget.playlists[playlistName] ?? const <String>[];
-    final trackPosition = uris.indexOf(track.uri);
-    final action = await showMenu<String>(
-      context: buttonContext,
-      position: position,
-      items: [
-        if (widget.onAddToQueue != null)
-          const PopupMenuItem(
-            value: 'queue',
-            child: ListTile(
-              dense: true,
-              leading: Icon(Icons.queue_music),
-              title: Text('Añadir a la cola'),
-            ),
-          ),
-        if (trackPosition > 0)
-          const PopupMenuItem(
-            value: 'up',
-            child: ListTile(
-              dense: true,
-              leading: Icon(Icons.arrow_upward),
-              title: Text('Mover arriba'),
-            ),
-          ),
-        if (trackPosition >= 0 && trackPosition < uris.length - 1)
-          const PopupMenuItem(
-            value: 'down',
-            child: ListTile(
-              dense: true,
-              leading: Icon(Icons.arrow_downward),
-              title: Text('Mover abajo'),
-            ),
-          ),
-        const PopupMenuItem(
-          value: 'remove',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.playlist_remove),
-            title: Text('Quitar de esta lista'),
-          ),
-        ),
-        ...widget.playlists.keys
-            .where((name) => name != playlistName)
-            .map((name) => PopupMenuItem(
-                  value: 'add:$name',
-                  child: Text('Añadir a $name'),
-                )),
-      ],
-    );
-    if (!mounted || action == null) return;
-    if (action == 'queue') widget.onAddToQueue?.call(track);
-    if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
-    if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
-    if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
-    if (action.startsWith('add:')) {
-      widget.onAddToPlaylist(action.substring(4), track);
-    }
-  }
-
   Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
     void playTrack() {
       if (queue != null && widget.onPlayQueue != null) {
@@ -472,59 +401,90 @@ class _LibraryScreenState extends State<LibraryScreen> {
     // keeping the menu as a normal Row child makes its full 48dp target real.
     final Widget tile;
     if (playlistName != null) {
+      final playlistUris = widget.playlists[playlistName] ?? const <String>[];
+      final trackPosition = playlistUris.indexOf(track.uri);
       tile = Material(
         color: Colors.transparent,
-        child: InkWell(
-          onTap: playTrack,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 8),
-            child: Row(
-              children: [
-                _CollectionArtwork(
-                  uri: track.uri,
-                  isArtist: false,
-                  size: 50,
-                  onLoadArtwork: widget.onLoadArtwork,
-                  fallbackIcon: Icons.music_note,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 4),
-                      Text(
-                        [track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Padding(
-                  // The playlist child row can extend past the ExpansionTile
-                  // viewport on narrow layouts. Keep the full tap target inside
-                  // the viewport so the parent ListTile cannot steal the pointer.
-                  padding: const EdgeInsetsDirectional.only(end: 112),
-                  child: Builder(
-                    builder: (buttonContext) => IconButton(
-                      key: ValueKey('playlist-track-menu-${track.uri}'),
-                      tooltip: 'Opciones de canción en la lista',
-                      onPressed: () => _showPlaylistTrackMenu(buttonContext, track, playlistName),
-                      icon: const Icon(Icons.more_vert),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              _CollectionArtwork(
+                uri: track.uri,
+                isArtist: false,
+                size: 50,
+                onLoadArtwork: widget.onLoadArtwork,
+                fallbackIcon: Icons.music_note,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: InkWell(
+                  onTap: playTrack,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 4),
+                        Text(
+                          [track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+              PopupMenuButton<String>(
+                key: ValueKey('playlist-track-menu-${track.uri}'),
+                tooltip: 'Opciones de canción en la lista',
+                onSelected: (action) {
+                  if (action == 'queue') widget.onAddToQueue?.call(track);
+                  if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
+                  if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
+                  if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
+                  if (action.startsWith('add:')) {
+                    widget.onAddToPlaylist(action.substring(4), track);
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (widget.onAddToQueue != null)
+                    const PopupMenuItem(
+                      value: 'queue',
+                      child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola')),
+                    ),
+                  if (trackPosition > 0)
+                    const PopupMenuItem(
+                      value: 'up',
+                      child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba')),
+                    ),
+                  if (trackPosition >= 0 && trackPosition < playlistUris.length - 1)
+                    const PopupMenuItem(
+                      value: 'down',
+                      child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo')),
+                    ),
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista')),
+                  ),
+                  ...widget.playlists.keys
+                      .where((name) => name != playlistName)
+                      .map((name) => PopupMenuItem(
+                            value: 'add:$name',
+                            child: Text('Añadir a $name'),
+                          )),
+                ],
+              ),
+            ],
           ),
         ),
       );
-    } else {
+else {
       tile = ListTile(
         leading: _CollectionArtwork(
           uri: track.uri,
