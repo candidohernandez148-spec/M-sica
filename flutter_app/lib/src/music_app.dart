@@ -213,6 +213,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    NativeBridge.scanState.addListener(_onLibraryScanStateChanged);
     playbackEventsSubscription = NativeBridge.playbackEvents().listen(
       (event) {
         if (!mounted) return;
@@ -264,6 +265,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
   @override void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    NativeBridge.scanState.removeListener(_onLibraryScanStateChanged);
     playbackSyncTimer?.cancel();
     unawaited(playbackEventsSubscription?.cancel());
     positionTimer?.cancel();
@@ -272,6 +274,17 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     artworkLoads.clearCache();
     super.dispose();
   }
+  void _onLibraryScanStateChanged() {
+    if (!mounted) return;
+    final phase = NativeBridge.scanState.value.phase;
+    final active = phase != LibraryScanPhase.idle &&
+        phase != LibraryScanPhase.completed &&
+        phase != LibraryScanPhase.failed;
+    if (scanningLibrary != active) {
+      setState(() => scanningLibrary = active);
+    }
+  }
+
   Future<String?> loadArtwork(String uri) => artworkLoads.load(uri);
 
   Future<void> loadFavorites() async {
@@ -377,6 +390,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         return;
       }
       final cached = await LibraryDatabase.instance.loadLibrary();
+      unawaited(NativeBridge.resumeRustEnrichment());
       if (!mounted || generation != _refreshGeneration) return;
       setState(() {
         hasFolder = true;
