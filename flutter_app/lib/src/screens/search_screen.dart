@@ -10,6 +10,7 @@ class SearchScreen extends StatefulWidget {
     required this.tracks,
     required this.onPlay,
     this.onAddToQueue,
+    this.onPlayQueue,
     required this.onLoadArtwork,
     this.onSearchTracks,
     this.onExplore,
@@ -19,6 +20,7 @@ class SearchScreen extends StatefulWidget {
   final List<MusicTrack> tracks;
   final ValueChanged<MusicTrack> onPlay;
   final ValueChanged<MusicTrack>? onAddToQueue;
+  final void Function(List<MusicTrack>, int)? onPlayQueue;
   final Future<String?> Function(String uri) onLoadArtwork;
 
   /// Optional search source for deterministic widget tests or alternate
@@ -169,7 +171,13 @@ class _SearchScreenState extends State<SearchScreen> {
                             icon: const Icon(Icons.queue_music_rounded),
                             onPressed: () => widget.onAddToQueue?.call(track),
                           ),
-                          onTap: () => widget.onPlay(track),
+                          onTap: () {
+                            if (widget.onPlayQueue != null) {
+                              widget.onPlayQueue!(found, index);
+                            } else {
+                              widget.onPlay(track);
+                            }
+                          },
                         ),
                       );
                     },
