@@ -505,15 +505,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Builder(
-                  builder: (buttonContext) => GestureDetector(
-                    key: ValueKey('playlist-track-menu-${track.uri}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _showPlaylistTrackMenu(buttonContext, track, playlistName),
-                    child: const SizedBox(
-                      width: 48,
-                      height: 56,
-                      child: Center(child: Icon(Icons.more_vert)),
+                Padding(
+                  // Keep the complete button comfortably inside the ExpansionTile
+                  // child viewport; its trailing edge was outside the hit-test box.
+                  padding: const EdgeInsetsDirectional.only(end: 40),
+                  child: Builder(
+                    builder: (buttonContext) => IconButton(
+                      key: ValueKey('playlist-track-menu-${track.uri}'),
+                      tooltip: 'Opciones de canción en la lista',
+                      onPressed: () => _showPlaylistTrackMenu(buttonContext, track, playlistName),
+                      icon: const Icon(Icons.more_vert),
                     ),
                   ),
                 ),
