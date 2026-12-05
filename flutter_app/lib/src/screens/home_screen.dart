@@ -29,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MusicTrack> get recentTracks => widget.recentTracks;
   bool get scanningLibrary => widget.scanningLibrary;
   ValueChanged<MusicTrack> get onPlay => widget.onPlay;
+  void Function(List<MusicTrack>, int)? get onPlayQueue => widget.onPlayQueue;
   VoidCallback get onLibrary => widget.onLibrary;
   ValueChanged<String> get onShortcut => widget.onShortcut;
   void Function(LibraryCollection collection, bool isArtist) get onOpenCollection => widget.onOpenCollection;
