@@ -17,6 +17,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.Extractor
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.session.MediaSession
@@ -28,6 +29,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 import io.flutter.plugin.common.EventChannel
@@ -73,9 +76,30 @@ object PlaybackEvents {
 
 @OptIn(UnstableApi::class)
 class MusicaPlaybackService : MediaSessionService() {
+    /** Cola compartida dentro del proceso: evita el límite Binder de 1 MB. */
+    class QueuePayload(
+        val uris: List<String>,
+        val titles: List<String>,
+        val artists: List<String>,
+        val albums: List<String>
+    )
+
+    private class AppExtractorsFactory : ExtractorsFactory {
+        private val base = DefaultExtractorsFactory()
+        override fun createExtractors(): Array<Extractor> =
+            base.createExtractors() + AiffExtractor()
+
+        override fun createExtractors(
+            uri: android.net.Uri,
+            responseHeaders: Map<String, List<String>>
+        ): Array<Extractor> =
+            base.createExtractors(uri, responseHeaders) + AiffExtractor()
+    }
+
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
     private var activePlaybackRequestId: String? = null
+    private var requestStarted = false
     private val fallbackAttempts = mutableSetOf<String>()
     private val fallbackOriginalUris = mutableMapOf<String, String>()
     private val playbackFallbackExecutor = Executors.newSingleThreadExecutor()
@@ -121,10 +145,8 @@ class MusicaPlaybackService : MediaSessionService() {
         super.onCreate()
         val renderersFactory = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        val extractorsFactory = ExtractorsFactory {
-            DefaultExtractorsFactory().createExtractors() + AiffExtractor()
-        }
-        val mediaSourceFactory = DefaultMediaSourceFactory(this, extractorsFactory)
+        cleanFallbackCache()
+        val mediaSourceFactory = DefaultMediaSourceFactory(this, AppExtractorsFactory())
         val p = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
@@ -145,6 +167,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 recordPlaybackDiagnostic("Media3", error)
                 if (!scheduleSafPlaybackFallback(player, error)) {
                     writePlaybackStatus("error", error.message ?: error.errorCodeName)
+                    skipToNextAfterError()
                 }
                 emitPlaybackEvent("error", error.message ?: error.errorCodeName)
             }
@@ -166,6 +189,7 @@ class MusicaPlaybackService : MediaSessionService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
+                    requestStarted = true
                     writePlaybackStatus("playing", null)
                     handler.removeCallbacks(progressRunnable)
                     handler.postDelayed(progressRunnable, 1_000L)
@@ -248,28 +272,15 @@ class MusicaPlaybackService : MediaSessionService() {
         try {
         when (intent?.action) {
             PLAY -> {
-                val uris = (intent.getStringArrayListExtra("uris")
-                    ?: intent.dataString?.let { arrayListOf(it) }
-                    ?: emptyList<String>()).take(MAX_QUEUE_TRACKS)
-                if (uris.isNotEmpty()) {
+                val queue = readQueue(intent)
+                if (queue.uris.isNotEmpty()) {
                     activePlaybackRequestId = intent.getStringExtra(EXTRA_REQUEST_ID)
+                    requestStarted = false
                     fallbackAttempts.clear()
                     writePlaybackStatus("buffering", null)
-                    val titles = intent.getStringArrayListExtra("titles")
-                        ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
-                    val artists = intent.getStringArrayListExtra("artists")
-                        ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
-                    val albums = intent.getStringArrayListExtra("albums")
-                        ?: arrayListOf(intent.getStringExtra("album") ?: "Álbum desconocido")
-                    val items = uris.mapIndexed { index, uri ->
-                        buildMediaItem(
-                            uri,
-                            titles.getOrNull(index) ?: "Música",
-                            artists.getOrNull(index) ?: "Artista desconocido",
-                            albums.getOrNull(index) ?: "Álbum desconocido"
-                        )
-                    }
-                    val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
+                    val (items, startIndex) = buildWindow(
+                        queue, intent.getIntExtra("index", 0)
+                    )
                     player?.setMediaItems(items, startIndex, C.TIME_UNSET)
                     player?.prepare()
                     player?.play()
@@ -292,21 +303,15 @@ class MusicaPlaybackService : MediaSessionService() {
             }
             UPDATE_QUEUE -> {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
-                val uris = (intent.getStringArrayListExtra("uris") ?: arrayListOf()).take(MAX_QUEUE_TRACKS)
-                if (uris.isEmpty()) {
+                val queue = readQueue(intent)
+                if (queue.uris.isEmpty()) {
                     active.pause()
                     active.clearMediaItems()
                     persistPlaybackState()
                 } else {
-                    val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
-                    val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
-                    val albums = intent.getStringArrayListExtra("albums") ?: arrayListOf()
-                    val items = uris.mapIndexed { index, uri ->
-                        buildMediaItem(uri, titles.getOrNull(index) ?: "Música",
-                            artists.getOrNull(index) ?: "Artista desconocido",
-                            albums.getOrNull(index) ?: "Álbum desconocido")
-                    }
-                    val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
+                    val (items, startIndex) = buildWindow(
+                        queue, intent.getIntExtra("index", 0)
+                    )
                     active.shuffleModeEnabled = intent.getBooleanExtra("shuffleEnabled", false)
                     active.repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
                         .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
@@ -344,6 +349,62 @@ class MusicaPlaybackService : MediaSessionService() {
         return super.onStartCommand(intent, flags, startId)
     }
 
+    /** Recupera la cola del handoff local o del Intent para compatibilidad. */
+    private fun readQueue(intent: Intent): QueuePayload {
+        takeHandoff(intent.getStringExtra(EXTRA_HANDOFF))?.let { return it }
+        val uris = intent.getStringArrayListExtra("uris")
+            ?: intent.dataString?.let { arrayListOf(it) }
+            ?: arrayListOf()
+        val titles = intent.getStringArrayListExtra("titles")
+            ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
+        val artists = intent.getStringArrayListExtra("artists")
+            ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
+        val albums = intent.getStringArrayListExtra("albums")
+            ?: arrayListOf(intent.getStringExtra("album") ?: "Álbum desconocido")
+        return QueuePayload(uris, titles, artists, albums)
+    }
+
+    /** Mantiene una ventana centrada en la pista solicitada para colas largas. */
+    private fun buildWindow(
+        queue: QueuePayload,
+        requestedIndex: Int
+    ): Pair<List<MediaItem>, Int> {
+        val total = queue.uris.size
+        val index = requestedIndex.coerceIn(0, total - 1)
+        val start = if (total <= MAX_QUEUE_TRACKS) 0
+            else (index - MAX_QUEUE_TRACKS / 2).coerceIn(0, total - MAX_QUEUE_TRACKS)
+        val end = minOf(total, start + MAX_QUEUE_TRACKS)
+        val items = (start until end).map { i ->
+            buildMediaItem(
+                queue.uris[i],
+                queue.titles.getOrNull(i) ?: "Música",
+                queue.artists.getOrNull(i) ?: "Artista desconocido",
+                queue.albums.getOrNull(i) ?: "Álbum desconocido"
+            )
+        }
+        return items to (index - start)
+    }
+
+    private fun skipToNextAfterError() {
+        val active = player ?: return
+        if (!requestStarted || !active.hasNextMediaItem()) return
+        active.seekToNextMediaItem()
+        active.prepare()
+        active.play()
+    }
+
+    private fun cleanFallbackCache() {
+        playbackFallbackExecutor.execute {
+            try {
+                val directory = File(cacheDir, "playback-fallback")
+                val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+                directory.listFiles()?.forEach { file ->
+                    if (file.lastModified() < cutoff) file.delete()
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     private fun recordPlaybackDiagnostic(component: String, error: Throwable) {
         try {
             val prefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
@@ -371,6 +432,8 @@ class MusicaPlaybackService : MediaSessionService() {
         activePlayer: ExoPlayer?,
         error: PlaybackException
     ): Boolean {
+        // Decoder/DRM errors cannot be repaired by copying the same bytes to cache.
+        if (error.errorCode in 4000..4999 || error.errorCode in 6000..6999) return false
         val targetPlayer = activePlayer ?: return false
         val requestId = activePlaybackRequestId ?: return false
         val item = targetPlayer.currentMediaItem ?: return false
@@ -399,7 +462,6 @@ class MusicaPlaybackService : MediaSessionService() {
                     input.use { stream ->
                         FileOutputStream(cachedFile).use { output ->
                             stream.copyTo(output, 64 * 1024)
-                            output.fd.sync()
                         }
                     }
                 }
@@ -582,6 +644,19 @@ class MusicaPlaybackService : MediaSessionService() {
         private const val SESSION_KEY = "snapshot"
         private const val PLAYBACK_STATUS_PREFS = "musica_playback_status"
         const val EXTRA_REQUEST_ID = "playback_request_id"
+        const val EXTRA_HANDOFF = "playback_queue_handoff"
+        private val handoffs = ConcurrentHashMap<String, QueuePayload>()
+
+        fun putHandoff(payload: QueuePayload): String {
+            if (handoffs.size > 8) handoffs.clear()
+            val id = UUID.randomUUID().toString()
+            handoffs[id] = payload
+            return id
+        }
+
+        private fun takeHandoff(id: String?): QueuePayload? =
+            if (id == null) null else handoffs.remove(id)
+
         private const val PERSIST_INTERVAL_MS = 2_000L
         private const val MAX_QUEUE_TRACKS = 1000
         private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
