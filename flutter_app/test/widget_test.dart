@@ -12,6 +12,7 @@ import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
 
 const _nativeChannel = MethodChannel('com.musicaplayer/native');
+const _playbackEventsChannel = MethodChannel('com.musicaplayer/playback_events');
 
 // sqflite_common_ffi performs real asynchronous I/O. WidgetTest's fake-async
 // clock does not advance that I/O, so let the real event loop drain before
@@ -99,6 +100,18 @@ void main() {
       }
     });
 
+    // EventChannel is a separate platform channel from the native MethodChannel.
+    // Mock both listen and cancel so disposing the app cannot wait on an
+    // unimplemented platform stream in the widget-test environment.
+    var playbackEventListens = 0;
+    var playbackEventCancels = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_playbackEventsChannel, (call) async {
+      if (call.method == 'listen') playbackEventListens++;
+      if (call.method == 'cancel') playbackEventCancels++;
+      return null;
+    });
+
     try {
       // Initialize the FFI-backed SQLite connection outside the widget fake-
       // async zone. The app's first frame then waits only for an already-open
@@ -123,7 +136,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_playbackEventsChannel, null);
     }
+
+    expect(playbackEventListens, 1);
+    expect(playbackEventCancels, 1);
   });
 
   testWidgets('Reproducir lista envía todas sus canciones a la cola', (tester) async {
