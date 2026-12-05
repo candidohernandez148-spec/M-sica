@@ -629,8 +629,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun readPlaybackSnapshot(): Map<String, Any>? {
-        val raw = getSharedPreferences("musica_playback_session", MODE_PRIVATE)
-            .getString("snapshot", null) ?: return null
+        val sessionPrefs = getSharedPreferences("musica_playback_session", MODE_PRIVATE)
+        val raw = sessionPrefs.getString("snapshot", null) ?: return null
         return try {
             val snapshot = JSONObject(raw)
             val queueJson = snapshot.optJSONArray("queue") ?: JSONArray()
@@ -646,14 +646,21 @@ class MainActivity : FlutterActivity() {
                 )
             }
             val safeIndex = if (queue.isEmpty()) 0
-                else snapshot.optInt("index", 0).coerceIn(0, queue.lastIndex)
+                else sessionPrefs.getInt("index", snapshot.optInt("index", 0))
+                    .coerceIn(0, queue.lastIndex)
             mapOf(
                 "queue" to queue,
                 "index" to safeIndex,
-                "positionMs" to snapshot.optLong("positionMs", 0L).coerceAtLeast(0L),
-                "playWhenReady" to snapshot.optBoolean("playWhenReady", false),
-                "shuffleEnabled" to snapshot.optBoolean("shuffleEnabled", false),
-                "repeatMode" to snapshot.optInt("repeatMode", 0)
+                "positionMs" to sessionPrefs.getLong(
+                    "position_ms", snapshot.optLong("positionMs", 0L)
+                ).coerceAtLeast(0L),
+                "playWhenReady" to sessionPrefs.getBoolean(
+                    "play_when_ready", snapshot.optBoolean("playWhenReady", false)
+                ),
+                "shuffleEnabled" to sessionPrefs.getBoolean(
+                    "shuffle_enabled", snapshot.optBoolean("shuffleEnabled", false)
+                ),
+                "repeatMode" to sessionPrefs.getInt("repeat_mode", snapshot.optInt("repeatMode", 0))
             )
         } catch (_: Exception) {
             null
