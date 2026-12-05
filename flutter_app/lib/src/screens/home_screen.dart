@@ -5,10 +5,11 @@ import '../data/library_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
-    this.scanningLibrary = false, required this.onPlay, this.onPlayQueue, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
+    this.scanningLibrary = false, this.collectionsReady = true, required this.onPlay, this.onPlayQueue, required this.onLibrary, required this.onShortcut, required this.onOpenCollection, required this.onLoadArtwork, this.loadCollections});
   final List<MusicTrack> tracks;
   final List<MusicTrack> recentTracks;
   final bool scanningLibrary;
+  final bool collectionsReady;
   final ValueChanged<MusicTrack> onPlay;
   final void Function(List<MusicTrack>, int)? onPlayQueue;
   final VoidCallback onLibrary;
@@ -44,13 +45,23 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.tracks, widget.tracks)) _loadCollections();
+    if (oldWidget.collectionsReady != widget.collectionsReady ||
+        (widget.collectionsReady && !identical(oldWidget.tracks, widget.tracks))) {
+      _loadCollections();
+    }
   }
 
   void _loadCollections() {
+    if (!widget.collectionsReady) {
+      albumsFuture = Future<List<LibraryCollection>>.value(const []);
+      artistsFuture = Future<List<LibraryCollection>>.value(const []);
+      return;
+    }
     final loader = widget.loadCollections ?? LibraryDatabase.instance.loadCollections;
+    // SQLite has a single connection. Load Home's two collection sections
+    // sequentially instead of contending for the same connection on startup.
     albumsFuture = loader('Álbumes');
-    artistsFuture = loader('Artistas');
+    artistsFuture = albumsFuture.then((_) => loader('Artistas'));
   }
 
   String get greeting {
