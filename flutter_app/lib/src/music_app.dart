@@ -225,47 +225,53 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NativeBridge.scanState.addListener(_onLibraryScanStateChanged);
-    playbackEventsSubscription = NativeBridge.playbackEvents().listen(
-      (event) {
-        if (!mounted) return;
-        if (event['type'] == 'position') {
-          final rawPosition = event['positionMs'];
-          if (rawPosition is num) {
-            final duration = playing?.durationMs ?? 0;
-            positionMs = rawPosition.toInt().clamp(
-              0,
-              duration > 0 ? duration : 1 << 30,
-            ).toInt();
-            positionNotifier.value = positionMs;
-          }
-          return;
-        }
-        // Media3 remains the source of truth. State/track events trigger an
-        // immediate snapshot refresh instead of waiting for the 3-second poll.
-        unawaited(syncPlaybackSnapshot());
-      },
-      onError: (Object error, StackTrace stack) {
-        DiagnosticsService.instance.captureError(
-          error, stack, source: 'playback_event_channel',
-        );
-      },
-    );
     if (widget.initializeLocalState) {
+      // Platform event streams and playback polling are part of production
+      // startup. Navigation-only widget tests deliberately omit them: the
+      // Android EventChannel has no native producer in a Flutter test process.
+      playbackEventsSubscription = NativeBridge.playbackEvents().listen(
+        (event) {
+          if (!mounted) return;
+          if (event['type'] == 'position') {
+            final rawPosition = event['positionMs'];
+            if (rawPosition is num) {
+              final duration = playing?.durationMs ?? 0;
+              positionMs = rawPosition.toInt().clamp(
+                0,
+                duration > 0 ? duration : 1 << 30,
+              ).toInt();
+              positionNotifier.value = positionMs;
+            }
+            return;
+          }
+          // Media3 remains the source of truth. State/track events trigger an
+          // immediate snapshot refresh instead of waiting for the 3-second poll.
+          unawaited(syncPlaybackSnapshot());
+        },
+        onError: (Object error, StackTrace stack) {
+          DiagnosticsService.instance.captureError(
+            error, stack, source: 'playback_event_channel',
+          );
+        },
+      );
       unawaited(initializeStartup());
+      playbackSyncTimer = Timer.periodic(
+        const Duration(seconds: 3), (_) => syncPlaybackSnapshot(),
+      );
+      positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        final current = playing;
+        if (!mounted || paused || current == null || current.durationMs <= 0) return;
+        // Keep the clock in memory and notify only playback-specific widgets.
+        // Calling setState here would rebuild every tab (including off-screen
+        // lists and artwork) once per second.
+        positionMs = (positionMs + 1000).clamp(0, current.durationMs).toInt();
+        positionNotifier.value = positionMs;
+      });
     } else {
-      // Navigation-only tests intentionally avoid persistence and SAF startup.
+      // Navigation-only tests intentionally avoid SQLite, SAF, playback
+      // EventChannels, and periodic background work.
       loading = false;
     }
-    playbackSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => syncPlaybackSnapshot());
-    positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final current = playing;
-      if (!mounted || paused || current == null || current.durationMs <= 0) return;
-      // Keep the clock in memory and notify only playback-specific widgets.
-      // Calling setState here would rebuild every tab (including off-screen
-      // lists and artwork) once per second.
-      positionMs = (positionMs + 1000).clamp(0, current.durationMs).toInt();
-      positionNotifier.value = positionMs;
-    });
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
