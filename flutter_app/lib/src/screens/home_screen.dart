@@ -57,11 +57,15 @@ class _HomeScreenState extends State<HomeScreen> {
       artistsFuture = Future<List<LibraryCollection>>.value(const []);
       return;
     }
-    final loader = widget.loadCollections ?? LibraryDatabase.instance.loadCollections;
-    // SQLite has a single connection. Load Home's two collection sections
-    // sequentially instead of contending for the same connection on startup.
-    albumsFuture = loader('Álbumes');
-    artistsFuture = albumsFuture.then((_) => loader('Artistas'));
+    final customLoader = widget.loadCollections;
+    // Home needs only a dozen album and artist cards. Fetch representative
+    // rows instead of every track and its extended metadata; full contents
+    // are queried only when a card is opened.
+    Future<List<LibraryCollection>> load(String kind) => customLoader != null
+        ? customLoader(kind)
+        : LibraryDatabase.instance.loadCollectionPreviews(kind, limit: 12);
+    albumsFuture = load('Álbumes');
+    artistsFuture = load('Artistas');
   }
 
   String get greeting {

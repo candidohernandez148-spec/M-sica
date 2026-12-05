@@ -757,14 +757,32 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (selected) await refresh(forceScan: true);
   }
   void openHomeCollection(LibraryCollection collection, bool isArtist) {
+    final kind = isArtist ? 'Artistas' : 'Álbumes';
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => CollectionDetailScreen(
-        title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
-        tracks: collection.tracks,
-        isArtist: isArtist,
-        onPlay: playPlaylist,
-        onPlayTrack: play,
-        onLoadArtwork: loadArtwork,
+      builder: (_) => FutureBuilder<List<MusicTrack>>(
+        future: LibraryDatabase.instance.loadCollectionTracks(kind, collection.id),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Scaffold(
+              appBar: AppBar(title: Text(collection.title)),
+              body: const Center(child: Text('No se pudo cargar esta colección')),
+            );
+          }
+          if (!snapshot.hasData) {
+            return Scaffold(
+              appBar: AppBar(title: Text(collection.title)),
+              body: const Center(child: CircularProgressIndicator()),
+            );
+          }
+          return CollectionDetailScreen(
+            title: collection.title.isEmpty ? 'Sin clasificar' : collection.title,
+            tracks: snapshot.data!,
+            isArtist: isArtist,
+            onPlay: playPlaylist,
+            onPlayTrack: play,
+            onLoadArtwork: loadArtwork,
+          );
+        },
       ),
     ));
   }

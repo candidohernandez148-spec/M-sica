@@ -209,6 +209,30 @@ void main() {
   });
 
 
+  test('Home carga vistas previas ligeras y recupera el álbum completo al abrirlo', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/a1', title: 'Pista A1',
+          artist: 'Voz A', album: 'Disco A', albumArtist: 'Artista A',
+          lyrics: 'Letra extensa de la primera pista'),
+      MusicTrack(uri: 'content://music/a2', title: 'Pista A2',
+          artist: 'Voz A', album: 'Disco A', albumArtist: 'Artista A',
+          lyrics: 'Letra extensa de la segunda pista'),
+      MusicTrack(uri: 'content://music/b1', title: 'Pista B1',
+          artist: 'Voz B', album: 'Disco B', albumArtist: 'Artista B'),
+    ]);
+
+    final previews = await database.loadCollectionPreviews('Álbumes');
+    expect(previews, hasLength(2));
+    expect(previews.first.tracks, hasLength(1));
+    expect(previews.first.tracks.single.lyrics, isEmpty);
+
+    final albumId = previews.first.id;
+    final fullAlbum = await database.loadCollectionTracks('Álbumes', albumId);
+    expect(fullAlbum, hasLength(2));
+    expect(fullAlbum.map((track) => track.lyrics), contains('Letra extensa de la primera pista'));
+  });
+
   test('las colecciones se consultan desde relaciones normalizadas', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [

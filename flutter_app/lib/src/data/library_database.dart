@@ -511,6 +511,90 @@ class LibraryDatabase {
     return grouped.values.toList(growable: false);
   }
 
+  /// Loads only one representative row per album/artist for Home.
+  /// This avoids materializing every track (including embedded lyrics and
+  /// extended tags) just to paint the two horizontal preview shelves.
+  Future<List<LibraryCollection>> loadCollectionPreviews(
+    String kind, {int limit = 12}
+  ) async {
+    final db = await database;
+    final boundedLimit = limit.clamp(1, 50);
+    final String sql;
+    switch (kind) {
+      case 'Álbumes':
+        sql = '''
+          SELECT tracks.uri, tracks.title, tracks.artist, tracks.album,
+            tracks.duration_ms, tracks.format, tracks.year, tracks.artwork_path,
+            tracks.track_number, albums.id AS collection_id,
+            albums.title AS collection_title,
+            artists.name AS collection_artist
+          FROM albums
+          INNER JOIN tracks ON tracks.album_id = albums.id
+          LEFT JOIN artists ON artists.id = albums.album_artist_id
+          WHERE tracks.rowid = (
+            SELECT MIN(first_track.rowid) FROM tracks AS first_track
+            WHERE first_track.album_id = albums.id
+          )
+          ORDER BY albums.title COLLATE NOCASE
+          LIMIT ?
+        ''';
+      case 'Artistas':
+        sql = '''
+          SELECT tracks.uri, tracks.title, tracks.artist, tracks.album,
+            tracks.duration_ms, tracks.format, tracks.year, tracks.artwork_path,
+            tracks.track_number, artists.id AS collection_id,
+            artists.name AS collection_title, '' AS collection_artist
+          FROM artists
+          INNER JOIN albums ON albums.album_artist_id = artists.id
+          INNER JOIN tracks ON tracks.album_id = albums.id
+          WHERE tracks.rowid = (
+            SELECT MIN(first_track.rowid)
+            FROM albums AS first_album
+            INNER JOIN tracks AS first_track ON first_track.album_id = first_album.id
+            WHERE first_album.album_artist_id = artists.id
+          )
+          ORDER BY artists.name COLLATE NOCASE
+          LIMIT ?
+        ''';
+      default:
+        throw ArgumentError.value(kind, 'kind', 'Vista previa no compatible');
+    }
+    final rows = await db.rawQuery(sql, [boundedLimit]);
+    return rows.map((row) => LibraryCollection(
+      id: row['collection_id'] as int,
+      title: row['collection_title'] as String? ?? '',
+      artist: row['collection_artist'] as String? ?? '',
+      tracks: <MusicTrack>[MusicTrack.fromMap(row)],
+    )).toList(growable: false);
+  }
+
+  /// Fetches a complete collection only after the user opens its preview.
+  Future<List<MusicTrack>> loadCollectionTracks(String kind, int id) async {
+    final db = await database;
+    final String sql;
+    switch (kind) {
+      case 'Álbumes':
+        sql = '''
+          SELECT tracks.* FROM tracks
+          INNER JOIN albums ON albums.id = tracks.album_id
+          WHERE albums.id = ?
+          ORDER BY tracks.disc_no, tracks.track_no, tracks.title COLLATE NOCASE
+        ''';
+      case 'Artistas':
+        sql = '''
+          SELECT tracks.* FROM tracks
+          INNER JOIN albums ON albums.id = tracks.album_id
+          WHERE albums.album_artist_id = ?
+          ORDER BY tracks.album COLLATE NOCASE, tracks.disc_no,
+            tracks.track_no, tracks.title COLLATE NOCASE
+        ''';
+      default:
+        throw ArgumentError.value(kind, 'kind', 'Detalle no compatible');
+    }
+    final rows = await db.rawQuery(sql, [id]);
+    return rows.map(MusicTrack.fromMap).toList(growable: false);
+  }
+
   /// Searches the local catalog with SQLite so results remain fast for
   /// large SD-card libraries and do not depend on widget-side filtering.
   Future<List<MusicTrack>> searchTracks(String rawQuery, {int limit = 100}) async {
