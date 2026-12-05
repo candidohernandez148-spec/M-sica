@@ -283,6 +283,21 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (scanningLibrary != active) {
       setState(() => scanningLibrary = active);
     }
+    if (phase == LibraryScanPhase.completed) {
+      unawaited(_reloadLibraryAfterEnrichment());
+    }
+  }
+
+  Future<void> _reloadLibraryAfterEnrichment() async {
+    try {
+      final latest = await LibraryDatabase.instance.loadLibrary();
+      if (!mounted) return;
+      setState(() => tracks = latest);
+    } catch (error, stack) {
+      DiagnosticsService.instance.captureError(
+        error, stack, source: 'reload_library_after_rust',
+      );
+    }
   }
 
   Future<String?> loadArtwork(String uri) => artworkLoads.load(uri);
