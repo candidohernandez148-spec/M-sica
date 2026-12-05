@@ -24,10 +24,11 @@ La interfaz se organiza alrededor de Inicio, Buscar, Biblioteca y Ajustes, con a
 
 ## Arquitectura
 
-- Flutter presenta las pantallas y conserva el estado de navegación.
-- Kotlin mantiene permisos SAF, URI persistentes, lectura de metadatos Android y el servicio MediaSession.
-- Rust se compila como biblioteca nativa Android (cdylib) y se conecta mediante Dart FFI para analizar tags/letras FLAC; el audio continúa en Media3 y Rust todavía no es un decodificador.
-- La comunicación Flutter-Kotlin utiliza MethodChannel.
+- Flutter presenta las pantallas y conserva el estado de navegación y del minirreproductor.
+- Dart → Kotlin utiliza **MethodChannel** para órdenes/consultas; Kotlin → Dart utiliza **EventChannel** para estados y cambios de reproducción emitidos por Media3.
+- Kotlin mantiene permisos SAF, URI persistentes, lectura acotada de bloques de metadatos, caché local y el servicio MediaSession/Media3.
+- Dart → Rust utiliza **dart:ffi** desde isolates de trabajo; Kotlin y Rust no se llaman directamente. Dart coordina la lectura SAF, el análisis nativo y la actualización de cachés.
+- El servicio Android es el único propietario de ExoPlayer; la interfaz Flutter no crea un segundo reproductor. Rust solo analiza metadatos y letras incrustadas.
 
 ## Requisitos y compilación
 
