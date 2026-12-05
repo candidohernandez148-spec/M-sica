@@ -34,9 +34,17 @@ class DiagnosticsService {
     });
   }
 
-  Future<T> measure<T>(String operation, Future<T> Function() action) async {
+  Future<T> measure<T>(
+    String operation,
+    Future<T> Function() action, {
+    bool persistStart = false,
+    Map<String, Object?>? startDetails,
+  }) async {
     final watch = Stopwatch()..start();
-    record('started', operation: operation);
+    record('started', operation: operation, details: startDetails);
+    // Critical native operations can terminate the process before the
+    // debounced diagnostics write runs. Persist their start breadcrumb first.
+    if (persistStart) await _flushPersist();
     try {
       final result = await action();
       watch.stop();
