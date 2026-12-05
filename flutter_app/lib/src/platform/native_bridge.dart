@@ -197,6 +197,15 @@ class NativeBridge {
           final album = _nonEmpty(metadata?['album']) ?? previous?.album ?? 'Álbum desconocido';
           final trackNumber = _asInt(metadata?['trackNo'], fallback: previous?.trackNumber ?? 0);
           final duration = _asInt(metadata?['durationMs'], fallback: previous?.durationMs ?? 0);
+          // Do not advance the stat signature when metadata reading failed:
+          // the next launch/scan must retry this document instead of treating
+          // an incomplete row as successfully indexed.
+          final storedSize = metadataFailed
+              ? (previous?.sizeBytes ?? -1)
+              : _asInt(file['size'], fallback: previous?.sizeBytes ?? 0);
+          final storedModified = metadataFailed
+              ? (previous?.lastModifiedMs ?? 0)
+              : _asInt(file['lastModified'], fallback: previous?.lastModifiedMs ?? 0);
           final row = <Object?, Object?>{
             'uri': uri,
             'title': metadataFailed && previous != null ? previous.title : title,
@@ -208,8 +217,8 @@ class NativeBridge {
             'year': _nonEmpty(metadata?['year']) ?? previous?.year ?? '',
             'genre': _nonEmpty(metadata?['genre']) ?? previous?.genre ?? '',
             'format': format,
-            'sizeBytes': _asInt(file['size'], fallback: previous?.sizeBytes ?? 0),
-            'lastModifiedMs': _asInt(file['lastModified'], fallback: previous?.lastModifiedMs ?? 0),
+            'sizeBytes': storedSize,
+            'lastModifiedMs': storedModified,
             'needsRust': needsRust,
             'tags': previous?.tags ?? const <String, String>{},
             'artworkPath': previous?.artworkPath,
