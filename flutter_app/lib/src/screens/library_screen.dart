@@ -465,22 +465,48 @@ class _LibraryScreenState extends State<LibraryScreen> {
     subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
       .join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
+      if (playlistName == null) IconButton(tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
         onPressed: () => widget.onFavorite(track),
         icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
           color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
       if (playlistName != null)
-        Builder(
-          builder: (buttonContext) => IconButton(
-            tooltip: 'Opciones de canción en lista',
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.more_vert),
-            onPressed: () => _showPlaylistTrackMenu(
-              buttonContext,
-              track,
-              playlistName,
-            ),
+        SizedBox(
+          width: 96,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: widget.favorites.contains(track.uri)
+                    ? 'Quitar de favoritos'
+                    : 'Añadir a favoritos',
+                onPressed: () => widget.onFavorite(track),
+                icon: Icon(
+                  widget.favorites.contains(track.uri)
+                      ? Icons.favorite
+                      : Icons.favorite_border,
+                  color: widget.favorites.contains(track.uri)
+                      ? const Color(0xFFE58DA8)
+                      : null,
+                ),
+              ),
+              Builder(
+                builder: (buttonContext) => IconButton(
+                  key: ValueKey('playlist-track-menu-${track.uri}'),
+                  tooltip: 'Opciones de canción en lista',
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => _showPlaylistTrackMenu(
+                    buttonContext,
+                    track,
+                    playlistName,
+                  ),
+                ),
+              ),
+            ],
           ),
         )
       else if (widget.playlists.isNotEmpty || widget.onAddToQueue != null) PopupMenuButton<String>(
