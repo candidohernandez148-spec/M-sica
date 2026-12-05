@@ -124,10 +124,11 @@ class MusicaPlaybackService : MediaSessionService() {
     private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val persistRunnable = object : Runnable {
         override fun run() {
-            persistPlaybackState()
+            persistPlaybackPosition()
             handler.postDelayed(this, PERSIST_INTERVAL_MS)
         }
     }
+    private val queuePersistRunnable = Runnable { persistQueueNow() }
 
     // Emit accurate progress while audio is playing; pause the ticker when
     // playback stops so the EventChannel stays quiet in the background.
@@ -159,8 +160,12 @@ class MusicaPlaybackService : MediaSessionService() {
         p.setWakeMode(C.WAKE_MODE_LOCAL)
         p.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                persistPlaybackState()
+                persistPlaybackPosition()
                 emitPlaybackEvent("snapshot")
+            }
+
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                scheduleQueuePersist()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -196,6 +201,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 } else {
                     handler.removeCallbacks(progressRunnable)
                 }
+                persistPlaybackPosition()
                 emitPlaybackEvent(if (isPlaying) "playing" else "paused")
             }
 
@@ -205,6 +211,7 @@ class MusicaPlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 scheduleCurrentArtwork()
+                persistPlaybackPosition()
                 emitPlaybackEvent("trackChanged")
             }
         })
@@ -596,7 +603,13 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
-    private fun persistPlaybackState() {
+    /** Queue serialization is debounced and only runs when the timeline changes. */
+    private fun scheduleQueuePersist() {
+        handler.removeCallbacks(queuePersistRunnable)
+        handler.postDelayed(queuePersistRunnable, QUEUE_PERSIST_DEBOUNCE_MS)
+    }
+
+    private fun persistQueueNow() {
         val p = player ?: return
         try {
             val queue = JSONArray()
@@ -610,26 +623,39 @@ class MusicaPlaybackService : MediaSessionService() {
                     put("album", item.mediaMetadata.albumTitle?.toString() ?: "Álbum desconocido")
                 })
             }
-            val snapshot = JSONObject().apply {
-                put("queue", queue)
-                put("index", p.currentMediaItemIndex.coerceAtLeast(0))
-                put("positionMs", p.currentPosition.coerceAtLeast(0L))
-                put("playWhenReady", p.playWhenReady && p.playbackState != Player.STATE_ENDED)
-                put("shuffleEnabled", p.shuffleModeEnabled)
-                put("repeatMode", p.repeatMode)
-            }
+            val snapshot = JSONObject().put("queue", queue)
             getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
                 .putString(SESSION_KEY, snapshot.toString())
                 .apply()
-        } catch (_: Exception) {
-            // Persistence is best-effort and must not interrupt playback.
-        }
+        } catch (_: Exception) { }
+    }
+
+    /** Frequent position/state writes stay small and never serialize the queue. */
+    private fun persistPlaybackPosition() {
+        val p = player ?: return
+        try {
+            getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
+                .putInt(INDEX_KEY, p.currentMediaItemIndex.coerceAtLeast(0))
+                .putLong(POSITION_KEY, p.currentPosition.coerceAtLeast(0L))
+                .putBoolean(PLAY_WHEN_READY_KEY,
+                    p.playWhenReady && p.playbackState != Player.STATE_ENDED)
+                .putBoolean(SHUFFLE_KEY, p.shuffleModeEnabled)
+                .putInt(REPEAT_KEY, p.repeatMode)
+                .apply()
+        } catch (_: Exception) { }
+    }
+
+    private fun persistPlaybackState() {
+        scheduleQueuePersist()
+        persistPlaybackPosition()
     }
 
     override fun onDestroy() {
-        persistPlaybackState()
         handler.removeCallbacks(persistRunnable)
         handler.removeCallbacks(progressRunnable)
+        handler.removeCallbacks(queuePersistRunnable)
+        persistQueueNow()
+        persistPlaybackPosition()
         artworkExecutor.shutdown()
         playbackFallbackExecutor.shutdown()
         session?.release()
@@ -642,6 +668,11 @@ class MusicaPlaybackService : MediaSessionService() {
     companion object {
         private const val SESSION_PREFS = "musica_playback_session"
         private const val SESSION_KEY = "snapshot"
+        private const val INDEX_KEY = "index"
+        private const val POSITION_KEY = "position_ms"
+        private const val PLAY_WHEN_READY_KEY = "play_when_ready"
+        private const val SHUFFLE_KEY = "shuffle_enabled"
+        private const val REPEAT_KEY = "repeat_mode"
         private const val PLAYBACK_STATUS_PREFS = "musica_playback_status"
         const val EXTRA_REQUEST_ID = "playback_request_id"
         const val EXTRA_HANDOFF = "playback_queue_handoff"
@@ -658,6 +689,7 @@ class MusicaPlaybackService : MediaSessionService() {
             if (id == null) null else handoffs.remove(id)
 
         private const val PERSIST_INTERVAL_MS = 2_000L
+        private const val QUEUE_PERSIST_DEBOUNCE_MS = 450L
         private const val MAX_QUEUE_TRACKS = 1000
         private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
         private const val MAX_ARTWORK_EDGE = 320
