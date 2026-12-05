@@ -10,6 +10,11 @@ class DiagnosticsService {
   static const _storageKey = 'temporary_diagnostics_events_v1';
   static const int _maxEvents = 250;
   final List<Map<String, Object?>> _events = <Map<String, Object?>>[];
+  final Map<String, Map<String, int>> _operationCounters = <String, Map<String, int>>{};
+  Future<void> _persistQueue = Future<void>.value();
+  static const Set<String> _aggregatedOperations = {
+    'playbackSnapshot', 'loadArtwork', 'position', 'seekTo', 'playbackEvents',
+  };
   bool _initialized = false;
   Timer? _persistTimer;
 
@@ -25,6 +30,24 @@ class DiagnosticsService {
           _events.addAll(decoded.whereType<Map>().map(
             (item) => Map<String, Object?>.from(item),
           ).take(_maxEvents));
+        } else if (decoded is Map) {
+          final savedEvents = decoded['events'];
+          if (savedEvents is List) {
+            _events.addAll(savedEvents.whereType<Map>().map(
+              (item) => Map<String, Object?>.from(item),
+            ).take(_maxEvents));
+          }
+          final savedCounters = decoded['operationCounters'];
+          if (savedCounters is Map) {
+            for (final entry in savedCounters.entries) {
+              if (entry.value is Map) {
+                _operationCounters[entry.key.toString()] =
+                    Map<String, int>.from((entry.value as Map).map(
+                  (key, value) => MapEntry(key.toString(), value is num ? value.toInt() : 0),
+                ));
+              }
+            }
+          }
         }
       }
     } catch (_) {}
@@ -44,7 +67,7 @@ class DiagnosticsService {
     record('started', operation: operation, details: startDetails);
     // Critical native operations can terminate the process before the
     // debounced diagnostics write runs. Persist their start breadcrumb first.
-    if (persistStart) await _flushPersist();
+    if (persistStart) unawaited(_flushPersist());
     try {
       final result = await action();
       watch.stop();
@@ -66,19 +89,35 @@ class DiagnosticsService {
   }
 
   void record(String event, {String? operation, int? durationMs, Map<String, Object?>? details}) {
-    _events.add(<String, Object?>{
-      'time': DateTime.now().toIso8601String(),
-      'event': event,
-      if (operation != null) 'operation': operation,
-      if (durationMs != null) 'durationMs': durationMs,
-      if (details != null) 'details': details,
-    });
-    if (_events.length > _maxEvents) _events.removeRange(0, _events.length - _maxEvents);
-    // Diagnostics can emit many events in a short burst (for example, dozens
-    // of artwork loads). Coalesce preference writes instead of performing one
-    // asynchronous disk write for every start/completed event.
+    if (operation != null && _aggregatedOperations.contains(operation) &&
+        (event == 'started' || event == 'completed')) {
+      final counter = _operationCounters.putIfAbsent(operation, () => <String, int>{
+        'calls': 0, 'completed': 0, 'totalMs': 0, 'maxMs': 0,
+      });
+      if (event == 'started') counter['calls'] = (counter['calls'] ?? 0) + 1;
+      if (event == 'completed') {
+        final duration = durationMs ?? 0;
+        counter['completed'] = (counter['completed'] ?? 0) + 1;
+        counter['totalMs'] = (counter['totalMs'] ?? 0) + duration;
+        if (duration > (counter['maxMs'] ?? 0)) counter['maxMs'] = duration;
+      }
+    } else {
+      _events.add(<String, Object?>{
+        'time': DateTime.now().toIso8601String(),
+        'event': event,
+        if (operation != null) 'operation': operation,
+        if (durationMs != null) 'durationMs': durationMs,
+        if (details != null) 'details': details,
+      });
+      if (_events.length > _maxEvents) {
+        _events.removeRange(0, _events.length - _maxEvents);
+      }
+    }
+
+    // High-frequency calls are aggregated in memory. Disk writes are serialized
+    // and coalesced to avoid competing with playback and artwork decoding.
     _persistTimer?.cancel();
-    _persistTimer = Timer(const Duration(milliseconds: 250), () {
+    _persistTimer = Timer(const Duration(seconds: 5), () {
       _persistTimer = null;
       unawaited(_persist());
     });
@@ -90,11 +129,18 @@ class DiagnosticsService {
     await _persist();
   }
 
-  Future<void> _persist() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(_events));
-    } catch (_) {}
+  Future<void> _persist() {
+    final write = _persistQueue.then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_storageKey, jsonEncode(<String, Object?>{
+          'events': _events,
+          'operationCounters': _operationCounters,
+        }));
+      } catch (_) { }
+    });
+    _persistQueue = write.catchError((Object _) {});
+    return _persistQueue;
   }
 
   Future<String> buildReport({Map<Object?, Object?>? nativeDiagnostics}) async {
@@ -139,6 +185,18 @@ class DiagnosticsService {
       'nativeErrors': nativeDiagnostics?['events'] ?? const <Object?>[],
       'lastNativeScan': nativeDiagnostics?['lastScan'] ?? const <String, Object?>{},
       'summaryByOperation': summary,
+      'aggregatedOperations': _operationCounters.map((name, values) => MapEntry(
+        name,
+        <String, Object?>{
+          'calls': values['calls'] ?? 0,
+          'completed': values['completed'] ?? 0,
+          'totalMs': values['totalMs'] ?? 0,
+          'averageMs': (values['completed'] ?? 0) == 0
+              ? 0
+              : ((values['totalMs'] ?? 0) / (values['completed'] ?? 1)).round(),
+          'maxMs': values['maxMs'] ?? 0,
+        },
+      )),
       'errorCount': errors.length + nativeErrors.length,
       'flutterErrorCount': errors.length,
       'nativeErrorCount': nativeErrors.length,
@@ -150,6 +208,7 @@ class DiagnosticsService {
 
   Future<void> clear() async {
     _events.clear();
+    _operationCounters.clear();
     record('diagnostics_cleared');
     await _flushPersist();
   }
