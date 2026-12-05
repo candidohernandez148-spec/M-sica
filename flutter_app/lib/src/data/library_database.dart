@@ -476,12 +476,18 @@ class LibraryDatabase {
 
   /// Searches the local catalog with SQLite so results remain fast for
   /// large SD-card libraries and do not depend on widget-side filtering.
-  Future<List<MusicTrack>> searchTracks(String rawQuery, {int limit = 200}) async {
+  Future<List<MusicTrack>> searchTracks(String rawQuery, {int limit = 100}) async {
     final query = rawQuery.trim().toLowerCase();
     if (query.isEmpty) return const <MusicTrack>[];
     final db = await database;
     final boundedLimit = limit.clamp(1, 1000);
-    final ftsQuery = '"' + query.replaceAll('"', '""') + '"*';
+    final terms = query
+        .split(RegExp(r'\\s+'))
+        .where((term) => term.isNotEmpty)
+        .map((term) => '"${term.replaceAll('"', '""').replaceAll('*', '')}"*')
+        .toList(growable: false);
+    if (terms.isEmpty) return const <MusicTrack>[];
+    final ftsQuery = terms.join(' ');
     try {
       final ftsRows = await db.rawQuery('''
         SELECT tracks.* FROM tracks
