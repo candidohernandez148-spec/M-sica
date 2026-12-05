@@ -292,7 +292,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
   Future<void> _reloadLibraryAfterEnrichment() async {
     try {
-      final latest = await LibraryDatabase.instance.loadLibrary();
+      final latest = await LibraryDatabase.instance.loadLibraryForDisplay();
       if (!mounted) return;
       setState(() => tracks = latest);
     } catch (error, stack) {
@@ -379,7 +379,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     // can begin promptly as soon as the cached tracks are available.
     final folderFuture = _resolveSelectedFolder();
     try {
-      final cached = await LibraryDatabase.instance.loadLibrary();
+      final cached = await LibraryDatabase.instance.loadLibraryForDisplay();
       if (!mounted) return;
       setState(() {
         tracks = cached;
@@ -477,7 +477,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       // cached catalog is still being read.
       unawaited(_refreshSelectedFolder(generation));
 
-      final cached = await LibraryDatabase.instance.loadLibrary();
+      final cached = await LibraryDatabase.instance.loadLibraryForDisplay();
       if (!mounted || generation != _refreshGeneration) return;
       setState(() {
         tracks = cached;

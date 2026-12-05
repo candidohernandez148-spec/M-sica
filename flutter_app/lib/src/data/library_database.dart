@@ -645,6 +645,31 @@ class LibraryDatabase {
     return rows.map(MusicTrack.fromMap).toList(growable: false);
   }
 
+  /// Reads only fields needed to paint the library and navigation.
+  /// Large embedded lyrics and extended tags are loaded on demand for a
+  /// selected track instead of being decoded for every row at startup.
+  Future<List<MusicTrack>> loadLibraryForDisplay() async {
+    final db = await database;
+    final rows = await db.query(
+      'tracks',
+      columns: <String>[
+        'uri', 'title', 'artist', 'album', 'duration_ms', 'format', 'year',
+        'genre', 'album_artist', 'track_number', 'artwork_path', 'size',
+        'last_modified', 'has_lyrics', 'needs_rust', 'track_no', 'disc_no',
+        'scan_gen',
+      ],
+      orderBy: 'title COLLATE NOCASE',
+    );
+    return rows.map(MusicTrack.fromMap).toList(growable: false);
+  }
+
+  /// Retrieves complete embedded metadata only for the track that needs it.
+  Future<MusicTrack?> loadTrackByUri(String uri) async {
+    final db = await database;
+    final rows = await db.query('tracks', where: 'uri = ?', whereArgs: [uri], limit: 1);
+    return rows.isEmpty ? null : MusicTrack.fromMap(rows.single);
+  }
+
   Future<List<MusicTrack>> loadLibrary() async {
     final db = await database;
     final rows = await db.query('tracks', orderBy: 'title COLLATE NOCASE');

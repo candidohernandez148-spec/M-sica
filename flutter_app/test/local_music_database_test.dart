@@ -85,6 +85,30 @@ void main() {
   });
 
 
+  test('la carga de pantalla omite letras y etiquetas y permite leerlas por canción', () async {
+    final database = LocalMusicDatabase.instance;
+    const track = MusicTrack(
+      uri: 'content://music/lazy-metadata.flac',
+      title: 'Metadatos bajo demanda',
+      artist: 'Artista',
+      album: 'Álbum',
+      lyrics: 'Letra incrustada completa',
+      tags: {'CUSTOM': 'Valor extendido'},
+      composer: 'Compositor',
+    );
+    await database.saveLibrary(const [track]);
+
+    final displayRows = await database.loadLibraryForDisplay();
+    expect(displayRows.single.title, track.title);
+    expect(displayRows.single.lyrics, isEmpty);
+    expect(displayRows.single.tags, isEmpty);
+
+    final completeTrack = await database.loadTrackByUri(track.uri);
+    expect(completeTrack?.lyrics, track.lyrics);
+    expect(completeTrack?.tags['CUSTOM'], 'Valor extendido');
+    expect(completeTrack?.composer, 'Compositor');
+  });
+
   test('pagina la biblioteca y conserva el orden solicitado para una cola', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
