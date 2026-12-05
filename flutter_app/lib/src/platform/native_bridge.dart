@@ -313,11 +313,11 @@ class NativeBridge {
       DiagnosticsService.instance.captureError(
         error, stack, source: 'rust_enrichment_queue',
       );
-    }).whenComplete(() {
+    }).then((_) async {
       _rustEnrichmentFuture = null;
       if (_rustEnrichmentRequestedAgain) {
         _rustEnrichmentRequestedAgain = false;
-        unawaited(resumeRustEnrichment());
+        await resumeRustEnrichment();
       }
     });
     _rustEnrichmentFuture = task;
