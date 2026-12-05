@@ -19,6 +19,19 @@ void main() {
 
   tearDown(() => LocalMusicDatabase.instance.close());
 
+  test('configura SQLite con WAL y espera ante bloqueos transitorios', () async {
+    final db = await LocalMusicDatabase.instance.database;
+    final journalMode = await db.rawQuery('PRAGMA journal_mode');
+    final busyTimeout = await db.rawQuery('PRAGMA busy_timeout');
+    final synchronous = await db.rawQuery('PRAGMA synchronous');
+    final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
+
+    expect(journalMode.single.values.single.toString().toLowerCase(), 'wal');
+    expect(busyTimeout.single.values.single, 5000);
+    expect(synchronous.single.values.single, 1);
+    expect(foreignKeys.single.values.single, 1);
+  });
+
   test('comparte una única conexión cuando SQLite se abre concurrentemente', () async {
     final database = LocalMusicDatabase.instance;
     final connections = await Future.wait(
