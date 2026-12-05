@@ -1221,6 +1221,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         child: Column(children: [
                 if (loading || scanningLibrary)
                   const LinearProgressIndicator(
+                    key: ValueKey<String>('startup-loading-indicator'),
                     minHeight: 2,
                     backgroundColor: Color(0xFF292B31),
                     valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFB6A0E8)),
