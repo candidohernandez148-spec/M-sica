@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:musica/src/music_app.dart';
 import 'package:musica/src/data/local_music_database.dart';
+import 'package:musica/src/platform/diagnostics_service.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/screens/library_screen.dart';
 import 'package:musica/src/screens/collection_detail_screen.dart';
@@ -31,7 +32,12 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  tearDown(() => LocalMusicDatabase.instance.close());
+  tearDown(() async {
+    // Cancel the five-second diagnostics debounce and await its final write
+    // before closing the database used by the widget tests.
+    await DiagnosticsService.instance.flush();
+    await LocalMusicDatabase.instance.close();
+  });
 
   test('La reproducción comienza con la pista seleccionada por URI', () {
     const first = MusicTrack(uri: 'content://track/first', title: 'Primera');
@@ -171,9 +177,9 @@ void main() {
       onMoveInPlaylist: (_, track, direction) { movedUri = track.uri; offset = direction; },
     ))));
     await tester.tap(find.text('Mi lista'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('Opciones de canción en lista').first);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Mover abajo'));
     expect(movedUri, 'content://track/first');
     expect(offset, 1);
@@ -191,9 +197,9 @@ void main() {
       onRemoveFromPlaylist: (_, item) => removedUri = item.uri,
     ))));
     await tester.tap(find.text('Mi lista'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('Opciones de canción en lista'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Quitar de esta lista'));
     expect(removedUri, 'content://track/remove');
     expect(find.text('Conservar canción'), findsOneWidget);
