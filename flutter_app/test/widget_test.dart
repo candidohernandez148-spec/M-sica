@@ -108,7 +108,10 @@ void main() {
       for (var frame = 0;
           frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
           frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        // Home loads its normalized album/artist collections from SQLite
+        // after the first frame. FFI-backed queries need the real event loop,
+        // not only WidgetTest's fake clock, to complete on CI.
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
       }
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
