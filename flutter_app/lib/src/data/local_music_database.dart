@@ -155,12 +155,8 @@ class LocalMusicDatabase {
         'SELECT COALESCE(MAX(scan_gen), 0) + 1 AS next_generation FROM tracks',
       );
       final scanGeneration = generationRows.single['next_generation'] as int;
-      await txn.execute('''
-        CREATE TEMP TABLE IF NOT EXISTS scanned_track_uris (
-          uri TEXT PRIMARY KEY
-        )
-      ''');
-      await txn.delete('scanned_track_uris');
+      // Each complete scan gets a generation number. Rows seen in this pass
+      // are stamped with it; the indexed cleanup below removes stale entries.
       // Load the current metadata once. Repeated app launches still traverse
       // the SAF tree to discover additions/removals, but unchanged files no
       // longer trigger per-track artist/album/genre queries and row rewrites.
@@ -178,8 +174,6 @@ class LocalMusicDatabase {
       };
       for (final track in tracks) {
         if (track.uri.isEmpty) continue;
-        await txn.insert('scanned_track_uris', {'uri': track.uri},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
         final tagsJson = jsonEncode(track.tags);
         final previous = existingByUri[track.uri];
         final unchanged = previous != null &&
@@ -247,10 +241,11 @@ class LocalMusicDatabase {
           'artist_id': artistId, 'album_id': albumId, 'genre_id': genreId,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
-      await txn.execute('''
-        DELETE FROM tracks
-        WHERE uri NOT IN (SELECT uri FROM scanned_track_uris)
-      ''');
+      await txn.delete(
+        'tracks',
+        where: 'scan_gen <> ?',
+        whereArgs: [scanGeneration],
+      );
       // Keep the normalized catalog in sync with the reconciled track set.
       await txn.execute('''
         DELETE FROM albums
