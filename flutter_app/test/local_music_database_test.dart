@@ -54,7 +54,9 @@ void main() {
     await legacy.close();
 
     final database = LocalMusicDatabase.instance;
-    expect((await database.loadLibrary()).single.title, 'Cached track');
+    final migratedTracks = await database.loadLibrary();
+    expect(migratedTracks.single.title, 'Cached track');
+    expect(migratedTracks.single.needsRust, isTrue);
     expect(await database.loadFavorites(), {'content://music/favorite'});
     expect(await database.loadRecents(), ['content://music/recent']);
     expect(await database.loadPlaylists(), {
