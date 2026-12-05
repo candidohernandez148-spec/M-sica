@@ -47,6 +47,23 @@ flutter build apk --debug
 
 GitHub Actions ejecuta pruebas Rust, análisis y pruebas Flutter, pruebas JVM del parser ID3, compila FFmpeg y Rust para Android y construye APK Debug y Release firmado en eventos autorizados. El APK de esta migración todavía requiere pruebas en dispositivo físico, especialmente selección de carpeta SD, reproducción de FLAC, notificación, controles de bloqueo y consumo de memoria.
 
+## Pruebas independientes de biblioteca
+
+Desde `flutter_app`, cada lista y tipo de colección se puede validar sin ejecutar las demás suites:
+
+```bash
+flutter test test/library_all_tracks_test.dart
+flutter test test/library_favorites_test.dart
+flutter test test/library_recents_test.dart
+flutter test test/playlist_screen_test.dart
+flutter test test/home_albums_test.dart
+flutter test test/home_artists_test.dart
+flutter test test/artist_collection_detail_test.dart
+flutter test test/genre_collection_detail_test.dart
+```
+
+Las pruebas de navegación general y accesos directos permanecen separadas. GitHub Actions ejecuta cada archivo como un paso independiente y conserva los diagnósticos de cada suite, para identificar qué lista falla sin mezclar sus resultados. Después se puede ejecutar `flutter test` para validar la suite completa.
+
 ## Repositorio
 
 - Código: https://github.com/candidohernandez148-spec/M-sica
