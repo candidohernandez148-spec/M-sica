@@ -683,8 +683,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     setState(() { libraryFilter = filter; tab = 2; });
   }
   Future<void> play(MusicTrack t) async {
-    final selection = buildQueueForTrack(tracks, t);
-    await playItems(selection.items, selection.index);
+    // A context-free single-track action must not expand to the whole library.
+    await playItems(<MusicTrack>[t], 0);
   }
   Future<void> playPlaylist(List<MusicTrack> selection) async => playItems(selection, 0, playlist: true);
   Future<void> playItems(List<MusicTrack> queue, int index, {bool playlist = false}) async {
