@@ -265,7 +265,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   @override void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     playbackSyncTimer?.cancel();
-    playbackEventsSubscription?.cancel();
+    unawaited(playbackEventsSubscription?.cancel());
     positionTimer?.cancel();
     playbackRevision.dispose();
     positionNotifier.dispose();
