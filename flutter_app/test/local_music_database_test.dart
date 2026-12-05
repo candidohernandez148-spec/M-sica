@@ -72,6 +72,19 @@ void main() {
     });
   });
 
+  test('aplica una configuración segura y consistente al abrir SQLite', () async {
+    final db = await LocalMusicDatabase.instance.database;
+    final busyTimeout = await db.rawQuery('PRAGMA busy_timeout');
+    final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
+    final recursiveTriggers = await db.rawQuery('PRAGMA recursive_triggers');
+    final synchronous = await db.rawQuery('PRAGMA synchronous');
+
+    expect(busyTimeout.single.values.single, 5000);
+    expect(foreignKeys.single.values.single, 1);
+    expect(recursiveTriggers.single.values.single, 1);
+    expect(synchronous.single.values.single, 1);
+  });
+
   test('comparte una única conexión cuando SQLite se abre concurrentemente', () async {
     final database = LocalMusicDatabase.instance;
     final connections = await Future.wait(
