@@ -31,9 +31,16 @@ class LibraryDatabase {
       p.join(root, 'library.db'),
       version: 5,
       onConfigure: (db) async {
-        await db.rawQuery('PRAGMA journal_mode = WAL');
+        // Match Mornye's SQLite connection policy: wait briefly for a writer
+        // instead of failing immediately during concurrent startup/updates.
+        await db.rawQuery('PRAGMA busy_timeout = 5000');
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA recursive_triggers = ON');
+        await db.rawQuery('PRAGMA journal_mode = WAL');
+        // Keep write latency predictable and temporary sort/index work off
+        // the filesystem for the local music catalog.
+        await db.execute('PRAGMA synchronous = NORMAL');
+        await db.execute('PRAGMA temp_store = MEMORY');
       },
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
