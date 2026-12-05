@@ -276,6 +276,8 @@ class NativeBridge {
     return text == null || text.isEmpty ? null : text;
   }
 
+  static Future<void> resumeRustEnrichment() => _enrichWithRust();
+
   /// Persistent Rust work queue: completed rows are cleared in SQLite;
   /// interrupted or failed rows remain pending for the next app launch.
   static Future<void> _enrichWithRust() async {
