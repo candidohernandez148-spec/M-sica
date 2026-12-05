@@ -193,6 +193,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   List<MusicTrack> currentQueue = <MusicTrack>[];
   int currentQueueIndex = 0;
   bool playingPlaylist = false;
+  bool _isStarting = false;
   Timer? playbackSyncTimer;
   StreamSubscription<Map<Object?, Object?>>? playbackEventsSubscription;
   Timer? positionTimer;
@@ -810,6 +811,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         playing = selected;
+        _isStarting = true;
         paused = false;
         positionMs = 0;
         currentQueue = playbackQueue;
@@ -829,67 +831,74 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     positionNotifier.value = 0;
     playbackRevision.value++;
 
-    try {
+    // Do not make the UI action wait for Media3. The optimistic state is
+    // already visible; native startup, rollback, persistence and artwork run
+    // independently so awaiting playItems cannot deadlock a pending test.
+    unawaited(() async {
       try {
-        await NativeBridge.playQueue(playbackQueue, startIndex);
-      } catch (error, stack) {
-        DiagnosticsService.instance.captureError(
-          error, stack, source: 'start_playback',
-        );
-        if (mounted && requestId == playRequestGeneration) {
-          setState(() {
-            playing = previousPlaying;
-            paused = previousPaused;
-            positionMs = previousPosition;
-            currentQueue = previousQueue;
-            currentQueueIndex = previousQueueIndex;
-            playingPlaylist = previousPlaylist;
-            recentUris = previousRecentUris;
-          });
-          positionNotifier.value = previousPosition;
-          playbackRevision.value++;
-          final detail = error.toString();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                detail.length > 220
-                    ? 'No se pudo reproducir la canción. Revisa el diagnóstico de la aplicación.'
-                    : 'No se pudo reproducir la canción: $detail',
+        try {
+          await NativeBridge.playQueue(playbackQueue, startIndex);
+        } catch (error, stack) {
+          DiagnosticsService.instance.captureError(
+            error, stack, source: 'start_playback',
+          );
+          if (mounted && requestId == playRequestGeneration) {
+            setState(() {
+              playing = previousPlaying;
+              _isStarting = false;
+              paused = previousPaused;
+              positionMs = previousPosition;
+              currentQueue = previousQueue;
+              currentQueueIndex = previousQueueIndex;
+              playingPlaylist = previousPlaylist;
+              recentUris = previousRecentUris;
+            });
+            positionNotifier.value = previousPosition;
+            playbackRevision.value++;
+            final detail = error.toString();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  detail.length > 220
+                      ? 'No se pudo reproducir la canción. Revisa el diagnóstico de la aplicación.'
+                      : 'No se pudo reproducir la canción: $detail',
+                ),
               ),
-            ),
+            );
+          }
+          return;
+        }
+
+        if (!mounted || requestId != playRequestGeneration) return;
+        setState(() => _isStarting = false);
+
+        try {
+          await NativeBridge.saveRecentUris(nextRecentUris);
+        } catch (error, stack) {
+          DiagnosticsService.instance.captureError(
+            error, stack, source: 'save_recent_tracks',
           );
         }
-        return;
-      }
 
-      if (!mounted || requestId != playRequestGeneration) return;
-
-      try {
-        await NativeBridge.saveRecentUris(nextRecentUris);
-      } catch (error, stack) {
-        DiagnosticsService.instance.captureError(
-          error, stack, source: 'save_recent_tracks',
+        final artwork = await DiagnosticsService.instance.measure(
+          'miniPlayerArtwork', () => loadArtwork(selected.uri),
+        );
+        if (mounted &&
+            requestId == playRequestGeneration &&
+            playing?.uri == selected.uri &&
+            artwork != null) {
+          setState(() => playing = selected.copyWithArtwork(artwork));
+        }
+      } finally {
+        diagnosticsWatch.stop();
+        DiagnosticsService.instance.record(
+          'completed',
+          operation: 'playItems',
+          durationMs: diagnosticsWatch.elapsedMilliseconds,
+          details: <String, Object?>{'queueSize': playbackQueue.length},
         );
       }
-
-      final artwork = await DiagnosticsService.instance.measure(
-        'miniPlayerArtwork', () => loadArtwork(selected.uri),
-      );
-      if (mounted &&
-          requestId == playRequestGeneration &&
-          playing?.uri == selected.uri &&
-          artwork != null) {
-        setState(() => playing = selected.copyWithArtwork(artwork));
-      }
-    } finally {
-      diagnosticsWatch.stop();
-      DiagnosticsService.instance.record(
-        'completed',
-        operation: 'playItems',
-        durationMs: diagnosticsWatch.elapsedMilliseconds,
-        details: <String, Object?>{'queueSize': playbackQueue.length},
-      );
-    }
+    }());
   }
   Future<void> addToQueue(MusicTrack track) async {
     if (track.uri.isEmpty) return;
@@ -1332,9 +1341,15 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     IconButton(
                       constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                       padding: EdgeInsets.zero,
-                      tooltip: paused ? 'Reanudar' : 'Pausar',
-                      onPressed: () => DiagnosticsService.instance.measure('miniPlayerToggle', togglePlayback),
-                      icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 25),
+                      tooltip: _isStarting ? 'Iniciando' : paused ? 'Reanudar' : 'Pausar',
+                      onPressed: _isStarting ? null : () => DiagnosticsService.instance.measure('miniPlayerToggle', togglePlayback),
+                      icon: _isStarting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 25),
                     ),
                     IconButton(
                       constraints: const BoxConstraints.tightFor(width: 36, height: 40),
