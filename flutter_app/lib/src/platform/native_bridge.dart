@@ -131,13 +131,24 @@ class NativeBridge {
     });
 
   static Future<void> playQueue(List<MusicTrack> tracks, int startIndex) =>
-      DiagnosticsService.instance.measure('playQueue', () => _channel.invokeMethod<void>('playQueue', {
-        'uris': tracks.map((t) => t.uri).toList(),
-        'titles': tracks.map((t) => t.title).toList(),
-        'artists': tracks.map((t) => t.artist).toList(),
-        'albums': tracks.map((t) => t.album).toList(),
-        'index': startIndex,
-      }));
+      DiagnosticsService.instance.measure(
+        'playQueue',
+        () => _channel.invokeMethod<void>('playQueue', {
+          'uris': tracks.map((t) => t.uri).toList(),
+          'titles': tracks.map((t) => t.title).toList(),
+          'artists': tracks.map((t) => t.artist).toList(),
+          'albums': tracks.map((t) => t.album).toList(),
+          'index': startIndex,
+        }),
+        persistStart: true,
+        startDetails: <String, Object?>{
+          'trackCount': tracks.length,
+          'selectedIndex': startIndex,
+          'format': tracks.isNotEmpty && startIndex >= 0 && startIndex < tracks.length
+              ? tracks[startIndex].format
+              : 'unknown',
+        },
+      );
 
   static Future<void> addToQueue(MusicTrack track) =>
       _channel.invokeMethod<void>('addToQueue', {
