@@ -39,6 +39,7 @@ class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
   static final ValueNotifier<LibraryScanState> scanState =
       ValueNotifier<LibraryScanState>(const LibraryScanState());
+  static Future<void>? _rustEnrichmentFuture;
   static const _playbackEventsChannel =
       EventChannel('com.musicaplayer/playback_events');
 
@@ -245,12 +246,15 @@ class NativeBridge {
         processed: 0,
         total: tracks.where((track) => track.needsRust).length,
       );
-      unawaited(_enrichWithRust());
-      scanState.value = LibraryScanState(
-        phase: LibraryScanPhase.completed,
-        processed: tracks.length,
-        total: tracks.length,
-      );
+      unawaited(resumeRustEnrichment().whenComplete(() {
+        if (scanState.value.phase == LibraryScanPhase.enrichingRust) {
+          scanState.value = LibraryScanState(
+            phase: LibraryScanPhase.completed,
+            processed: tracks.length,
+            total: tracks.length,
+          );
+        }
+      }));
       return tracks;
     }).catchError((Object error, StackTrace stack) {
       scanState.value = LibraryScanState(
@@ -275,7 +279,19 @@ class NativeBridge {
     return text == null || text.isEmpty ? null : text;
   }
 
-  static Future<void> resumeRustEnrichment() => _enrichWithRust();
+  static Future<void> resumeRustEnrichment() {
+    final active = _rustEnrichmentFuture;
+    if (active != null) return active;
+    final task = _enrichWithRust().catchError((Object error, StackTrace stack) {
+      DiagnosticsService.instance.captureError(
+        error, stack, source: 'rust_enrichment_queue',
+      );
+    }).whenComplete(() {
+      _rustEnrichmentFuture = null;
+    });
+    _rustEnrichmentFuture = task;
+    return task;
+  }
 
   /// Persistent Rust work queue: completed rows are cleared in SQLite;
   /// interrupted or failed rows remain pending for the next app launch.
