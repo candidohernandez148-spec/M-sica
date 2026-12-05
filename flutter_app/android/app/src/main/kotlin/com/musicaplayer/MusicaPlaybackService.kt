@@ -39,15 +39,21 @@ class MusicaPlaybackService : MediaSessionService() {
     private val fallbackOriginalUris = mutableMapOf<String, String>()
     private val playbackFallbackExecutor = Executors.newSingleThreadExecutor()
 
-    private fun writePlaybackStatus(state: String, error: String?) {
+    private fun writePlaybackStatus(
+        state: String,
+        error: String?,
+        details: String? = error
+    ) {
         val requestId = activePlaybackRequestId ?: return
         getSharedPreferences(PLAYBACK_STATUS_PREFS, MODE_PRIVATE).edit()
             .putString("request_id", requestId)
             .putString("state", state)
             .putString("error", error)
-            .putString("details", error)
+            .putString("details", details)
             .putLong("updated_at", System.currentTimeMillis())
-            .apply()
+            // Playback failures must survive an immediate service/process shutdown
+            // so Flutter can report the actual failure instead of a generic timeout.
+            .commit()
     }
     private val handler = Handler(Looper.getMainLooper())
     private val artworkExecutor = Executors.newSingleThreadExecutor()
@@ -220,7 +226,19 @@ class MusicaPlaybackService : MediaSessionService() {
             REPEAT -> player?.repeatMode = intent.getIntExtra("mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
         }
         } catch (error: Exception) {
-            recordPlaybackDiagnostic("serviceCommand", error)
+            // Do not leave the Flutter request in "buffering" when command
+            // preparation fails synchronously (for example, invalid source or
+            // Media3 setup failure). Persist the error before returning.
+            if (intent?.action == PLAY) {
+                val requestId = intent.getStringExtra(EXTRA_REQUEST_ID)
+                if (!requestId.isNullOrBlank()) activePlaybackRequestId = requestId
+                writePlaybackStatus(
+                    "error",
+                    error.message ?: error.toString(),
+                    error.stackTraceToString()
+                )
+            }
+            recordPlaybackDiagnostic("serviceCommand:${intent?.action ?: "unknown"}", error)
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -303,7 +321,8 @@ class MusicaPlaybackService : MediaSessionService() {
                         writePlaybackStatus(
                             "error",
                             "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
-                                (fallbackError.message ?: fallbackError.toString())
+                                (fallbackError.message ?: fallbackError.toString()),
+                            fallbackError.stackTraceToString()
                         )
                     }
                     recordPlaybackDiagnostic("safPlaybackFallback", fallbackError)
