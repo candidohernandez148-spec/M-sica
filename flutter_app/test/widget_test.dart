@@ -155,7 +155,9 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Opciones de canción en lista').first);
+    final trackMenu = find.byIcon(Icons.more_vert).last;
+    await tester.ensureVisible(trackMenu);
+    await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Mover abajo'));
     expect(movedUri, 'content://track/first');
@@ -175,7 +177,9 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Opciones de canción en lista'));
+    final trackMenu = find.byIcon(Icons.more_vert).last;
+    await tester.ensureVisible(trackMenu);
+    await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Quitar de esta lista'));
     expect(removedUri, 'content://track/remove');
@@ -253,6 +257,7 @@ void main() {
         // Seed the same durable row the startup cache is expected to paint.
         // Matching the SAF signature makes this test independent of metadata
         // extraction and isolates the mini-player's immediate local response.
+        debugPrint('[mini-player] before seed database');
         await LocalMusicDatabase.instance.saveLibrary([
           const MusicTrack(
             uri: 'content://track/instant-mini-player',
@@ -265,12 +270,16 @@ void main() {
             lastModifiedMs: 1,
           ),
         ]);
+        debugPrint('[mini-player] after seed database');
         await tester.pumpWidget(const MusicaApp());
+        debugPrint('[mini-player] after pumpWidget');
         await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
         await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
+        debugPrint('[mini-player] after initial startup frames');
 
         // Target the navigation label, not the matching library icon in the empty-state card.
         await tester.tap(find.text('Biblioteca'));
+        debugPrint('[mini-player] after library navigation tap');
         // The app has a periodic playback poll; advance a bounded amount of
         // fake time instead of waiting for every animation to settle.
         for (var frame = 0; frame < 8; frame++) {
@@ -285,9 +294,12 @@ void main() {
           await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
         }
         expect(find.text('Canción de prueba'), findsOneWidget);
+        debugPrint('[mini-player] library row visible');
 
         await tester.tap(find.text('Canción de prueba'));
-        await playStarted.future;
+        debugPrint('[mini-player] track tap completed; waiting for native playQueue');
+        await playStarted.future.timeout(const Duration(seconds: 5));
+        debugPrint('[mini-player] native playQueue started');
         await tester.pump();
 
         // Media3 is intentionally still pending here. The Flutter mini player
