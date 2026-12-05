@@ -20,6 +20,7 @@ import java.io.DataInputStream
 import java.security.MessageDigest
 import androidx.documentfile.provider.DocumentFile
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -497,11 +498,11 @@ class MainActivity : FlutterActivity() {
         val files = ArrayList<Map<String, Any?>>()
         stack.addLast(DocumentsContract.getTreeDocumentId(treeUri))
         val projection = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_SIZE,
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE,
+            Document.COLUMN_LAST_MODIFIED
         )
 
         while (stack.isNotEmpty()) {
@@ -515,18 +516,18 @@ class MainActivity : FlutterActivity() {
             } ?: contentResolver.query(
                 childrenUri,
                 arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                    Document.COLUMN_DOCUMENT_ID,
+                    Document.COLUMN_DISPLAY_NAME,
+                    Document.COLUMN_MIME_TYPE
                 ),
                 null, null, null
             ) ?: throw java.io.IOException("El proveedor SAF no pudo listar $parentId")
             cursor.use { rows ->
-                val idColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val mimeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                val sizeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                val modifiedColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                val idColumn = rows.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = rows.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = rows.getColumnIndex(Document.COLUMN_MIME_TYPE)
+                val sizeColumn = rows.getColumnIndex(Document.COLUMN_SIZE)
+                val modifiedColumn = rows.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
                 if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
                     throw java.io.IOException("El proveedor SAF devolvió columnas incompletas")
                 }
@@ -956,24 +957,24 @@ class MainActivity : FlutterActivity() {
         }
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
         val requiredColumns = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE
+            Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE
         )
         val fullProjection = requiredColumns + arrayOf(
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-            DocumentsContract.Document.COLUMN_SIZE
+            Document.COLUMN_LAST_MODIFIED,
+            Document.COLUMN_SIZE
         )
 
         fun queryChildren(projection: Array<String>): List<SafChildEntry> {
             return contentResolver.query(
                 childrenUri, projection, null, null, null
             )?.use { cursor ->
-                val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                val modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val idColumn = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
+                val modifiedColumn = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+                val sizeColumn = cursor.getColumnIndex(Document.COLUMN_SIZE)
                 if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
                     throw IllegalStateException("El proveedor SAF omitió columnas obligatorias")
                 }
