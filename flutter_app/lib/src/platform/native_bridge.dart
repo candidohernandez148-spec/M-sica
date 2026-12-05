@@ -189,8 +189,17 @@ class NativeBridge {
           final previous = knownByUri[uri];
           final metadata = metadataByUri[uri];
           final format = file['format']?.toString().toLowerCase() ?? '';
-          final needsRust = const {'flac', 'ogg', 'opus', 'wav'}.contains(format);
+          final usesRust = const {'flac', 'ogg', 'opus', 'wav'}.contains(format);
           final metadataFailed = metadata == null || metadata.containsKey('metadataError');
+          final fileSize = _asInt(file['size'], fallback: -1);
+          final fileModified = _asInt(file['lastModified'], fallback: 0);
+          final reliableSignature = fileSize >= 0 && fileModified > 0;
+          final signatureChanged = previous == null ||
+              (reliableSignature &&
+                  (previous.sizeBytes != fileSize ||
+                      previous.lastModifiedMs != fileModified));
+          final needsRust = usesRust &&
+              (previous == null || previous.needsRust || signatureChanged);
           final title = _nonEmpty(metadata?['title']) ??
               previous?.title ??
               (file['name']?.toString().replaceFirst(RegExp(r'\\.[^.]+$'), '') ?? 'Sin título');
