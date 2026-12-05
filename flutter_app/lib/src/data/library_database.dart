@@ -203,6 +203,12 @@ class LibraryDatabase {
         if (artists.isNotEmpty || albums.isNotEmpty || genres.isNotEmpty || tracks.isNotEmpty) {
           await catalogBatch.commit(noResult: true);
         }
+        // Queue the migrated local formats once so Rust can populate the new
+        // embedded Vorbis-comment fields after the first frame is visible.
+        await txn.execute("""
+          UPDATE tracks SET needs_rust = 1
+          WHERE LOWER(format) IN ('flac', 'ogg', 'opus', 'wav')
+        """);
 
         final batch = txn.batch();
         for (final row in favorites) {
