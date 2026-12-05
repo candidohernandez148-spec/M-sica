@@ -101,13 +101,12 @@ void main() {
     });
 
     try {
-      // Initialize the FFI-backed SQLite connection outside the widget fake-
-      // async zone. The app's first frame then waits only for an already-open
-      // local database, not filesystem/plugin startup.
-      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
+      // Let the app own its normal database startup path. The real event
+      // loop is advanced between frames below, so SQLite FFI work can finish
+      // without pre-opening the connection from the test and racing startup.
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0;
-          frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
+          frame < 80 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
           frame++) {
         // Home loads its normalized album/artist collections from SQLite
         // after the first frame. FFI-backed queries need the real event loop,
@@ -117,6 +116,20 @@ void main() {
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
       expect(find.text('Biblioteca'), findsOneWidget);
+
+      // Exercise the actual bottom navigation, not just the labels rendered
+      // on the initial Home tab.
+      await tester.tap(find.text('Buscar').last);
+      await tester.pump();
+      expect(find.text('Explorar tu música'), findsOneWidget);
+
+      await tester.tap(find.text('Biblioteca').last);
+      await tester.pump();
+      expect(find.text('Tu biblioteca'), findsOneWidget);
+
+      await tester.tap(find.text('Inicio').last);
+      await tester.pump();
+      expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
     } finally {
       // Explicitly dispose the app shell so its periodic timers are cancelled
       // before the test process exits.
