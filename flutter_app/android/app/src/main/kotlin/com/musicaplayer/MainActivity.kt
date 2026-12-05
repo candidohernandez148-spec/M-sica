@@ -1026,6 +1026,7 @@ class MainActivity : FlutterActivity() {
                         tags.keys().asSequence().mapNotNull { key -> key to tags.optString(key) }.toMap()
                     }.orEmpty(),
                     "size" to outcome.size,
+                    "lastModified" to candidate.modified,
                     // Rust reparses only new/changed supported comment containers.
                     "metadataNeedsRust" to (
                         candidate.extension in setOf("flac", "ogg", "opus", "wav") &&
