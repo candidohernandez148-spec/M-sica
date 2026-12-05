@@ -5,11 +5,12 @@ import '../data/library_database.dart';
 import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.tracks, this.scanningLibrary = false, required this.favorites, required this.initialFilter,
+  const LibraryScreen({super.key, required this.tracks, this.scanningLibrary = false, this.libraryReady = true, required this.favorites, required this.initialFilter,
     required this.playlists, this.recentUris = const <String>[], required this.onPlay, this.onPlayQueue, required this.onChooseFolder, this.onAddToQueue, this.onFilterChanged,
     required this.onFavorite, required this.onCreatePlaylist, required this.onAddToPlaylist, required this.onPlayPlaylist, required this.onLoadArtwork, this.onRenamePlaylist, this.onDeletePlaylist, this.onRemoveFromPlaylist, this.onMoveInPlaylist});
   final List<MusicTrack> tracks;
   final bool scanningLibrary;
+  final bool libraryReady;
   final Set<String> favorites;
   final String initialFilter;
   final Map<String, List<String>> playlists;
@@ -53,6 +54,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _seedInitialPageOrLoad() {
     if (widget.tracks.isEmpty) {
+      // Do not race the shell's initial SQLite snapshot with a second page
+      // query. The shell publishes the authoritative catalog when ready.
+      if (!widget.libraryReady) {
+        pagedTracks = <MusicTrack>[];
+        _pageOffset = 0;
+        _hasMorePages = false;
+        return;
+      }
       // During the first SAF scan the database is being reconciled. Keep the
       // empty/loading state visible instead of racing that transaction with
       // an independent page query; didUpdateWidget seeds the page as soon as
@@ -135,7 +144,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       filter = widget.initialFilter;
       _updateCollectionFuture(filter);
       if (_usesPagedQuery) _seedInitialPageOrLoad();
-    } else if (!identical(oldWidget.tracks, widget.tracks)) {
+    } else if (!identical(oldWidget.tracks, widget.tracks) ||
+        oldWidget.libraryReady != widget.libraryReady ||
+        oldWidget.scanningLibrary != widget.scanningLibrary) {
       if (_usesPagedQuery) _seedInitialPageOrLoad();
       if (const ['Álbumes', 'Artistas', 'Géneros'].contains(filter)) {
         _updateCollectionFuture(filter);
@@ -204,11 +215,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
           style: Theme.of(context).textTheme.labelLarge))),
       Expanded(child: libraryEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Icon(widget.scanningLibrary ? Icons.sync_rounded : Icons.folder_open, size: 44), const SizedBox(height: 12),
-        Text(widget.scanningLibrary ? 'Buscando canciones…' : 'No hay canciones todavía'),
-        Text(widget.scanningLibrary
+        Text(!widget.libraryReady ? 'Cargando biblioteca…' : widget.scanningLibrary ? 'Buscando canciones…' : 'No hay canciones todavía'),
+        Text(!widget.libraryReady
+          ? 'Preparando tu colección local.'
+          : widget.scanningLibrary
           ? 'Estamos leyendo la carpeta seleccionada. No cierres la aplicación.'
           : 'Elige la carpeta de música o tarjeta SD.', textAlign: TextAlign.center),
-        if (widget.scanningLibrary) const Padding(
+        if (!widget.libraryReady || widget.scanningLibrary) const Padding(
           padding: EdgeInsets.only(top: 14, left: 36, right: 36),
           child: LinearProgressIndicator(minHeight: 2),
         ) else FilledButton.icon(onPressed: widget.onChooseFolder, icon: const Icon(Icons.folder), label: const Text('Elegir carpeta')),
