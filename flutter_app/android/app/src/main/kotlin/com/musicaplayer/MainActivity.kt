@@ -166,9 +166,15 @@ class MainActivity : FlutterActivity() {
                             val tasks = uris.map { rawUri ->
                                 java.util.concurrent.Callable { readOneMetadata(rawUri) }
                             }
-                            val rows = scanMetadataExecutor.invokeAll(tasks).map { future ->
+                            val rows = scanMetadataExecutor.invokeAll(tasks).mapIndexed { index, future ->
                                 try { future.get() } catch (error: Exception) {
-                                    mapOf("uri" to "", "metadataError" to (error.message ?: "metadata_failed"))
+                                    mapOf(
+                                        "uri" to uris[index],
+                                        "metadataError" to (error.message ?: "metadata_failed"),
+                                        "needsRust" to (Uri.parse(uris[index]).lastPathSegment
+                                            ?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+                                            in setOf("flac", "ogg", "opus", "wav"))
+                                    )
                                 }
                             }
                             runOnUiThread { result.success(rows) }
