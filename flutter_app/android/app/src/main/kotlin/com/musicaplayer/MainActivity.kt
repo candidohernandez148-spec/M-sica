@@ -173,7 +173,7 @@ class MainActivity : FlutterActivity() {
                                         "metadataError" to (error.message ?: "metadata_failed"),
                                         "needsRust" to (Uri.parse(uris[index]).lastPathSegment
                                             ?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
-                                            in setOf("flac", "ogg", "opus", "wav"))
+                                            ?.let { it in setOf("flac", "ogg", "opus", "wav") } == true)
                                     )
                                 }
                             }
