@@ -222,148 +222,148 @@ void main() {
   testWidgets(
     'el minirreproductor aparece antes de que termine la orden nativa',
     (tester) async {
-    tester.view.physicalSize = const Size(360, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final playStarted = Completer<void>();
-    final finishPlay = Completer<void>();
-    const trackData = <String, Object?>{
-      'uri': 'content://track/instant-mini-player',
-      'title': 'Canción de prueba',
-      'artist': 'Artista local',
-      'album': 'Álbum local',
-      'durationMs': 180000,
-      'format': 'flac',
-    };
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(_nativeChannel, (call) async {
-      switch (call.method) {
-        case 'hasFolder':
-          return true;
-        case 'folderInfo':
-          return <String, Object?>{'name': 'Tarjeta SD'};
-        case 'listAudioFiles':
-          return <String, Object?>{
-            'complete': true,
-            'files': <Object?>[
-              <String, Object?>{
-                'uri': trackData['uri'],
-                'name': 'Canción de prueba.flac',
-                'size': 1024,
-                'lastModified': 1,
-                'format': 'flac',
-              },
-            ],
-          };
-        case 'readMetadataBatch':
-          return <Object?>[trackData];
-        case 'playbackSnapshot':
-          return null;
-        case 'playQueue':
-          if (!playStarted.isCompleted) playStarted.complete();
-          await finishPlay.future;
-          return null;
-        case 'loadArtwork':
-          return null;
-        default:
-          return null;
-      }
-    });
-
-    try {
-      // Seed the same durable row the startup cache is expected to paint.
-      // Matching the SAF signature makes this test independent of metadata
-      // extraction and isolates the mini-player's immediate local response.
-      await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary([
-        const MusicTrack(
-          uri: 'content://track/instant-mini-player',
-          title: 'Canción de prueba',
-          artist: 'Artista local',
-          album: 'Álbum local',
-          durationMs: 180000,
-          format: 'flac',
-          sizeBytes: 1024,
-          lastModifiedMs: 1,
-        ),
-      ]));
-      await tester.pumpWidget(const MusicaApp());
-      await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
-      await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
-
-      // Target the navigation label, not the matching library icon in the empty-state card.
-      await tester.tap(find.text('Biblioteca'));
-      // The app has a periodic playback poll; advance a bounded amount of
-      // fake time instead of waiting for every animation to settle.
-      for (var frame = 0; frame < 8; frame++) {
-        await _pumpWithStartupIo(tester, const Duration(milliseconds: 80));
-      }
-      // Startup restores the cached SAF catalog asynchronously. Wait for the
-      // real library row instead of assuming database initialization finishes
-      // within two short frames on every CI runner.
-      for (var frame = 0;
-          frame < 40 && find.text('Canción de prueba').evaluate().isEmpty;
-          frame++) {
-        await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
-      }
-      expect(find.text('Canción de prueba'), findsOneWidget);
-
-      await tester.tap(find.text('Canción de prueba'));
-      await playStarted.future;
-      await tester.pump();
-
-      // Media3 is intentionally still pending here. The Flutter mini player
-      // must already expose the selected track and its playback controls.
-      expect(find.byTooltip('Iniciando'), findsOneWidget);
-      expect(find.text('Canción de prueba'), findsWidgets);
-      expect(tester.takeException(), isNull,
-          reason: 'El minirreproductor debe caber en una pantalla compacta.');
-
-      // Let the mini player's AnimatedSize entrance finish before testing
-      // its tap target; its height starts at zero when playback is selected.
-      await tester.pump(const Duration(milliseconds: 220));
-
-      // Both player surfaces share the same Hero tag so artwork expands
-      // smoothly from the mini player into the full-screen player.
-      final artworkTag = const ValueKey<String>(
-        'player-artwork:content://track/instant-mini-player',
-      );
-      final miniArtwork = find.byWidgetPredicate(
-        (widget) => widget is Hero && widget.tag == artworkTag,
-      );
-      expect(miniArtwork, findsOneWidget);
-
-      // Tap the mini-player track label, which is inside its full-width
-      // InkWell. The 44 px Hero artwork can sit partially outside the
-      // test viewport in compact layouts and is not a stable tap target.
-      final miniPlayerTitle = find.text('Canción de prueba').last;
-      await tester.tap(miniPlayerTitle);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 420));
-      expect(find.text('REPRODUCIENDO DESDE'), findsOneWidget);
-      expect(tester.takeException(), isNull,
-          reason: 'El reproductor completo no debe desbordar la pantalla compacta.');
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is Hero && widget.tag == artworkTag,
-        ),
-        findsOneWidget,
-      );
-
-      finishPlay.complete();
-      for (var frame = 0; frame < 6; frame++) {
-        await tester.pump(const Duration(milliseconds: 80));
-      }
-      expect(find.byTooltip('Pausar'), findsOneWidget,
-          reason: 'El control de pausa aparece al confirmarse la orden nativa.');
-    } finally {
-      if (!finishPlay.isCompleted) finishPlay.complete();
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      final playStarted = Completer<void>();
+      final finishPlay = Completer<void>();
+      const trackData = <String, Object?>{
+        'uri': 'content://track/instant-mini-player',
+        'title': 'Canción de prueba',
+        'artist': 'Artista local',
+        'album': 'Álbum local',
+        'durationMs': 180000,
+        'format': 'flac',
+      };
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(_nativeChannel, null);
-    }
+          .setMockMethodCallHandler(_nativeChannel, (call) async {
+        switch (call.method) {
+          case 'hasFolder':
+            return true;
+          case 'folderInfo':
+            return <String, Object?>{'name': 'Tarjeta SD'};
+          case 'listAudioFiles':
+            return <String, Object?>{
+              'complete': true,
+              'files': <Object?>[
+                <String, Object?>{
+                  'uri': trackData['uri'],
+                  'name': 'Canción de prueba.flac',
+                  'size': 1024,
+                  'lastModified': 1,
+                  'format': 'flac',
+                },
+              ],
+            };
+          case 'readMetadataBatch':
+            return <Object?>[trackData];
+          case 'playbackSnapshot':
+            return null;
+          case 'playQueue':
+            if (!playStarted.isCompleted) playStarted.complete();
+            await finishPlay.future;
+            return null;
+          case 'loadArtwork':
+            return null;
+          default:
+            return null;
+        }
+      });
+
+      try {
+        // Seed the same durable row the startup cache is expected to paint.
+        // Matching the SAF signature makes this test independent of metadata
+        // extraction and isolates the mini-player's immediate local response.
+        await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary([
+          const MusicTrack(
+            uri: 'content://track/instant-mini-player',
+            title: 'Canción de prueba',
+            artist: 'Artista local',
+            album: 'Álbum local',
+            durationMs: 180000,
+            format: 'flac',
+            sizeBytes: 1024,
+            lastModifiedMs: 1,
+          ),
+        ]));
+        await tester.pumpWidget(const MusicaApp());
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
+
+        // Target the navigation label, not the matching library icon in the empty-state card.
+        await tester.tap(find.text('Biblioteca'));
+        // The app has a periodic playback poll; advance a bounded amount of
+        // fake time instead of waiting for every animation to settle.
+        for (var frame = 0; frame < 8; frame++) {
+          await _pumpWithStartupIo(tester, const Duration(milliseconds: 80));
+        }
+        // Startup restores the cached SAF catalog asynchronously. Wait for the
+        // real library row instead of assuming database initialization finishes
+        // within two short frames on every CI runner.
+        for (var frame = 0;
+            frame < 40 && find.text('Canción de prueba').evaluate().isEmpty;
+            frame++) {
+          await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
+        }
+        expect(find.text('Canción de prueba'), findsOneWidget);
+
+        await tester.tap(find.text('Canción de prueba'));
+        await playStarted.future;
+        await tester.pump();
+
+        // Media3 is intentionally still pending here. The Flutter mini player
+        // must already expose the selected track and its playback controls.
+        expect(find.byTooltip('Iniciando'), findsOneWidget);
+        expect(find.text('Canción de prueba'), findsWidgets);
+        expect(tester.takeException(), isNull,
+            reason: 'El minirreproductor debe caber en una pantalla compacta.');
+
+        // Let the mini player's AnimatedSize entrance finish before testing
+        // its tap target; its height starts at zero when playback is selected.
+        await tester.pump(const Duration(milliseconds: 220));
+
+        // Both player surfaces share the same Hero tag so artwork expands
+        // smoothly from the mini player into the full-screen player.
+        final artworkTag = const ValueKey<String>(
+          'player-artwork:content://track/instant-mini-player',
+        );
+        final miniArtwork = find.byWidgetPredicate(
+          (widget) => widget is Hero && widget.tag == artworkTag,
+        );
+        expect(miniArtwork, findsOneWidget);
+
+        // Tap the mini-player track label, which is inside its full-width
+        // InkWell. The 44 px Hero artwork can sit partially outside the
+        // test viewport in compact layouts and is not a stable tap target.
+        final miniPlayerTitle = find.text('Canción de prueba').last;
+        await tester.tap(miniPlayerTitle);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 420));
+        expect(find.text('REPRODUCIENDO DESDE'), findsOneWidget);
+        expect(tester.takeException(), isNull,
+            reason: 'El reproductor completo no debe desbordar la pantalla compacta.');
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is Hero && widget.tag == artworkTag,
+          ),
+          findsOneWidget,
+        );
+
+        finishPlay.complete();
+        for (var frame = 0; frame < 6; frame++) {
+          await tester.pump(const Duration(milliseconds: 80));
+        }
+        expect(find.byTooltip('Pausar'), findsOneWidget,
+            reason: 'El control de pausa aparece al confirmarse la orden nativa.');
+      } finally {
+        if (!finishPlay.isCompleted) finishPlay.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_nativeChannel, null);
+      }
     },
     timeout: const Timeout(Duration(seconds: 20)),
   );
