@@ -175,6 +175,37 @@ void main() {
     expect((await database.loadLibrary()).single.lyrics, 'Letra incrustada');
   });
 
+  test('ingiere lotes grandes conservando relaciones normalizadas', () async {
+    final database = LocalMusicDatabase.instance;
+    final tracks = List<MusicTrack>.generate(
+      620,
+      (index) => MusicTrack(
+        uri: 'content://music/batch-$index.flac',
+        title: 'Pista $index',
+        artist: 'Artista compartido',
+        album: 'Álbum compartido',
+        albumArtist: 'Artista compartido',
+        genre: 'Rock',
+        format: 'FLAC',
+      ),
+    );
+
+    await database.saveLibrary(tracks);
+
+    final db = await database.database;
+    final totals = await db.rawQuery('''
+      SELECT COUNT(*) AS tracks,
+        COUNT(DISTINCT artist_id) AS artists,
+        COUNT(DISTINCT album_id) AS albums,
+        COUNT(DISTINCT genre_id) AS genres
+      FROM tracks
+    ''');
+    expect(totals.single['tracks'], 620);
+    expect(totals.single['artists'], 1);
+    expect(totals.single['albums'], 1);
+    expect(totals.single['genres'], 1);
+  });
+
   test('un escaneo vacío limpia la biblioteca', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
