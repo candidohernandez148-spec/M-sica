@@ -856,7 +856,7 @@ Future<void> _createLibraryIndexes(DatabaseExecutor db) async {
   }
   if (columnNames.contains('disc_no') && columnNames.contains('track_no')) {
     await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_tracks_library ON tracks(artist, album, disc_no, track_no, title)',
+      'CREATE INDEX IF NOT EXISTS idx_tracks_library ON tracks(artist COLLATE NOCASE, album COLLATE NOCASE, disc_no, track_no, title COLLATE NOCASE)',
     );
   }
   await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id)');
