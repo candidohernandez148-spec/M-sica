@@ -58,6 +58,7 @@ class MusicTrack {
     tags: _readTags(m['tags'] ?? m['tags_json']),
     sizeBytes: _readInt(m['sizeBytes'] ?? m['size'] ?? m['sourceSizeBytes']),
     lastModifiedMs: _readInt(m['lastModifiedMs'] ?? m['last_modified'] ?? m['lastModified'] ?? m['sourceModifiedAt']),
-    needsRust: m['needsRust'] == true || m['needs_rust'] == 1,
+    needsRust: m['needsRust'] == true || m['needs_rust'] == 1 ||
+        m['metadataNeedsRust'] == true,
   );
 }
