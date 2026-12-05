@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/local_music_database.dart';
@@ -9,8 +10,35 @@ import '../models/track.dart';
 import 'diagnostics_service.dart';
 import 'rust_engine.dart';
 
+enum LibraryScanPhase {
+  idle,
+  listing,
+  comparing,
+  readingMetadata,
+  saving,
+  enrichingRust,
+  completed,
+  failed,
+}
+
+class LibraryScanState {
+  const LibraryScanState({
+    this.phase = LibraryScanPhase.idle,
+    this.processed = 0,
+    this.total = 0,
+    this.error,
+  });
+
+  final LibraryScanPhase phase;
+  final int processed;
+  final int total;
+  final String? error;
+}
+
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
+  static final ValueNotifier<LibraryScanState> scanState =
+      ValueNotifier<LibraryScanState>(const LibraryScanState());
   static const _playbackEventsChannel =
       EventChannel('com.musicaplayer/playback_events');
 
@@ -79,92 +107,239 @@ class NativeBridge {
 
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
-      final rows = await _channel.invokeMethod<List<Object?>>('scanLibrary');
-      final rawRows = (rows ?? const []).whereType<Map<Object?, Object?>>()
-          .map((row) => Map<Object?, Object?>.from(row))
+      final database = await LibraryDatabase.instance.database;
+      scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
+
+      // SQLite is the startup source of truth; SAF only reports what changed.
+      final knownTracks = await LibraryDatabase.instance.loadLibrary();
+      final knownByUri = <String, MusicTrack>{
+        for (final track in knownTracks) track.uri: track,
+      };
+
+      final listing = await _channel.invokeMapMethod<Object?, Object?>('listAudioFiles');
+      if (listing == null || listing['complete'] != true) {
+        throw StateError('El recorrido SAF no terminó correctamente; se conserva la biblioteca.');
+      }
+      final rawFiles = listing['files'];
+      if (rawFiles is! List) {
+        throw StateError('Kotlin devolvió un listado SAF inválido.');
+      }
+      final files = rawFiles
+          .whereType<Map>()
+          .map((row) => Map<String, Object?>.from(row))
           .where((row) => _supportedAudioFormats.contains(
               row['format']?.toString().trim().toLowerCase()))
-          .toList();
+          .where((row) => row['uri'] is String && (row['uri'] as String).isNotEmpty)
+          .toList(growable: false);
 
-      // SAF/Kotlin opens the selected documents; Rust parses the embedded
-      // Vorbis Comment fields. Small batches bound concurrent reads and memory.
-      // Keep Android's metadata whenever Rust is unavailable or a file is invalid.
-      {
-        final rustRows = rawRows.where((row) =>
-            const {'flac', 'ogg', 'opus', 'wav'}.contains(row['format']?.toString().toLowerCase()) &&
-            row['metadataNeedsRust'] == true &&
-            row['uri']?.toString().isNotEmpty == true).toList();
-        for (var start = 0; start < rustRows.length; start += 3) {
-          final batch = rustRows.skip(start).take(3).toList(growable: false);
-          final readResults = await Future.wait(batch.map((row) async {
-            try {
-              return await readRustMetadata(
-                row['uri'].toString(),
-                row['format'].toString(),
-              );
-            } catch (error, stack) {
-              DiagnosticsService.instance.captureError(
-                error, stack, source: 'read_rust_metadata',
-              );
-              return null;
-            }
-          }));
-          final validIndexes = <int>[];
-          final metadataBlocks = <Uint8List>[];
-          for (var index = 0; index < readResults.length; index++) {
-            final bytes = readResults[index];
-            if (bytes == null || bytes.isEmpty) continue;
-            validIndexes.add(index);
-            metadataBlocks.add(bytes);
-          }
-          if (metadataBlocks.isEmpty) continue;
+      // A provider failure must never be interpreted as mass deletion.
+      if (files.isEmpty && knownByUri.isNotEmpty) {
+        throw StateError(
+          'Escaneo cancelado: SAF devolvió cero archivos, pero SQLite conserva '
+          '${knownByUri.length} canciones.',
+        );
+      }
 
-          // Parse a small batch in one worker isolate. This avoids creating
-          // hundreds of short-lived isolates for a large SD-card library.
-          final parsedTags = await extractFlacTagsBatchInBackground(metadataBlocks);
-          for (var parsedIndex = 0; parsedIndex < parsedTags.length; parsedIndex++) {
-            final tags = parsedTags[parsedIndex];
-            if (tags.isEmpty) continue;
-            final row = batch[validIndexes[parsedIndex]];
-            try {
-              final merged = <String, String>{};
-              final existing = row['tags'];
-              if (existing is Map) {
-                for (final entry in existing.entries) {
-                  merged[entry.key.toString()] = entry.value.toString();
-                }
-              }
-              merged.addAll(tags);
-              row['tags'] = merged;
-              // Keep the native SAF cache aligned with the Rust-enriched Dart/SQLite snapshot.
-              await _channel.invokeMethod<bool>('updateCachedMetadata', {
-                'uri': row['uri'].toString(),
-                'tags': tags,
-              });
-              for (final entry in tags.entries) {
-                if (entry.key == 'trackNumber') {
-                  row[entry.key] = int.tryParse(entry.value.split('/').first.trim()) ?? row[entry.key];
-                } else {
-                  row[entry.key] = entry.value;
-                }
-              }
-            } catch (error, stack) {
-              DiagnosticsService.instance.captureError(
-                error, stack, source: 'rust_embedded_metadata',
-              );
-            }
-          }
+      scanState.value = LibraryScanState(
+        phase: LibraryScanPhase.comparing,
+        total: files.length,
+      );
+      final completeTracks = <String, MusicTrack>{};
+      final changed = <Map<String, Object?>>[];
+      for (final file in files) {
+        final uri = file['uri']! as String;
+        final previous = knownByUri[uri];
+        final size = _asInt(file['size'], fallback: -1);
+        final modified = _asInt(file['lastModified'], fallback: 0);
+        final signatureIsReliable = size >= 0 && modified > 0;
+        if (previous != null &&
+            signatureIsReliable &&
+            previous.sizeBytes == size &&
+            previous.lastModifiedMs == modified) {
+          completeTracks[uri] = previous;
+        } else {
+          changed.add(file);
         }
       }
 
-      final tracks = rawRows.map(MusicTrack.fromMap)
-          .where((track) => track.uri.isNotEmpty).toList();
-      // Android's SAF snapshot is already durable. Publish the completed
-      // scan to the UI immediately; serialize the normalized SQLite write in
-      // the background so a large first scan cannot hold the library screen.
-      unawaited(_persistLibrarySnapshot(tracks));
+      var processed = 0;
+      for (var offset = 0; offset < changed.length; offset += 50) {
+        final batchFiles = changed.skip(offset).take(50).toList(growable: false);
+        scanState.value = LibraryScanState(
+          phase: LibraryScanPhase.readingMetadata,
+          processed: processed,
+          total: changed.length,
+        );
+        final metadataRows = await _channel.invokeListMethod<Map>(
+          'readMetadataBatch',
+          {'uris': batchFiles.map((file) => file['uri']).toList(growable: false)},
+        );
+        final metadataByUri = <String, Map<Object?, Object?>>{
+          for (final row in metadataRows ?? const <Map>[])
+            if (row['uri'] is String)
+              row['uri'] as String: Map<Object?, Object?>.from(row),
+        };
+
+        for (final file in batchFiles) {
+          final uri = file['uri']! as String;
+          final previous = knownByUri[uri];
+          final metadata = metadataByUri[uri];
+          final format = file['format']?.toString().toLowerCase() ?? '';
+          final needsRust = const {'flac', 'ogg', 'opus', 'wav'}.contains(format);
+          final metadataFailed = metadata == null || metadata.containsKey('metadataError');
+          final title = _nonEmpty(metadata?['title']) ??
+              previous?.title ??
+              (file['name']?.toString().replaceFirst(RegExp(r'\\.[^.]+$'), '') ?? 'Sin título');
+          final artist = _nonEmpty(metadata?['artist']) ?? previous?.artist ?? 'Artista desconocido';
+          final album = _nonEmpty(metadata?['album']) ?? previous?.album ?? 'Álbum desconocido';
+          final trackNumber = _asInt(metadata?['trackNo'], fallback: previous?.trackNumber ?? 0);
+          final duration = _asInt(metadata?['durationMs'], fallback: previous?.durationMs ?? 0);
+          final row = <Object?, Object?>{
+            'uri': uri,
+            'title': metadataFailed && previous != null ? previous.title : title,
+            'artist': metadataFailed && previous != null ? previous.artist : artist,
+            'album': metadataFailed && previous != null ? previous.album : album,
+            'albumArtist': _nonEmpty(metadata?['albumArtist']) ?? previous?.albumArtist ?? '',
+            'durationMs': duration,
+            'trackNumber': trackNumber,
+            'year': _nonEmpty(metadata?['year']) ?? previous?.year ?? '',
+            'genre': _nonEmpty(metadata?['genre']) ?? previous?.genre ?? '',
+            'format': format,
+            'sizeBytes': _asInt(file['size'], fallback: previous?.sizeBytes ?? 0),
+            'lastModifiedMs': _asInt(file['lastModified'], fallback: previous?.lastModifiedMs ?? 0),
+            'needsRust': needsRust,
+            'tags': previous?.tags ?? const <String, String>{},
+            'artworkPath': previous?.artworkPath,
+            'lyrics': previous?.lyrics ?? '',
+            'isrc': previous?.isrc ?? '',
+            'composer': previous?.composer ?? '',
+            'lyricist': previous?.lyricist ?? '',
+            'comment': previous?.comment ?? '',
+            'publisher': previous?.publisher ?? '',
+            'copyright': previous?.copyright ?? '',
+            'trackTotal': previous?.trackTotal ?? '',
+            'discNumber': previous?.discNumber ?? '',
+            'discTotal': previous?.discTotal ?? '',
+            'bpm': previous?.bpm ?? '',
+            'label': previous?.label ?? '',
+            'catalogNumber': previous?.catalogNumber ?? '',
+            'barcode': previous?.barcode ?? '',
+          };
+          completeTracks[uri] = MusicTrack.fromMap(row);
+          processed++;
+        }
+      }
+
+      final tracks = completeTracks.values.toList(growable: false);
+      scanState.value = LibraryScanState(
+        phase: LibraryScanPhase.saving,
+        processed: tracks.length,
+        total: tracks.length,
+      );
+      // saveLibrary reconciles only after the complete SAF traversal and all
+      // metadata batches succeeded; its transaction keeps the old snapshot
+      // intact if a write fails.
+      await LibraryDatabase.instance.saveLibrary(tracks);
+
+      scanState.value = LibraryScanState(
+        phase: LibraryScanPhase.enrichingRust,
+        processed: 0,
+        total: tracks.where((track) => track.needsRust).length,
+      );
+      unawaited(_enrichWithRust());
+      scanState.value = LibraryScanState(
+        phase: LibraryScanPhase.completed,
+        processed: tracks.length,
+        total: tracks.length,
+      );
       return tracks;
+    }).catchError((Object error, StackTrace stack) {
+      scanState.value = LibraryScanState(
+        phase: LibraryScanPhase.failed,
+        error: error.toString(),
+      );
+      DiagnosticsService.instance.captureError(
+        error, stack, source: 'incremental_scan',
+      );
+      Error.throwWithStackTrace(error, stack);
     });
+
+  static int _asInt(Object? value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? fallback;
+    return fallback;
+  }
+
+  static String? _nonEmpty(Object? value) {
+    final text = value?.toString().trim();
+    return text == null || text.isEmpty ? null : text;
+  }
+
+  /// Persistent Rust work queue: completed rows are cleared in SQLite;
+  /// interrupted or failed rows remain pending for the next app launch.
+  static Future<void> _enrichWithRust() async {
+    if (!RustEngine.instance.available) return;
+    final db = await LibraryDatabase.instance.database;
+    final pending = await db.query(
+      'tracks',
+      columns: ['uri', 'format', 'size', 'last_modified'],
+      where: 'needs_rust = 1',
+      orderBy: 'artist COLLATE NOCASE, album COLLATE NOCASE, track_no',
+    );
+
+    for (var offset = 0; offset < pending.length; offset += 3) {
+      final rows = pending.skip(offset).take(3).toList(growable: false);
+      final reads = await Future.wait(rows.map((row) async {
+        try {
+          return await readRustMetadata(
+            row['uri']! as String,
+            row['format']! as String,
+          );
+        } catch (error, stack) {
+          DiagnosticsService.instance.captureError(
+            error, stack, source: 'rust_metadata_read',
+          );
+          return null;
+        }
+      }));
+
+      final parseRows = <Map<String, Object?>>[];
+      final blocks = <Uint8List>[];
+      for (var index = 0; index < rows.length; index++) {
+        final bytes = reads[index];
+        if (bytes == null) continue; // transient SAF failure: keep pending
+        if (bytes.isEmpty) {
+          await LibraryDatabase.instance.markRustMetadataComplete(
+            uri: rows[index]['uri']! as String,
+            size: _asInt(rows[index]['size']),
+            lastModified: _asInt(rows[index]['last_modified']),
+          );
+          continue;
+        }
+        parseRows.add(rows[index]);
+        blocks.add(bytes);
+      }
+      if (blocks.isEmpty) continue;
+
+      try {
+        final parsed = await extractFlacTagsBatchInBackground(blocks);
+        for (var index = 0; index < parsed.length; index++) {
+          await LibraryDatabase.instance.applyRustMetadata(
+            uri: parseRows[index]['uri']! as String,
+            size: _asInt(parseRows[index]['size']),
+            lastModified: _asInt(parseRows[index]['last_modified']),
+            tags: parsed[index],
+          );
+        }
+      } catch (error, stack) {
+        // Leave all affected rows pending; the next startup retries them.
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'rust_metadata_parse',
+        );
+      }
+    }
+  }
 
   static Future<void> playQueue(List<MusicTrack> tracks, int startIndex) =>
       DiagnosticsService.instance.measure(
