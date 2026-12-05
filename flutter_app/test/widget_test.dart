@@ -503,7 +503,7 @@ void main() {
       for (var frame = 0;
           frame < 30 && find.text('Primera canción').evaluate().isEmpty;
           frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        await _pumpWithStartupIo(tester);
       }
       expect(find.text('Primera canción'), findsOneWidget);
       expect(find.text('Buscando canciones…'), findsNothing);
