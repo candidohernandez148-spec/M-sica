@@ -187,10 +187,7 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final firstTrackMenu = find.byWidgetPredicate(
-      (widget) => widget is PopupMenuButton<String> &&
-          widget.tooltip == 'Opciones de canción en lista',
-    ).first;
+    final firstTrackMenu = find.byTooltip('Opciones de canción en lista').first;
     await tester.ensureVisible(firstTrackMenu);
     // Tap the PopupMenuButton's hit target, not the decorative Icon child.
     await tester.tap(firstTrackMenu);
@@ -213,10 +210,7 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final trackMenu = find.byWidgetPredicate(
-      (widget) => widget is PopupMenuButton<String> &&
-          widget.tooltip == 'Opciones de canción en lista',
-    );
+    final trackMenu = find.byTooltip('Opciones de canción en lista');
     await tester.ensureVisible(trackMenu);
     // Tap the PopupMenuButton's hit target, not the decorative Icon child.
     await tester.tap(trackMenu);
@@ -378,6 +372,11 @@ void main() {
           ),
           findsOneWidget,
         );
+
+        // The mini-player lives on the shell surface; return from the
+        // full-screen player before checking its compact playback controls.
+        await tester.pageBack();
+        await tester.pump(const Duration(milliseconds: 300));
 
         finishPlay.complete();
         // Completing the native MethodChannel mock resumes real asynchronous
