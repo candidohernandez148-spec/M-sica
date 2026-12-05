@@ -12,6 +12,12 @@ import 'package:musica/src/platform/rust_engine.dart';
 
 const _channel = MethodChannel('com.musicaplayer/native');
 
+class _DatabaseAccessForbidden implements DatabaseFactory {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('playQueue no debe depender de SQLite');
+}
+
 Future<List<MusicTrack>> _scanWithTimeout() => NativeBridge.scan().timeout(
   const Duration(seconds: 10),
   onTimeout: () => throw TimeoutException(
@@ -81,7 +87,7 @@ void main() {
     expect(artworkCalls, 1);
   });
 
-  test('la cola nativa recibe título, artista y álbum para MediaSession', () async {
+  test('playQueue envía metadata disponible sin esperar una consulta SQLite', () async {
     MethodCall? received;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
@@ -89,10 +95,16 @@ void main() {
       return null;
     });
 
-    await NativeBridge.playQueue(const [
-      MusicTrack(uri: 'content://music/track.flac', title: 'Canción',
-        artist: 'Artista', album: 'Álbum local'),
-    ], 0);
+    final originalFactory = databaseFactory;
+    databaseFactory = _DatabaseAccessForbidden();
+    try {
+      await NativeBridge.playQueue(const [
+        MusicTrack(uri: 'content://music/track.flac', title: 'Canción',
+          artist: 'Artista', album: 'Álbum local'),
+      ], 0).timeout(const Duration(seconds: 2));
+    } finally {
+      databaseFactory = originalFactory;
+    }
 
     expect(received?.method, 'playQueue');
     final arguments = Map<Object?, Object?>.from(received!.arguments as Map);
