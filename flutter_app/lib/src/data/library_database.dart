@@ -191,6 +191,8 @@ class LibraryDatabase {
     }
   }
 
+  // The snapshot is refreshed only after a committed catalog/collection write;
+  // it is never opened as a second live writer connection.
   Future<void> _refreshBackup(Database db) {
     final path = _databasePath;
     if (path == null) return Future<void>.value();
