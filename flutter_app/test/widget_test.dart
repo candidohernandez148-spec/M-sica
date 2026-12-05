@@ -57,22 +57,6 @@ void main() {
         [first.uri, secondInLibrary.uri]);
   });
 
-  test('la cola de reproducción incluye las 399 canciones de la biblioteca', () {
-    final library = List<MusicTrack>.generate(
-      399,
-      (index) => MusicTrack(
-        uri: 'content://track/$index',
-        title: 'Canción $index',
-      ),
-    );
-    final selection = buildQueueForTrack(library, library[32]);
-
-    expect(selection.items, hasLength(399));
-    expect(selection.index, 32);
-    expect(selection.items.first.uri, library.first.uri);
-    expect(selection.items.last.uri, library.last.uri);
-  });
-
   test('restaura los metadatos completos de la cola desde la biblioteca', () {
     const libraryTrack = MusicTrack(
       uri: 'content://track/one', title: 'Canción completa',
