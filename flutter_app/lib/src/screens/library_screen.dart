@@ -473,10 +473,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         // Keep the playlist action inside ListTile's trailing constraints.
         // A 96 px nested row overflows the trailing hit-test region on narrow
         // layouts, so the menu is the only trailing control in playlist rows.
-        Transform.translate(
-          // ListTile's trailing slot sits against the viewport edge; move the
-          // complete hit target inward so it remains inside the tile's hit box.
-          offset: const Offset(-16, 0),
+        Padding(
+          // Reserve the inset in the trailing layout itself. Unlike a visual
+          // Transform, this keeps the complete 48dp target inside ListTile's
+          // original hit-test bounds on narrow and full-width layouts.
+          padding: const EdgeInsetsDirectional.only(end: 16),
           child: Builder(
             builder: (buttonContext) => GestureDetector(
               key: ValueKey('playlist-track-menu-${track.uri}'),
