@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
@@ -888,77 +889,38 @@ int? _leadingNumber(String value) {
 }
 
 Future<void> _createTracksFts(DatabaseExecutor db, {required bool rebuild}) async {
-  var supportsFts4 = true;
-  try {
-    await db.execute('''
-      CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts
-      USING fts4(title, artist, album, content='tracks')
-    ''');
-  } on DatabaseException catch (error) {
-    if (!error.toString().contains('no such module: fts4')) rethrow;
-    // Some desktop SQLite builds used by CI omit FTS4. Keep the same indexed
-    // catalog shape and triggers there; searchTracks transparently falls back
-    // to indexed-column LIKE queries. Android's SQLite continues to use FTS4.
-    supportsFts4 = false;
-    await db.execute('DROP TABLE IF EXISTS tracks_fts');
-    await db.execute('''
-      CREATE TABLE tracks_fts (
-        rowid INTEGER PRIMARY KEY,
-        title TEXT NOT NULL,
-        artist TEXT NOT NULL,
-        album TEXT NOT NULL
-      )
-    ''');
-  }
+  // The desktop SQLite FFI used by Flutter tests is not guaranteed to include
+  // FTS4. Avoid creating (or attempting to drop) a virtual table there:
+  // SQLite cannot even DROP an existing FTS table when its module is absent.
+  // searchTracks catches the missing FTS table and uses its LIKE fallback.
+  if (!Platform.isAndroid && !Platform.isIOS) return;
 
-  if (supportsFts4) {
-    await db.execute('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_ai AFTER INSERT ON tracks BEGIN
-        INSERT INTO tracks_fts(rowid, title, artist, album)
-        VALUES (new.rowid, new.title, new.artist, new.album);
-      END
-    ''');
-    await db.execute('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
-        INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
-        VALUES ('delete', old.rowid, old.title, old.artist, old.album);
-      END
-    ''');
-    await db.execute('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
-        INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
-        VALUES ('delete', old.rowid, old.title, old.artist, old.album);
-        INSERT INTO tracks_fts(rowid, title, artist, album)
-        VALUES (new.rowid, new.title, new.artist, new.album);
-      END
-    ''');
-    if (rebuild) {
-      await db.execute("INSERT INTO tracks_fts(tracks_fts) VALUES ('rebuild')");
-    }
-  } else {
-    await db.execute('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_ai AFTER INSERT ON tracks BEGIN
-        INSERT OR REPLACE INTO tracks_fts(rowid, title, artist, album)
-        VALUES (new.rowid, new.title, new.artist, new.album);
-      END
-    ''');
-    await db.execute('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
-        DELETE FROM tracks_fts WHERE rowid = old.rowid;
-      END
-    ''');
-    await db.execute('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
-        INSERT OR REPLACE INTO tracks_fts(rowid, title, artist, album)
-        VALUES (new.rowid, new.title, new.artist, new.album);
-      END
-    ''');
-    if (rebuild) {
-      await db.execute('''
-        INSERT OR REPLACE INTO tracks_fts(rowid, title, artist, album)
-        SELECT rowid, title, artist, album FROM tracks
-      ''');
-    }
+  await db.execute('''
+    CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts
+    USING fts4(title, artist, album, content='tracks')
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_ai AFTER INSERT ON tracks BEGIN
+      INSERT INTO tracks_fts(rowid, title, artist, album)
+      VALUES (new.rowid, new.title, new.artist, new.album);
+    END
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
+      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
+      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+    END
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
+      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
+      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+      INSERT INTO tracks_fts(rowid, title, artist, album)
+      VALUES (new.rowid, new.title, new.artist, new.album);
+    END
+  ''');
+  if (rebuild) {
+    await db.execute("INSERT INTO tracks_fts(tracks_fts) VALUES ('rebuild')");
   }
 }
 
