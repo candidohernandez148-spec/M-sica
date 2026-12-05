@@ -66,8 +66,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _loadLibraryPage({bool reset = false}) async {
-    if (_loadingPage || (!reset && !_hasMorePages)) return;
-    final generation = reset ? ++_pageGeneration : _pageGeneration;
+    if (!reset && (_loadingPage || !_hasMorePages)) return;
+    if (reset) _pageGeneration++;
+    final generation = _pageGeneration;
     final offset = reset ? 0 : _pageOffset;
     final selectedFilter = filter;
     setState(() {
