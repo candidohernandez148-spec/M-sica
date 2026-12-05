@@ -11,6 +11,17 @@ import 'rust_engine.dart';
 
 class NativeBridge {
   static const _channel = MethodChannel('com.musicaplayer/native');
+  static const _playbackEventsChannel =
+      EventChannel('com.musicaplayer/playback_events');
+
+  static Stream<Map<Object?, Object?>> playbackEvents() {
+    return _playbackEventsChannel.receiveBroadcastStream().map((event) {
+      if (event is! Map) {
+        throw const FormatException('Evento de reproducción inválido');
+      }
+      return Map<Object?, Object?>.from(event);
+    });
+  }
   static const Set<String> _supportedAudioFormats = {
     'flac', 'mp3', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'aif', 'aiff',
   };
@@ -78,7 +89,7 @@ class NativeBridge {
       // SAF/Kotlin opens the selected documents; Rust parses the embedded
       // Vorbis Comment fields. Small batches bound concurrent reads and memory.
       // Keep Android's metadata whenever Rust is unavailable or a file is invalid.
-      if (RustEngine.instance.available) {
+      {
         final rustRows = rawRows.where((row) =>
             const {'flac', 'ogg', 'opus', 'wav'}.contains(row['format']?.toString().toLowerCase()) &&
             row['metadataNeedsRust'] == true &&
@@ -89,7 +100,7 @@ class NativeBridge {
             try {
               final bytes = await readRustMetadata(row['uri'].toString(), row['format'].toString());
               if (bytes == null || bytes.isEmpty) return;
-              final tags = RustEngine.instance.extractFlacTags(bytes);
+              final tags = await extractFlacTagsInBackground(bytes);
               if (tags.isEmpty) return;
               final merged = <String, String>{};
               final existing = row['tags'];
