@@ -1007,9 +1007,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (track == null) return;
     // The library snapshot intentionally omits large embedded fields. Read
     // the selected track's stored lyrics only when the lyrics sheet is opened.
-    String? lyrics = track.lyrics.trim().isEmpty
+    final storedLyrics = track.lyrics;
+    String? lyrics = storedLyrics == null || storedLyrics.trim().isEmpty
         ? (await LibraryDatabase.instance.loadTrackByUri(track.uri))?.lyrics
-        : track.lyrics;
+        : storedLyrics;
     if (track.format.toLowerCase() == 'flac' && RustEngine.instance.available) {
       final metadata = await NativeBridge.readFlacMetadata(track.uri);
       if (metadata != null) {
