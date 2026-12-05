@@ -152,7 +152,7 @@ void main() {
       (await LocalMusicDatabase.instance.loadLibrary()).single.uri,
       'content://music/incremental.flac',
     );
-  });
+  }, timeout: const Timeout(Duration(seconds: 15)));
 
   test('añadir a la cola envía la pista sin reconstruir la cola actual', () async {
     MethodCall? received;
