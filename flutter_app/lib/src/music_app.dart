@@ -194,6 +194,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   int currentQueueIndex = 0;
   bool playingPlaylist = false;
   Timer? playbackSyncTimer;
+  StreamSubscription<Map<Object?, Object?>>? playbackEventsSubscription;
   Timer? positionTimer;
   int positionMs = 0;
   int playRequestGeneration = 0;
@@ -212,6 +213,19 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    playbackEventsSubscription = NativeBridge.playbackEvents().listen(
+      (event) {
+        if (!mounted) return;
+        // Media3 remains the source of truth. Native events trigger an
+        // immediate snapshot refresh instead of waiting for the 3-second poll.
+        unawaited(syncPlaybackSnapshot());
+      },
+      onError: (Object error, StackTrace stack) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'playback_event_channel',
+        );
+      },
+    );
     loadFavorites();
     loadPlaylists();
     loadRecent();
@@ -239,6 +253,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   @override void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     playbackSyncTimer?.cancel();
+    playbackEventsSubscription?.cancel();
     positionTimer?.cancel();
     playbackRevision.dispose();
     positionNotifier.dispose();
