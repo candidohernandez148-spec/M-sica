@@ -216,7 +216,19 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackEventsSubscription = NativeBridge.playbackEvents().listen(
       (event) {
         if (!mounted) return;
-        // Media3 remains the source of truth. Native events trigger an
+        if (event['type'] == 'position') {
+          final rawPosition = event['positionMs'];
+          if (rawPosition is num) {
+            final duration = playing?.durationMs ?? 0;
+            positionMs = rawPosition.toInt().clamp(
+              0,
+              duration > 0 ? duration : 1 << 30,
+            ).toInt();
+            positionNotifier.value = positionMs;
+          }
+          return;
+        }
+        // Media3 remains the source of truth. State/track events trigger an
         // immediate snapshot refresh instead of waiting for the 3-second poll.
         unawaited(syncPlaybackSnapshot());
       },
