@@ -108,7 +108,10 @@ void main() {
       for (var frame = 0;
           frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
           frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        // Startup reads and Home collection previews use real SQLite FFI I/O.
+        // Drain the real event loop between frames instead of advancing only
+        // the widget-test fake clock, which can starve those queries on CI.
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
       }
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
