@@ -427,17 +427,14 @@ class NativeBridge {
       DiagnosticsService.instance.measure(
         'playQueue',
         () async {
-          // Resolve only the selected/visible/album URIs and the four fields
-          // required by Media3. Never serialize the entire SQLite library.
-          final rows = await LibraryDatabase.instance.getTracksForUris(
-            tracks.map((track) => track.uri).toList(growable: false),
-          );
-          final byUri = <String, MusicTrack>{
-            for (final row in rows) row.uri: row,
-          };
-          final titles = tracks.map((track) => byUri[track.uri]?.title ?? track.title).toList();
-          final artists = tracks.map((track) => byUri[track.uri]?.artist ?? track.artist).toList();
-          final albums = tracks.map((track) => byUri[track.uri]?.album ?? track.album).toList();
+          // The queue already contains the lightweight playback metadata
+          // (title, artist and album) needed by Media3. Do not block the
+          // user's play action on an extra SQLite open/query: this path must
+          // work immediately for both restored SAF rows and freshly scanned
+          // tracks. Full tags/lyrics remain lazy-loaded by their own screens.
+          final titles = tracks.map((track) => track.title).toList(growable: false);
+          final artists = tracks.map((track) => track.artist).toList(growable: false);
+          final albums = tracks.map((track) => track.album).toList(growable: false);
           await _channel.invokeMethod<void>('playQueue', {
             'uris': tracks.map((track) => track.uri).toList(growable: false),
             'titles': titles,
