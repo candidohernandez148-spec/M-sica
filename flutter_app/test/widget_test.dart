@@ -97,26 +97,23 @@ void main() {
     });
 
     try {
-      // Let the app initialize SQLite through its real startup path. The
-      // pump helper below drains FFI-backed I/O between frames, so the test
-      // exercises the same first-launch sequence as production without
-      // blocking before the widget tree is mounted.
-      // This test verifies the navigation shell only. Database startup and
-      // SAF restoration are covered by dedicated integration tests below;
-      // coupling them here made a UI smoke test depend on native FFI I/O.
+      // This test verifies the navigation shell only. Database startup, SAF
+      // restoration, and playback channels are covered by dedicated tests.
+      debugPrint('[navigation-smoke] before pumpWidget');
       await tester.pumpWidget(const MusicaApp(initializeLocalState: false));
+      debugPrint('[navigation-smoke] after pumpWidget');
       await tester.pump();
+      debugPrint('[navigation-smoke] after first frame');
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
       expect(find.text('Biblioteca'), findsOneWidget);
+      debugPrint('[navigation-smoke] assertions passed');
     } finally {
-      // Explicitly dispose the app shell so its periodic timers are cancelled
-      // before the test process exits.
+      debugPrint('[navigation-smoke] before dispose pumpWidget');
       await tester.pumpWidget(const SizedBox.shrink());
+      debugPrint('[navigation-smoke] after dispose pumpWidget');
       await tester.pump();
-      // Let the debounced diagnostics write finish after async startup work
-      // has been cancelled by disposing the app shell.
-      await tester.pump(const Duration(milliseconds: 300));
+      debugPrint('[navigation-smoke] after dispose frame');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
     }
