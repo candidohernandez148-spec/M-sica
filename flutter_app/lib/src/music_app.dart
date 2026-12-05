@@ -1015,7 +1015,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       final metadata = await NativeBridge.readFlacMetadata(track.uri);
       if (metadata != null) {
         final embedded = RustEngine.instance.extractFlacLyrics(metadata);
-        if (embedded.trim().isNotEmpty) lyrics = embedded;
+        if (embedded != null && embedded.trim().isNotEmpty) lyrics = embedded;
       }
     }
     if (!mounted) return;
