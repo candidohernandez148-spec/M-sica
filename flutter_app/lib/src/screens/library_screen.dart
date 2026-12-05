@@ -484,7 +484,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
       );
-else {
+    } else {
       tile = ListTile(
         leading: _CollectionArtwork(
           uri: track.uri,
