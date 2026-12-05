@@ -69,6 +69,31 @@ void main() {
     }
   });
 
+
+  test('pagina la biblioteca y conserva el orden solicitado para una cola', () async {
+    final database = LocalMusicDatabase.instance;
+    await database.saveLibrary(const [
+      MusicTrack(uri: 'content://music/b', title: 'Dos', artist: 'Banda B', album: 'Disco'),
+      MusicTrack(uri: 'content://music/a', title: 'Uno', artist: 'Banda A', album: 'Disco'),
+      MusicTrack(uri: 'content://music/c', title: 'Tres', artist: 'Banda C', album: 'Disco'),
+    ]);
+
+    final firstPage = await database.getTracksPage(offset: 0, limit: 2);
+    final secondPage = await database.getTracksPage(offset: 2, limit: 2);
+    expect(firstPage, hasLength(2));
+    expect(secondPage, hasLength(1));
+
+    final queue = await database.getTracksForUris([
+      'content://music/c',
+      'content://music/a',
+    ]);
+    expect(queue.map((track) => track.uri).toList(), [
+      'content://music/c',
+      'content://music/a',
+    ]);
+    expect(queue.first.title, 'Tres');
+  });
+
   test('un escaneo reemplaza canciones eliminadas sin borrar favoritos', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
