@@ -28,7 +28,7 @@ class LibraryDatabase {
       p.join(root, 'library.db'),
       version: 4,
       onConfigure: (db) async {
-        await db.execute('PRAGMA journal_mode = WAL');
+        await db.rawQuery('PRAGMA journal_mode = WAL');
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA recursive_triggers = ON');
       },
