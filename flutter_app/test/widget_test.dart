@@ -105,14 +105,23 @@ void main() {
       // loop is advanced between frames below, so SQLite FFI work can finish
       // without pre-opening the connection from the test and racing startup.
       await tester.pumpWidget(const MusicaApp());
+      // The Home heading is rendered immediately, before SQLite has finished
+      // opening. Waiting for that heading lets the test dispose the app while
+      // the real FFI database open is still pending, which can hang teardown.
+      // Wait for the shell's startup indicator to disappear instead: it is
+      // removed only after the initial SQLite catalog read has completed.
       for (var frame = 0;
-          frame < 80 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
+          frame < 80 &&
+              find.byKey(const ValueKey<String>('startup-loading-indicator'))
+                  .evaluate().isNotEmpty;
           frame++) {
-        // Home loads its normalized album/artist collections from SQLite
-        // after the first frame. FFI-backed queries need the real event loop,
-        // not only WidgetTest's fake clock, to complete on CI.
         await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
       }
+      expect(
+        find.byKey(const ValueKey<String>('startup-loading-indicator')),
+        findsNothing,
+        reason: 'La carga inicial de SQLite debe terminar antes de navegar.',
+      );
       expect(find.text('Tu música, en un solo lugar'), findsOneWidget);
       expect(find.text('Inicio'), findsOneWidget);
       expect(find.text('Biblioteca'), findsOneWidget);
