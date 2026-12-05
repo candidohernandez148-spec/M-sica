@@ -4,7 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'models/track.dart';
-import 'data/local_music_database.dart';
+import 'data/library_database.dart';
 import 'screens/collection_detail_screen.dart';
 import 'platform/native_bridge.dart';
 import 'platform/diagnostics_service.dart';
@@ -376,7 +376,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         unawaited(syncPlaybackSnapshot());
         return;
       }
-      final cached = await NativeBridge.cachedLibrary();
+      final cached = await LibraryDatabase.instance.loadLibrary();
       if (!mounted || generation != _refreshGeneration) return;
       setState(() {
         hasFolder = true;
