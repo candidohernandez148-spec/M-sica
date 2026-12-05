@@ -105,6 +105,18 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
+    // Emit accurate progress while audio is playing; pause the ticker when
+    // playback stops so the EventChannel stays quiet in the background.
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            val active = player
+            if (active?.isPlaying == true) {
+                emitPlaybackEvent("position")
+                handler.postDelayed(this, 1_000L)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val renderersFactory = DefaultRenderersFactory(this)
@@ -153,7 +165,13 @@ class MusicaPlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) writePlaybackStatus("playing", null)
+                if (isPlaying) {
+                    writePlaybackStatus("playing", null)
+                    handler.removeCallbacks(progressRunnable)
+                    handler.postDelayed(progressRunnable, 1_000L)
+                } else {
+                    handler.removeCallbacks(progressRunnable)
+                }
                 emitPlaybackEvent(if (isPlaying) "playing" else "paused")
             }
 
@@ -549,6 +567,7 @@ class MusicaPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         persistPlaybackState()
         handler.removeCallbacks(persistRunnable)
+        handler.removeCallbacks(progressRunnable)
         artworkExecutor.shutdown()
         playbackFallbackExecutor.shutdown()
         session?.release()
