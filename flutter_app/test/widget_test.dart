@@ -12,6 +12,19 @@ import 'package:musica/src/screens/collection_detail_screen.dart';
 
 const _nativeChannel = MethodChannel('com.musicaplayer/native');
 
+// sqflite_common_ffi performs real asynchronous I/O. WidgetTest's fake-async
+// clock does not advance that I/O, so let the real event loop drain before
+// pumping frames that depend on startup database reads.
+Future<void> _pumpWithStartupIo(
+  WidgetTester tester, [
+  Duration duration = const Duration(milliseconds: 50),
+]) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 10)),
+  );
+  await tester.pump(duration);
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -268,15 +281,15 @@ void main() {
         ),
       ]));
       await tester.pumpWidget(const MusicaApp());
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump(const Duration(milliseconds: 100));
+      await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
+      await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
 
       // Target the navigation label, not the matching library icon in the empty-state card.
       await tester.tap(find.text('Biblioteca'));
       // The app has a periodic playback poll; advance a bounded amount of
       // fake time instead of waiting for every animation to settle.
       for (var frame = 0; frame < 8; frame++) {
-        await tester.pump(const Duration(milliseconds: 80));
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 80));
       }
       // Startup restores the cached SAF catalog asynchronously. Wait for the
       // real library row instead of assuming database initialization finishes
@@ -284,7 +297,7 @@ void main() {
       for (var frame = 0;
           frame < 40 && find.text('Canción de prueba').evaluate().isEmpty;
           frame++) {
-        await tester.pump(const Duration(milliseconds: 100));
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 100));
       }
       expect(find.text('Canción de prueba'), findsOneWidget);
 
@@ -394,7 +407,7 @@ void main() {
       ]));
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 30 && !scanStarted.isCompleted; frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        await _pumpWithStartupIo(tester);
       }
 
       expect(scanStarted.isCompleted, isTrue,
@@ -472,7 +485,7 @@ void main() {
       await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 40 && !scanStarted.isCompleted; frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        await _pumpWithStartupIo(tester);
       }
       expect(scanStarted.isCompleted, isTrue);
       // The mocked native call can start at the end of the previous pump;
