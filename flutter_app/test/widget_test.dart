@@ -34,10 +34,19 @@ void main() {
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() async {
-    // Cancel the five-second diagnostics debounce and await its final write
-    // before closing the database used by the widget tests.
-    await DiagnosticsService.instance.flush();
-    await LocalMusicDatabase.instance.close();
+    // Trace asynchronous teardown independently from widget disposal. The
+    // navigation timeout currently occurs after the shell has been disposed.
+    debugPrint('[test-teardown] before diagnostics flush');
+    await DiagnosticsService.instance.flush().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => throw TimeoutException('diagnostics flush timed out'),
+    );
+    debugPrint('[test-teardown] diagnostics flushed');
+    await LocalMusicDatabase.instance.close().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => throw TimeoutException('SQLite close timed out'),
+    );
+    debugPrint('[test-teardown] database closed');
   });
 
   test('La reproducción comienza con la pista seleccionada por URI', () {
