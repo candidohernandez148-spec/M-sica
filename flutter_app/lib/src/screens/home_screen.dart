@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
-import '../data/local_music_database.dart';
+import '../data/library_database.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.tracks, required this.recentTracks,
@@ -46,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _loadCollections() {
-    final loader = widget.loadCollections ?? LocalMusicDatabase.instance.loadCollections;
+    final loader = widget.loadCollections ?? LibraryDatabase.instance.loadCollections;
     albumsFuture = loader('Álbumes');
     artistsFuture = loader('Artistas');
   }
