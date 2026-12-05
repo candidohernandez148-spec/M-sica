@@ -95,13 +95,38 @@ class NativeBridge {
             row['metadataNeedsRust'] == true &&
             row['uri']?.toString().isNotEmpty == true).toList();
         for (var start = 0; start < rustRows.length; start += 3) {
-          final batch = rustRows.skip(start).take(3);
-          await Future.wait(batch.map((row) async {
+          final batch = rustRows.skip(start).take(3).toList(growable: false);
+          final readResults = await Future.wait(batch.map((row) async {
             try {
-              final bytes = await readRustMetadata(row['uri'].toString(), row['format'].toString());
-              if (bytes == null || bytes.isEmpty) return;
-              final tags = await extractFlacTagsInBackground(bytes);
-              if (tags.isEmpty) return;
+              return await readRustMetadata(
+                row['uri'].toString(),
+                row['format'].toString(),
+              );
+            } catch (error, stack) {
+              DiagnosticsService.instance.captureError(
+                error, stack, source: 'read_rust_metadata',
+              );
+              return null;
+            }
+          }));
+          final validIndexes = <int>[];
+          final metadataBlocks = <Uint8List>[];
+          for (var index = 0; index < readResults.length; index++) {
+            final bytes = readResults[index];
+            if (bytes == null || bytes.isEmpty) continue;
+            validIndexes.add(index);
+            metadataBlocks.add(bytes);
+          }
+          if (metadataBlocks.isEmpty) continue;
+
+          // Parse a small batch in one worker isolate. This avoids creating
+          // hundreds of short-lived isolates for a large SD-card library.
+          final parsedTags = await extractFlacTagsBatchInBackground(metadataBlocks);
+          for (var parsedIndex = 0; parsedIndex < parsedTags.length; parsedIndex++) {
+            final tags = parsedTags[parsedIndex];
+            if (tags.isEmpty) continue;
+            final row = batch[validIndexes[parsedIndex]];
+            try {
               final merged = <String, String>{};
               final existing = row['tags'];
               if (existing is Map) {
@@ -128,7 +153,7 @@ class NativeBridge {
                 error, stack, source: 'rust_embedded_metadata',
               );
             }
-          }));
+          }
         }
       }
 
