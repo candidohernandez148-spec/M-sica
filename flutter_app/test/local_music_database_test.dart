@@ -269,40 +269,25 @@ void main() {
     expect(saved.tags['CUSTOM_TAG'], 'Valor');
   });
 
-  test('FTS4 se mantiene sincronizado al insertar, actualizar y eliminar', () async {
+  test('el índice de búsqueda se mantiene sincronizado al insertar, actualizar y eliminar', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [
       MusicTrack(uri: 'content://music/fts', title: 'Northern Lights',
           artist: 'Aurora', album: 'The Gods We Can Touch'),
     ]);
-    final db = await database.database;
-    var matches = await db.rawQuery(
-      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
-      ['"Aurora"*'],
-    );
-    expect(matches.single['total'], 1);
+    expect((await database.searchTracks('Aurora')).map((track) => track.uri),
+        ['content://music/fts']);
 
     await database.saveLibrary(const [
       MusicTrack(uri: 'content://music/fts', title: 'Southern Skies',
           artist: 'Aurora', album: 'The Gods We Can Touch'),
     ]);
-    matches = await db.rawQuery(
-      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
-      ['"Northern"*'],
-    );
-    expect(matches.single['total'], 0);
-    matches = await db.rawQuery(
-      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
-      ['"Southern"*'],
-    );
-    expect(matches.single['total'], 1);
+    expect(await database.searchTracks('Northern'), isEmpty);
+    expect((await database.searchTracks('Southern')).single.title,
+        'Southern Skies');
 
     await database.saveLibrary(const []);
-    matches = await db.rawQuery(
-      "SELECT COUNT(*) AS total FROM tracks_fts WHERE tracks_fts MATCH ?",
-      ['"Southern"*'],
-    );
-    expect(matches.single['total'], 0);
+    expect(await database.searchTracks('Southern'), isEmpty);
   });
 
   test('guarda tamaño, modificación, letra y generación de escaneo', () async {
