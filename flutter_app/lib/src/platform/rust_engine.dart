@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
@@ -127,4 +128,19 @@ class RustEngine {
       calloc.free(input);
     }
   }
+}
+
+
+/// Runs the native parser on a worker isolate. RustEngine's DynamicLibrary
+/// bindings are initialized inside that isolate; no native pointer crosses
+/// isolate boundaries.
+Future<Map<String, String>> extractFlacTagsInBackground(
+  Uint8List metadata,
+) {
+  if (metadata.isEmpty) return Future<Map<String, String>>.value({});
+  return Isolate.run<Map<String, String>>(() {
+    final engine = RustEngine.instance;
+    if (!engine.available) return <String, String>{};
+    return engine.extractFlacTags(metadata);
+  });
 }
