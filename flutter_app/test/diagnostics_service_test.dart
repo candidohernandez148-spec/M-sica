@@ -8,26 +8,36 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
 
-  test('persists playback start before running the native action', () async {
+  test('records playback start without blocking the native action', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    var startWasPersistedBeforeAction = false;
+    var actionStarted = false;
 
     await diagnostics.measure(
       'playQueue',
       () async {
-        final prefs = await SharedPreferences.getInstance();
-        final raw = prefs.getString('temporary_diagnostics_events_v1');
-        final events = jsonDecode(raw ?? '[]') as List<dynamic>;
-        startWasPersistedBeforeAction = events.any((event) =>
-            event is Map &&
-            event['event'] == 'started' &&
-            event['operation'] == 'playQueue');
+        actionStarted = true;
       },
       persistStart: true,
       startDetails: <String, Object?>{'trackCount': 399, 'format': 'flac'},
     );
 
-    expect(startWasPersistedBeforeAction, isTrue);
+    expect(actionStarted, isTrue);
+    final report = jsonDecode(await diagnostics.buildReport()) as Map<String, dynamic>;
+    final events = report['recentEvents'] as List<dynamic>;
+    expect(events.any((event) =>
+        event is Map &&
+        event['event'] == 'started' &&
+        event['operation'] == 'playQueue'), isTrue);
+  });
+
+  test('aggregates high-frequency playback diagnostics', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await diagnostics.measure('loadArtwork', () async {});
+    await diagnostics.measure('loadArtwork', () async {});
+    final report = jsonDecode(await diagnostics.buildReport()) as Map<String, dynamic>;
+    final counters = report['aggregatedOperations']['loadArtwork'] as Map<String, dynamic>;
+    expect(counters['calls'], 2);
+    expect(counters['completed'], 2);
   });
 
   test('builds a local report with operation timings and captured errors', () async {
