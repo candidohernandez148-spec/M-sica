@@ -156,7 +156,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         : filter == 'Favoritos' ? favoriteTracks
         : filter == 'Recientes' ? recentTracks
         : widget.tracks;
-    final libraryEmpty = widget.tracks.isEmpty && pagedTracks.isEmpty;
+    final libraryEmpty = widget.tracks.isEmpty && pagedTracks.isEmpty && !_loadingPage;
     return Column(children: [
       Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
