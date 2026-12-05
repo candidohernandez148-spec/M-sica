@@ -542,30 +542,40 @@ class LibraryDatabase {
       final albumArtist = (tags['albumArtist'] ?? '').trim();
       final album = (tags['album'] ?? '').trim();
       final genre = (tags['genre'] ?? '').trim();
-      final artistId = await _ensureArtist(
-        txn, artist.isEmpty ? (current['artist'] as String? ?? '') : artist,
-      );
-      final albumArtistId = await _ensureArtist(
-        txn,
-        albumArtist.isEmpty
-            ? (current['album_artist'] as String? ?? artist)
-            : albumArtist,
-      );
+      final resolvedArtist = artist.isEmpty
+          ? (current['artist'] as String? ?? '')
+          : artist;
+      final oldAlbumArtist = (current['album_artist'] as String? ?? '').trim();
+      final resolvedAlbumArtist = albumArtist.isNotEmpty
+          ? albumArtist
+          : oldAlbumArtist.isNotEmpty ? oldAlbumArtist : resolvedArtist;
+      final artistId = await _ensureArtist(txn, resolvedArtist);
+      final albumArtistId = await _ensureArtist(txn, resolvedAlbumArtist);
       final albumId = await _ensureAlbum(
         txn,
         album.isEmpty ? (current['album'] as String? ?? '') : album,
         albumArtistId,
-        (tags['year'] ?? (current['year'] as String? ?? '')),
+        tags['year'] ?? (current['year'] as String? ?? ''),
       );
       final genreId = await _ensureGenre(
         txn, genre.isEmpty ? (current['genre'] as String? ?? '') : genre,
       );
+      final mergedTags = <String, String>{};
+      try {
+        final decoded = jsonDecode(current['tags_json'] as String? ?? '{}');
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            mergedTags[entry.key.toString()] = entry.value.toString();
+          }
+        }
+      } catch (_) { }
+      mergedTags.addAll(tags);
       final values = <String, Object?>{
         'needs_rust': 0,
         'artist_id': artistId,
         'album_id': albumId,
         'genre_id': genreId,
-        'tags_json': jsonEncode(tags),
+        'tags_json': jsonEncode(mergedTags),
         'updated_at': DateTime.now().millisecondsSinceEpoch,
       };
       void setText(String key, String column) {
