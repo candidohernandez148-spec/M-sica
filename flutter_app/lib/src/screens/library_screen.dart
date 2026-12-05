@@ -470,42 +470,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
         icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
           color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
       if (playlistName != null)
-        SizedBox(
-          width: 96,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: widget.favorites.contains(track.uri)
-                    ? 'Quitar de favoritos'
-                    : 'Añadir a favoritos',
-                onPressed: () => widget.onFavorite(track),
-                icon: Icon(
-                  widget.favorites.contains(track.uri)
-                      ? Icons.favorite
-                      : Icons.favorite_border,
-                  color: widget.favorites.contains(track.uri)
-                      ? const Color(0xFFE58DA8)
-                      : null,
-                ),
-              ),
-              Builder(
-                builder: (buttonContext) => GestureDetector(
-                  key: ValueKey('playlist-track-menu-${track.uri}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _showPlaylistTrackMenu(
-                    buttonContext,
-                    track,
-                    playlistName,
-                  ),
-                  child: const SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Center(child: Icon(Icons.more_vert)),
-                  ),
-                ),
-              ),
-            ],
+        // Keep the playlist action inside ListTile's trailing constraints.
+        // A 96 px nested row overflows the trailing hit-test region on narrow
+        // layouts, so the menu is the only trailing control in playlist rows.
+        Builder(
+          builder: (buttonContext) => GestureDetector(
+            key: ValueKey('playlist-track-menu-${track.uri}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _showPlaylistTrackMenu(
+              buttonContext,
+              track,
+              playlistName,
+            ),
+            child: const SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(child: Icon(Icons.more_vert)),
+            ),
           ),
         )
       else if (widget.playlists.isNotEmpty || widget.onAddToQueue != null) PopupMenuButton<String>(
