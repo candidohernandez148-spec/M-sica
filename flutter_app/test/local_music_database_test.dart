@@ -20,6 +20,26 @@ void main() {
 
   tearDown(() => LocalMusicDatabase.instance.close());
 
+  test('aplica la configuración SQLite de conexión inspirada en Mornye', () async {
+    final db = await LocalMusicDatabase.instance.database;
+    final journalMode = await db.rawQuery('PRAGMA journal_mode');
+    final busyTimeout = await db.rawQuery('PRAGMA busy_timeout');
+    final synchronous = await db.rawQuery('PRAGMA synchronous');
+    final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
+    final recursiveTriggers = await db.rawQuery('PRAGMA recursive_triggers');
+    final tempStore = await db.rawQuery('PRAGMA temp_store');
+    final autoVacuum = await db.rawQuery('PRAGMA auto_vacuum');
+
+    expect(journalMode.single.values.single.toString().toLowerCase(), 'wal');
+    expect(busyTimeout.single.values.single, 5000);
+    expect(synchronous.single.values.single, 1);
+    expect(foreignKeys.single.values.single, 1);
+    expect(recursiveTriggers.single.values.single, 1);
+    expect(tempStore.single.values.single, 2);
+    expect(autoVacuum.single.values.single, 2);
+  });
+
+
 
   test('migra favoritos, recientes y listas una sola vez desde la base anterior', () async {
     final root = await getDatabasesPath();
