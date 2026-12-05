@@ -210,9 +210,12 @@ class MainActivity : FlutterActivity() {
                     } else scanMetadataExecutor.execute {
                         try {
                             val parsedUri = Uri.parse(uri)
-                            val metadata = if (!isSupportedAudioDocument(parsedUri, format)) {
-                                null
-                            } else when (format) {
+                            if (!isSupportedAudioDocument(parsedUri, format)) {
+                                throw java.io.FileNotFoundException(
+                                    "El documento SAF ya no está accesible o cambió de formato: $uri"
+                                )
+                            }
+                            val metadata = when (format) {
                                 "flac" -> readFlacMetadata(uri)
                                 "ogg", "opus" -> contentResolver.openInputStream(parsedUri)
                                     ?.use(ContainerCommentParser::readOggComments)
