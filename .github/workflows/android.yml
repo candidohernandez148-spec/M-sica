@@ -50,7 +50,19 @@ jobs:
           cargo install cargo-ndk --locked
       - name: Fetch official Media3 FFmpeg extension source
         run: |
-          git clone --depth 1 --branch 1.11.1 https://github.com/androidx/media.git media3
+          # Media3 1.11.1 is an annotated Git tag. Fetch its peeled commit
+          # explicitly so checkout never relies on --branch resolving a tag object.
+          MEDIA3_COMMIT="8c6678b657ede1e7883fc164ef73ed483c7796c3"
+          git init media3
+          git -C media3 remote add origin https://github.com/androidx/media.git
+          git -C media3 fetch --depth 1 origin "$MEDIA3_COMMIT"
+          git -C media3 checkout --detach FETCH_HEAD
+          ACTUAL_MEDIA3_COMMIT="$(git -C media3 rev-parse HEAD)"
+          if [[ "$ACTUAL_MEDIA3_COMMIT" != "$MEDIA3_COMMIT" ]]; then
+            echo "::error::Media3 commit inesperado: $ACTUAL_MEDIA3_COMMIT"
+            exit 1
+          fi
+          echo "Media3 1.11.1 fijado en $ACTUAL_MEDIA3_COMMIT"
           # Keep the included Media3 build-logic toolchain aligned with the host app.
           # Maven Central can rate-limit shared CI egress; use Google's public Central mirror first.
           sed -i '1i pluginManagement { repositories { maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal(); google() } }' media3/build-logic-settings/settings.gradle.kts
