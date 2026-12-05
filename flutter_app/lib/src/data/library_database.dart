@@ -520,6 +520,115 @@ class LibraryDatabase {
   }
 
 
+
+  /// Applies Rust tags only if the SAF file still matches the scanned version.
+  Future<bool> applyRustMetadata({
+    required String uri,
+    required int size,
+    required int lastModified,
+    required Map<String, String> tags,
+  }) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'tracks',
+        where: 'uri = ? AND size = ? AND last_modified = ? AND needs_rust = 1',
+        whereArgs: [uri, size, lastModified],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final current = rows.single;
+      final artist = (tags['artist'] ?? '').trim();
+      final albumArtist = (tags['albumArtist'] ?? '').trim();
+      final album = (tags['album'] ?? '').trim();
+      final genre = (tags['genre'] ?? '').trim();
+      final artistId = await _ensureArtist(
+        txn, artist.isEmpty ? (current['artist'] as String? ?? '') : artist,
+      );
+      final albumArtistId = await _ensureArtist(
+        txn,
+        albumArtist.isEmpty
+            ? (current['album_artist'] as String? ?? artist)
+            : albumArtist,
+      );
+      final albumId = await _ensureAlbum(
+        txn,
+        album.isEmpty ? (current['album'] as String? ?? '') : album,
+        albumArtistId,
+        (tags['year'] ?? current['year'] as String? ?? ''),
+      );
+      final genreId = await _ensureGenre(
+        txn, genre.isEmpty ? (current['genre'] as String? ?? '') : genre,
+      );
+      final values = <String, Object?>{
+        'needs_rust': 0,
+        'artist_id': artistId,
+        'album_id': albumId,
+        'genre_id': genreId,
+        'tags_json': jsonEncode(tags),
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      };
+      void setText(String key, String column) {
+        final value = tags[key]?.trim();
+        if (value != null && value.isNotEmpty) values[column] = value;
+      }
+      setText('title', 'title');
+      setText('artist', 'artist');
+      setText('album', 'album');
+      setText('albumArtist', 'album_artist');
+      setText('year', 'year');
+      setText('genre', 'genre');
+      setText('lyrics', 'lyrics');
+      setText('composer', 'composer');
+      setText('lyricist', 'lyricist');
+      setText('comment', 'comment');
+      setText('publisher', 'publisher');
+      setText('copyright', 'copyright');
+      setText('trackTotal', 'track_total');
+      setText('discNumber', 'disc_number');
+      setText('discTotal', 'disc_total');
+      setText('bpm', 'bpm');
+      setText('label', 'label');
+      setText('catalogNumber', 'catalog_number');
+      setText('barcode', 'barcode');
+      setText('isrc', 'isrc');
+      final trackNumber = int.tryParse(
+        (tags['trackNumber'] ?? '').split('/').first.trim(),
+      );
+      if (trackNumber != null) {
+        values['track_number'] = trackNumber;
+        values['track_no'] = trackNumber;
+      }
+      final discNumber = tags['discNumber'];
+      if (discNumber != null) {
+        values['disc_no'] = _leadingNumber(discNumber);
+      }
+      final lyrics = tags['lyrics']?.trim();
+      if (lyrics != null) values['has_lyrics'] = lyrics.isNotEmpty ? 1 : 0;
+      await txn.update(
+        'tracks',
+        values,
+        where: 'uri = ? AND size = ? AND last_modified = ? AND needs_rust = 1',
+        whereArgs: [uri, size, lastModified],
+      );
+      return true;
+    });
+  }
+
+  Future<void> markRustMetadataComplete({
+    required String uri,
+    required int size,
+    required int lastModified,
+  }) async {
+    final db = await database;
+    await db.update(
+      'tracks',
+      {'needs_rust': 0},
+      where: 'uri = ? AND size = ? AND last_modified = ? AND needs_rust = 1',
+      whereArgs: [uri, size, lastModified],
+    );
+  }
+
   /// Returns a stable, bounded page for the library list.
   Future<List<MusicTrack>> getTracksPage({
     int offset = 0,
