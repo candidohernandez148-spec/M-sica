@@ -27,12 +27,24 @@ void main() {
       p.join(root, 'musica_library.db'),
       version: 1,
       onCreate: (db, _) async {
+        await db.execute('CREATE TABLE tracks(uri TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT \'\', album TEXT NOT NULL DEFAULT \'\', format TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, last_modified INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, scan_gen INTEGER NOT NULL DEFAULT 0)');
         await db.execute('CREATE TABLE favorites(uri TEXT PRIMARY KEY)');
         await db.execute('CREATE TABLE recent_tracks(uri TEXT PRIMARY KEY, played_at INTEGER NOT NULL)');
         await db.execute('CREATE TABLE playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL)');
         await db.execute('CREATE TABLE playlist_tracks(playlist_id INTEGER NOT NULL, position INTEGER NOT NULL, uri TEXT NOT NULL, PRIMARY KEY(playlist_id, position))');
       },
     );
+    await legacy.insert('tracks', {
+      'uri': 'content://music/cached-track',
+      'title': 'Cached track',
+      'artist': 'Artist',
+      'album': 'Album',
+      'format': 'flac',
+      'size': 9876,
+      'last_modified': 123,
+      'updated_at': 456,
+      'scan_gen': 1,
+    });
     await legacy.insert('favorites', {'uri': 'content://music/favorite'});
     await legacy.insert('recent_tracks', {'uri': 'content://music/recent', 'played_at': 1234});
     await legacy.insert('playlists', {'id': 7, 'name': 'Mi lista', 'created_at': 1200});
@@ -42,6 +54,7 @@ void main() {
     await legacy.close();
 
     final database = LocalMusicDatabase.instance;
+    expect((await database.loadLibrary()).single.title, 'Cached track');
     expect(await database.loadFavorites(), {'content://music/favorite'});
     expect(await database.loadRecents(), ['content://music/recent']);
     expect(await database.loadPlaylists(), {
