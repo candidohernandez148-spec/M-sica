@@ -107,7 +107,6 @@ class NativeBridge {
 
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
-      final database = await LibraryDatabase.instance.database;
       scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
 
       // SQLite is the startup source of truth; SAF only reports what changed.
@@ -294,24 +293,28 @@ class NativeBridge {
       final rows = pending.skip(offset).take(3).toList(growable: false);
       final reads = await Future.wait(rows.map((row) async {
         try {
-          return await readRustMetadata(
-            row['uri']! as String,
-            row['format']! as String,
+          return (
+            succeeded: true,
+            bytes: await readRustMetadata(
+              row['uri']! as String,
+              row['format']! as String,
+            ),
           );
         } catch (error, stack) {
           DiagnosticsService.instance.captureError(
             error, stack, source: 'rust_metadata_read',
           );
-          return null;
+          return (succeeded: false, bytes: null);
         }
       }));
 
       final parseRows = <Map<String, Object?>>[];
       final blocks = <Uint8List>[];
       for (var index = 0; index < rows.length; index++) {
-        final bytes = reads[index];
-        if (bytes == null) continue; // transient SAF failure: keep pending
-        if (bytes.isEmpty) {
+        final read = reads[index];
+        if (!read.succeeded) continue; // transient SAF failure: keep pending
+        final bytes = read.bytes;
+        if (bytes == null || bytes.isEmpty) {
           await LibraryDatabase.instance.markRustMetadataComplete(
             uri: rows[index]['uri']! as String,
             size: _asInt(rows[index]['size']),
