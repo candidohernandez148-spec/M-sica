@@ -156,8 +156,8 @@ void main() {
         removedUri = item.uri;
       },
     ))));
-    await tester.tap(find.text('Mi lista'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(ExpansionTile).first);
+    await tester.pumpAndSettle();
 
     await tester.drag(
       find.byKey(const ValueKey('library-add-Mi lista-content://track/swipe-remove')),
@@ -183,8 +183,8 @@ void main() {
       onAddToQueue: (item) => queuedUri = item.uri,
       onRemoveFromPlaylist: (_, __) {},
     ))));
-    await tester.tap(find.text('Mi lista'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(ExpansionTile).first);
+    await tester.pumpAndSettle();
 
     final dismissible = find.byKey(
       const ValueKey('library-add-Mi lista-content://track/swipe-queue'),
@@ -209,8 +209,8 @@ void main() {
       onPlayPlaylist: (_) {}, onLoadArtwork: (_) async => null,
       onMoveInPlaylist: (_, track, direction) { movedUri = track.uri; offset = direction; },
     ))));
-    await tester.tap(find.text('Mi lista'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(ExpansionTile).first);
+    await tester.pumpAndSettle();
     final trackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/first'));
     await tester.ensureVisible(trackMenu);
     await tester.tap(trackMenu);
@@ -231,8 +231,8 @@ void main() {
       onPlayPlaylist: (_) {}, onLoadArtwork: (_) async => null,
       onRemoveFromPlaylist: (_, item) => removedUri = item.uri,
     ))));
-    await tester.tap(find.text('Mi lista'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(ExpansionTile).first);
+    await tester.pumpAndSettle();
     final trackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/remove'));
     await tester.ensureVisible(trackMenu);
     await tester.tap(trackMenu);
