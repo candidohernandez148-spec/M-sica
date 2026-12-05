@@ -174,6 +174,9 @@ class NativeBridge {
           'readMetadataBatch',
           {'uris': batchFiles.map((file) => file['uri']).toList(growable: false)},
         );
+        if (metadataRows == null && batchFiles.isNotEmpty) {
+          throw StateError('Kotlin no devolvió los metadatos del lote solicitado.');
+        }
         final metadataByUri = <String, Map<Object?, Object?>>{
           for (final row in metadataRows ?? const <Map>[])
             if (row['uri'] is String)
