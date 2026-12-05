@@ -506,9 +506,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
                 const SizedBox(width: 8),
                 Padding(
-                  // Keep the complete button comfortably inside the ExpansionTile
-                  // child viewport; its trailing edge was outside the hit-test box.
-                  padding: const EdgeInsetsDirectional.only(end: 40),
+                  // The playlist child row can extend past the ExpansionTile
+                  // viewport on narrow layouts. Keep the full tap target inside
+                  // the viewport so the parent ListTile cannot steal the pointer.
+                  padding: const EdgeInsetsDirectional.only(end: 80),
                   child: Builder(
                     builder: (buttonContext) => IconButton(
                       key: ValueKey('playlist-track-menu-${track.uri}'),
