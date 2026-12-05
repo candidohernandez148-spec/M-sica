@@ -8,7 +8,14 @@ pluginManagement {
     }
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
     includeBuild("../media3/build-logic-settings")
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        // Maven Central may rate-limit shared GitHub Actions egress IPs.
+        // Google's public mirror serves Central artifacts and is tried first.
+        maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 plugins {
     id("gradlebuild.media3-settings-logic")
