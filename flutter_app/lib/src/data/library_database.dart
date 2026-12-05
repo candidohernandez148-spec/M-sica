@@ -268,12 +268,17 @@ class LibraryDatabase {
     Database database,
     String table,
   ) async {
-    try {
-      return await database.query(table);
-    } on DatabaseException {
-      // Older installs may not have created every optional collection table.
-      return <Map<String, Object?>>[];
-    }
+    final found = await database.query(
+      'sqlite_master',
+      columns: ['name'],
+      where: 'type = ? AND name = ?',
+      whereArgs: ['table', table],
+      limit: 1,
+    );
+    if (found.isEmpty) return <Map<String, Object?>>[];
+    // If a table exists but cannot be read, abort migration without setting
+    // the completion marker so the user's data is never silently skipped.
+    return database.query(table);
   }
 
   /// Closes the connection. Also allows tests to isolate database state.
