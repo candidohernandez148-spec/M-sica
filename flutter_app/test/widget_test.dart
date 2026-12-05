@@ -187,7 +187,13 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final firstTrackMenu = find.byIcon(Icons.more_vert).first;
+    final firstTrackMenu = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is PopupMenuButton<String> &&
+            widget.tooltip == 'Opciones de canción en lista',
+      ).first,
+      matching: find.byIcon(Icons.more_vert),
+    );
     await tester.ensureVisible(firstTrackMenu);
     await tester.tap(firstTrackMenu);
     await tester.pump(const Duration(milliseconds: 300));
@@ -209,7 +215,13 @@ void main() {
     ))));
     await tester.tap(find.text('Mi lista'));
     await tester.pump(const Duration(milliseconds: 300));
-    final trackMenu = find.byIcon(Icons.more_vert);
+    final trackMenu = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is PopupMenuButton<String> &&
+            widget.tooltip == 'Opciones de canción en lista',
+      ),
+      matching: find.byIcon(Icons.more_vert),
+    );
     await tester.ensureVisible(trackMenu);
     await tester.tap(trackMenu);
     await tester.pump(const Duration(milliseconds: 300));
@@ -372,8 +384,11 @@ void main() {
         );
 
         finishPlay.complete();
-        for (var frame = 0; frame < 6; frame++) {
-          await tester.pump(const Duration(milliseconds: 80));
+        // Completing the native MethodChannel mock resumes real asynchronous
+        // work (including the SQLite recent-track write). Drain that I/O while
+        // advancing widget frames before asserting the confirmed player state.
+        for (var frame = 0; frame < 12; frame++) {
+          await _pumpWithStartupIo(tester, const Duration(milliseconds: 80));
         }
         expect(find.byTooltip('Pausar'), findsOneWidget,
             reason: 'El control de pausa aparece al confirmarse la orden nativa.');
@@ -398,6 +413,11 @@ void main() {
       'album': 'Álbum local',
       'durationMs': 180000,
       'format': 'flac',
+      // Match the SAF stat signature below so this test exercises the
+      // unchanged-file reconciliation path rather than an unmocked metadata
+      // batch read.
+      'sizeBytes': 1024,
+      'lastModifiedMs': 1,
     };
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_nativeChannel, (call) async {
@@ -449,18 +469,35 @@ void main() {
       for (var frame = 0;
           frame < 20 && find.text('Canción en caché').evaluate().isEmpty;
           frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
+        await _pumpWithStartupIo(tester, const Duration(milliseconds: 50));
       }
       expect(find.text('Canción en caché'), findsOneWidget);
       expect(pendingSnapshot.isCompleted, isFalse,
           reason: 'La biblioteca en caché debe mostrarse sin esperar la sesión.');
 
+      // The scan itself must also finish while playback restoration remains
+      // deliberately unresolved. This prevents teardown from closing SQLite
+      // underneath a live reconciliation transaction.
+      for (var frame = 0;
+          frame < 40 &&
+              NativeBridge.scanState.value.phase != LibraryScanPhase.completed &&
+              NativeBridge.scanState.value.phase != LibraryScanPhase.failed;
+          frame++) {
+        await _pumpWithStartupIo(tester);
+      }
+      expect(NativeBridge.scanState.value.phase, LibraryScanPhase.completed,
+          reason: 'El escaneo incremental debe finalizar sin esperar playbackSnapshot.');
+      expect(pendingSnapshot.isCompleted, isFalse);
+
     } finally {
       if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(null);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      // syncPlaybackSnapshot records a debounced diagnostics event. Advance
-      // fake time after disposal so its coalesced persistence timer can fire.
+      // Drain async playback/diagnostics cleanup before the shared database
+      // connection is closed by tearDown.
+      for (var frame = 0; frame < 4; frame++) {
+        await _pumpWithStartupIo(tester);
+      }
       await tester.pump(const Duration(milliseconds: 300));
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
