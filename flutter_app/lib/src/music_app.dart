@@ -209,6 +209,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   int repeatMode = 0;
   int _refreshGeneration = 0;
   bool _firstLibraryContentRecorded = false;
+  bool startupStorageReady = false;
   final Stopwatch _appStartupWatch = Stopwatch()..start();
   @override void initState() {
     super.initState();
@@ -239,10 +240,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         );
       },
     );
-    loadFavorites();
-    loadPlaylists();
-    loadRecent();
-    initializeMediaAccess();
+    unawaited(initializeStartup());
     playbackSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => syncPlaybackSnapshot());
     positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final current = playing;
@@ -371,10 +369,91 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     playbackRevision.value++;
     await NativeBridge.saveFavorites(next);
   }
-  Future<void> initializeMediaAccess() async {
-    // No se solicita acceso global: la biblioteca usa exclusivamente el permiso
-    // persistente concedido por el usuario al elegir su carpeta mediante SAF.
-    if (mounted) await refresh();
+  Future<void> initializeStartup() async {
+    // Resolve SAF permissions first, but do not start the scan until the
+    // local startup reads have completed. This keeps SQLite's single
+    // connection from being contended by several independent startup queries.
+    final folderFuture = _resolveSelectedFolder();
+    try {
+      final savedFavorites = await NativeBridge.loadFavorites();
+      if (!mounted) return;
+      setState(() => favorites = savedFavorites);
+
+      final savedPlaylists = await NativeBridge.loadPlaylists();
+      if (!mounted) return;
+      setState(() => playlists = savedPlaylists);
+
+      final savedRecent = await NativeBridge.loadRecentUris();
+      if (!mounted) return;
+      setState(() => recentUris = savedRecent);
+
+      final cached = await LibraryDatabase.instance.loadLibrary();
+      if (!mounted) return;
+      setState(() {
+        tracks = cached;
+        loading = false;
+      });
+      if (!_firstLibraryContentRecorded && cached.isNotEmpty) {
+        _firstLibraryContentRecorded = true;
+        if (_appStartupWatch.isRunning) _appStartupWatch.stop();
+        DiagnosticsService.instance.record(
+          'completed',
+          operation: 'firstLibraryContentVisible',
+          durationMs: _appStartupWatch.elapsedMilliseconds,
+          details: <String, Object?>{'source': 'sqlite', 'trackCount': cached.length},
+        );
+      }
+
+      // Playback restoration remains independent: SAF scanning begins even
+      // if the native MediaSession snapshot is slow or temporarily unavailable.
+      unawaited(syncPlaybackSnapshot());
+      final hasSelectedFolder = await folderFuture;
+      if (!mounted) return;
+      if (hasSelectedFolder) {
+        unawaited(scanLibraryIncrementally());
+      } else {
+        setState(() => startupStorageReady = true);
+      }
+    } catch (error, stack) {
+      if (mounted) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'initialize_startup',
+        );
+        setState(() {
+          loading = false;
+          startupStorageReady = true;
+        });
+      }
+    }
+  }
+
+  Future<bool> _resolveSelectedFolder() async {
+    try {
+      final folder = await NativeBridge.hasFolder();
+      if (!mounted) return false;
+      if (!folder) {
+        setState(() {
+          hasFolder = false;
+          folderName = 'Sin carpeta seleccionada';
+          scanningLibrary = false;
+        });
+        return false;
+      }
+      final folderDetails = await NativeBridge.folderInfo();
+      if (!mounted) return false;
+      setState(() {
+        hasFolder = true;
+        folderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
+      });
+      return true;
+    } catch (error, stack) {
+      if (mounted) {
+        DiagnosticsService.instance.captureError(
+          error, stack, source: 'resolve_selected_folder',
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> refresh({bool forceScan = false}) async {
@@ -505,7 +584,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       } while (scanRequestedAgain && mounted);
     } finally {
       scanningLibrary = false;
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {
+          startupStorageReady = true;
+        });
+      }
     }
   }
 
@@ -1068,7 +1151,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final tracksByUri = <String, MusicTrack>{for (final track in tracks) track.uri: track};
     final recentTracks = recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
     final pages = <Widget>[
-      HomeScreen(tracks: tracks, recentTracks: recentTracks, scanningLibrary: scanningLibrary, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
+      HomeScreen(tracks: tracks, recentTracks: recentTracks, scanningLibrary: scanningLibrary, collectionsReady: startupStorageReady, onPlay: play, onPlayQueue: (queue, index) => unawaited(playItems(queue, index)), onLibrary: () => setState(() => tab = 2), onShortcut: openLibraryShortcut, onOpenCollection: openHomeCollection, onLoadArtwork: loadArtwork),
       SearchScreen(
         tracks: tracks, favoritesCount: favorites.length, onPlay: play,
         onPlayQueue: (queue, index) => unawaited(playItems(queue, index)),
@@ -1131,7 +1214,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                         }
                       });
                     },
-                    child: IndexedStack(index: tab, children: pages),
+                    child: IndexedStack(index: tab, children: pages.take(tab + 1).toList(growable: false)),
                   ),
                 ),
               ]),
