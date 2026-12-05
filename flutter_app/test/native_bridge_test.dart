@@ -12,6 +12,15 @@ import 'package:musica/src/platform/rust_engine.dart';
 
 const _channel = MethodChannel('com.musicaplayer/native');
 
+Future<List<MusicTrack>> _scanWithTimeout() => NativeBridge.scan().timeout(
+  const Duration(seconds: 10),
+  onTimeout: () => throw TimeoutException(
+    'NativeBridge.scan() no terminó en 10 s. Revisa listAudioFiles, '
+    'readMetadataBatch y la persistencia SQLite; el enriquecimiento Rust '
+    'debe continuar en segundo plano.',
+  ),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -127,16 +136,18 @@ void main() {
       return null;
     });
 
-    final first = await NativeBridge.scan();
+    final first = await _scanWithTimeout();
     expect(first.single.title, 'Incremental');
+    expect(first.single.needsRust, isTrue,
+        reason: 'scan() devuelve la pista antes de completar el enriquecimiento Rust.');
     expect(metadataCalls, 1);
 
-    final second = await NativeBridge.scan();
+    final second = await _scanWithTimeout();
     expect(second.single.uri, first.single.uri);
     expect(metadataCalls, 1, reason: 'Un archivo sin cambios no vuelve a leer metadatos');
 
     returnEmpty = true;
-    await expectLater(NativeBridge.scan(), throwsA(isA<StateError>()));
+    await expectLater(_scanWithTimeout(), throwsA(isA<StateError>()));
     expect(
       (await LocalMusicDatabase.instance.loadLibrary()).single.uri,
       'content://music/incremental.flac',
