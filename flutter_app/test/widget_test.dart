@@ -307,7 +307,7 @@ void main() {
 
       // Media3 is intentionally still pending here. The Flutter mini player
       // must already expose the selected track and its playback controls.
-      expect(find.byTooltip('Pausar'), findsOneWidget);
+      expect(find.byTooltip('Iniciando'), findsOneWidget);
       expect(find.text('Canción de prueba'), findsWidgets);
       expect(tester.takeException(), isNull,
           reason: 'El minirreproductor debe caber en una pantalla compacta.');
@@ -347,6 +347,8 @@ void main() {
       for (var frame = 0; frame < 6; frame++) {
         await tester.pump(const Duration(milliseconds: 80));
       }
+      expect(find.byTooltip('Pausar'), findsOneWidget,
+          reason: 'El control de pausa aparece al confirmarse la orden nativa.');
     } finally {
       if (!finishPlay.isCompleted) finishPlay.complete();
       await tester.pumpWidget(const SizedBox.shrink());
