@@ -92,7 +92,10 @@ class MainActivity : FlutterActivity() {
             engine.dartExecutor.binaryMessenger,
             "com.musicaplayer/playback_events"
         ).setStreamHandler(object : EventChannel.StreamHandler {
+            private var activeSink: EventChannel.EventSink? = null
+
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                activeSink = events
                 PlaybackEvents.attach(
                     events,
                     readPlaybackSnapshot()?.plus("type" to "snapshot")
@@ -100,7 +103,8 @@ class MainActivity : FlutterActivity() {
             }
 
             override fun onCancel(arguments: Any?) {
-                PlaybackEvents.detach(events)
+                activeSink?.let(PlaybackEvents::detach)
+                activeSink = null
             }
         })
 
