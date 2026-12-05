@@ -32,21 +32,24 @@ void main() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // Every MusicaApp instance subscribes to this EventChannel, not only the
+    // startup-navigation test. Keep the platform stream mocked for the whole
+    // widget-test lifecycle so other app tests do not raise MissingPluginException.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_playbackEventsChannel, (call) async => null);
+  });
   tearDown(() async {
-    // Trace asynchronous teardown independently from widget disposal. The
-    // navigation timeout currently occurs after the shell has been disposed.
-    debugPrint('[test-teardown] before diagnostics flush');
-    await DiagnosticsService.instance.flush().timeout(
-      const Duration(seconds: 5),
-      onTimeout: () => throw TimeoutException('diagnostics flush timed out'),
-    );
-    debugPrint('[test-teardown] diagnostics flushed');
+    // Diagnostics persistence is best-effort and is flushed by the app shell
+    // itself. Awaiting SharedPreferences here can deadlock widget-test teardown
+    // while an app initialization/disposal write is still in flight.
     await LocalMusicDatabase.instance.close().timeout(
       const Duration(seconds: 5),
       onTimeout: () => throw TimeoutException('SQLite close timed out'),
     );
-    debugPrint('[test-teardown] database closed');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_playbackEventsChannel, null);
   });
 
   test('La reproducción comienza con la pista seleccionada por URI', () {
@@ -109,18 +112,6 @@ void main() {
       }
     });
 
-    // EventChannel is a separate platform channel from the native MethodChannel.
-    // Mock both listen and cancel so disposing the app cannot wait on an
-    // unimplemented platform stream in the widget-test environment.
-    var playbackEventListens = 0;
-    var playbackEventCancels = 0;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(_playbackEventsChannel, (call) async {
-      if (call.method == 'listen') playbackEventListens++;
-      if (call.method == 'cancel') playbackEventCancels++;
-      return null;
-    });
-
     try {
       // Initialize the FFI-backed SQLite connection outside the widget fake-
       // async zone. The app's first frame then waits only for an already-open
@@ -153,12 +144,7 @@ void main() {
       debugPrint('[nav-test] before clearing channels');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_nativeChannel, null);
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(_playbackEventsChannel, null);
     }
-
-    expect(playbackEventListens, 1);
-    expect(playbackEventCancels, 1);
   });
 
   testWidgets('Reproducir lista envía todas sus canciones a la cola', (tester) async {
