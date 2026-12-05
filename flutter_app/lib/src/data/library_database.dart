@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:sqflite/sqflite.dart';
+import 'library_database_runtime.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
 import '../models/track.dart';
@@ -41,13 +42,10 @@ class LibraryDatabase {
       final db = await openDatabase(
       databasePath,
       version: 5,
-      onConfigure: (db) async {
-        if (!_useInMemoryDatabaseForTesting) {
-          await db.rawQuery('PRAGMA journal_mode = WAL');
-        }
-        await db.execute('PRAGMA foreign_keys = ON');
-        await db.execute('PRAGMA recursive_triggers = ON');
-      },
+      onConfigure: (db) => configureLibraryDatabase(
+        db,
+        inMemory: _useInMemoryDatabaseForTesting,
+      ),
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
         await db.execute('''
