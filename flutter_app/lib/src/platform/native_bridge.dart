@@ -109,10 +109,10 @@ class NativeBridge {
 
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
-      // Serialize catalog reconciliation against Rust tag writes so a scan
-      // cannot overwrite metadata produced from a stale in-memory snapshot.
+      // Let SAF enumeration start immediately, even when Rust is still
+      // enriching metadata left pending by the previous launch. The scan waits
+      // for that work only before committing its SQLite snapshot.
       final activeRustWork = _rustEnrichmentFuture;
-      if (activeRustWork != null) await activeRustWork;
       scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
 
       // SQLite is the startup source of truth; SAF only reports what changed.
@@ -253,6 +253,29 @@ class NativeBridge {
           };
           completeTracks[uri] = MusicTrack.fromMap(row);
           processed++;
+        }
+      }
+
+      if (activeRustWork != null) {
+        await activeRustWork;
+        // Rust enrichment updates embedded tags in SQLite. Refresh only rows
+        // whose file signature was unchanged during this scan, so the newer
+        // tags are not overwritten by the earlier in-memory snapshot.
+        final enrichedByUri = <String, MusicTrack>{
+          for (final track in await LibraryDatabase.instance.loadLibrary())
+            track.uri: track,
+        };
+        for (final entry in completeTracks.entries.toList(growable: false)) {
+          final previous = knownByUri[entry.key];
+          final enriched = enrichedByUri[entry.key];
+          if (previous != null &&
+              previous.needsRust &&
+              enriched != null &&
+              !enriched.needsRust &&
+              previous.sizeBytes == entry.value.sizeBytes &&
+              previous.lastModifiedMs == entry.value.lastModifiedMs) {
+            completeTracks[entry.key] = enriched;
+          }
         }
       }
 
