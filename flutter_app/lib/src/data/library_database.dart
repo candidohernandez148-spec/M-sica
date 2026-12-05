@@ -9,6 +9,18 @@ import '../models/track.dart';
 class LibraryDatabase {
   LibraryDatabase._();
   static final LibraryDatabase instance = LibraryDatabase._();
+
+  // Widget tests use an isolated in-memory database so startup tests do not
+  // depend on host filesystem paths or legacy on-disk migration state.
+  static bool _useInMemoryDatabaseForTesting = false;
+
+  static void useInMemoryDatabaseForTesting() {
+    if (instance._database != null || instance._openingDatabase != null) {
+      throw StateError('Configure the test database before opening it.');
+    }
+    _useInMemoryDatabaseForTesting = true;
+  }
+
   Database? _database;
   Future<Database>? _openingDatabase;
 
@@ -24,9 +36,10 @@ class LibraryDatabase {
 
   Future<Database> _openDatabase() async {
     try {
-      final root = await getDatabasesPath();
+      final root = _useInMemoryDatabaseForTesting ? null : await getDatabasesPath();
+      final databasePath = root == null ? ':memory:' : p.join(root, 'library.db');
       final db = await openDatabase(
-      p.join(root, 'library.db'),
+      databasePath,
       version: 5,
       onConfigure: (db) async {
         await db.rawQuery('PRAGMA journal_mode = WAL');
@@ -133,7 +146,11 @@ class LibraryDatabase {
         }
       },
     );
-      await _migrateLegacyCollections(db, p.join(root, 'musica_library.db'));
+      // Legacy data migration is intentionally bypassed for isolated widget
+      // tests; production always retains the on-disk migration path.
+      if (root != null) {
+        await _migrateLegacyCollections(db, p.join(root, 'musica_library.db'));
+      }
       _database = db;
       return db;
     } finally {
