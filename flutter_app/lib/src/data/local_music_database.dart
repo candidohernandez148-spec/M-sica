@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
 import '../models/track.dart';
+import 'sqlite_database_configuration.dart';
 
 /// SQLite persistence owned by Flutter. Android SAF URIs remain the stable
 /// identifiers; audio files themselves are never copied into the database.
@@ -27,7 +28,7 @@ class LocalMusicDatabase {
       final db = await openDatabase(
       p.join(root, 'musica_library.db'),
       version: 3,
-      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
+      onConfigure: (db) => SqliteDatabaseConfiguration.configure(db),
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
         await db.execute('''
