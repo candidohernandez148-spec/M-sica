@@ -48,8 +48,11 @@ class ObjectBoxCatalog {
   ObjectBoxArtist _findOrCreateArtist(String name) {
     final query = _artists.query(ObjectBoxArtist_.name.equals(name)).build();
     try {
-      return query.findFirst() ?? ObjectBoxArtist(name: name)
-        ..id = _artists.put(ObjectBoxArtist(name: name));
+      final existing = query.findFirst();
+      if (existing != null) return existing;
+      final artist = ObjectBoxArtist(name: name);
+      _artists.put(artist);
+      return artist;
     } finally {
       query.close();
     }
@@ -58,8 +61,11 @@ class ObjectBoxCatalog {
   ObjectBoxAlbum _findOrCreateAlbum(String name) {
     final query = _albums.query(ObjectBoxAlbum_.name.equals(name)).build();
     try {
-      return query.findFirst() ?? ObjectBoxAlbum(name: name)
-        ..id = _albums.put(ObjectBoxAlbum(name: name));
+      final existing = query.findFirst();
+      if (existing != null) return existing;
+      final album = ObjectBoxAlbum(name: name);
+      _albums.put(album);
+      return album;
     } finally {
       query.close();
     }

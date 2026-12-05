@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musica/src/data/objectbox_experiment/objectbox_catalog.dart';
-import 'package:musica/src/data/objectbox_experiment/objectbox_entities.dart';
 
 void main() {
   late Directory directory;
@@ -66,7 +65,8 @@ void main() {
     expect(catalog.favorites(), hasLength(1));
   });
 
-  test('acepta un catálogo de 500 canciones sin perder registros', () {
+  test('carga 500 canciones y registra tiempos de escritura y búsqueda', () {
+    final writeTimer = Stopwatch()..start();
     for (var index = 0; index < 500; index++) {
       catalog.putTrack(
         uri: 'content://sdcard/Music/track-$index.flac',
@@ -75,9 +75,20 @@ void main() {
         album: 'Álbum ${index % 20}',
       );
     }
+    writeTimer.stop();
+
+    final searchTimer = Stopwatch()..start();
+    final results = catalog.search('Pista 49');
+    searchTimer.stop();
 
     expect(catalog.trackCount, 500);
-    expect(catalog.search('Pista 49'), isNotEmpty);
+    expect(results, isNotEmpty);
     expect(catalog.tracksForAlbum('Álbum 3'), hasLength(25));
+    // The durations are emitted in CI logs for later comparison with the
+    // equivalent SQLite workload; no machine-specific speed threshold is used.
+    // ignore: avoid_print
+    print('OBJECTBOX_BENCHMARK tracks=500 '
+        'write_ms=${writeTimer.elapsedMilliseconds} '
+        'search_ms=${searchTimer.elapsedMilliseconds}');
   });
 }
