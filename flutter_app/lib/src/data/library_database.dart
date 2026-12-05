@@ -555,7 +555,7 @@ class LibraryDatabase {
         txn,
         album.isEmpty ? (current['album'] as String? ?? '') : album,
         albumArtistId,
-        (tags['year'] ?? current['year'] as String? ?? ''),
+        (tags['year'] ?? (current['year'] as String? ?? '')),
       );
       final genreId = await _ensureGenre(
         txn, genre.isEmpty ? (current['genre'] as String? ?? '') : genre,
