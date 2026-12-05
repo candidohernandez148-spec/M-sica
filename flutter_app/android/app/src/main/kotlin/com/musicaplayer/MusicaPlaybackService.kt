@@ -58,8 +58,8 @@ object PlaybackEvents {
         }
     }
 
-    fun detachCurrent() {
-        sink = null
+    fun detach(eventSink: EventChannel.EventSink) {
+        if (sink === eventSink) sink = null
     }
 
     fun emit(data: Map<String, Any?>) {
