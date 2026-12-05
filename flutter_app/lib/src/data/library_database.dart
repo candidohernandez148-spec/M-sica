@@ -42,7 +42,9 @@ class LibraryDatabase {
       databasePath,
       version: 5,
       onConfigure: (db) async {
-        await db.rawQuery('PRAGMA journal_mode = WAL');
+        if (!_useInMemoryDatabaseForTesting) {
+          await db.rawQuery('PRAGMA journal_mode = WAL');
+        }
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA recursive_triggers = ON');
       },
