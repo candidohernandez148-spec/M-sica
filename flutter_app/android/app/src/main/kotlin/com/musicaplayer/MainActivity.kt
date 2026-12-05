@@ -21,6 +21,7 @@ import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.EventChannel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -87,6 +88,22 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        EventChannel(
+            engine.dartExecutor.binaryMessenger,
+            "com.musicaplayer/playback_events"
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                PlaybackEvents.attach(
+                    events,
+                    readPlaybackSnapshot()?.plus("type" to "snapshot")
+                )
+            }
+
+            override fun onCancel(arguments: Any?) {
+                PlaybackEvents.detachCurrent()
+            }
+        })
+
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.musicaplayer/native").setMethodCallHandler { call, result ->
             when (call.method) {
                 "chooseFolder" -> chooseFolder(result)
@@ -117,15 +134,22 @@ class MainActivity : FlutterActivity() {
                     ) {
                         result.success(null)
                     } else scanExecutor.execute {
-                        val metadata = when (format) {
-                            "flac" -> readFlacMetadata(uri)
-                            "ogg", "opus" -> contentResolver.openInputStream(Uri.parse(uri))
-                                ?.use(ContainerCommentParser::readOggComments)
-                            "wav" -> contentResolver.openInputStream(Uri.parse(uri))
-                                ?.use(ContainerCommentParser::readWavInfo)
-                            else -> null
+                        try {
+                            val metadata = when (format) {
+                                "flac" -> readFlacMetadata(uri)
+                                "ogg", "opus" -> contentResolver.openInputStream(Uri.parse(uri))
+                                    ?.use(ContainerCommentParser::readOggComments)
+                                "wav" -> contentResolver.openInputStream(Uri.parse(uri))
+                                    ?.use(ContainerCommentParser::readWavInfo)
+                                else -> null
+                            }
+                            runOnUiThread { result.success(metadata) }
+                        } catch (error: Exception) {
+                            recordNativeDiagnostic("readRustMetadata", error)
+                            runOnUiThread {
+                                result.error("metadata_read_failed", error.message, null)
+                            }
                         }
-                        runOnUiThread { result.success(metadata) }
                     }
                 }
                 "readFlacMetadata" -> {
