@@ -431,13 +431,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       });
       unawaited(NativeBridge.resumeRustEnrichment());
 
-      // Reconcile in the background when a cached snapshot exists. On the
-      // first install, await the initial scan while the UI remains responsive.
-      if (cached.isNotEmpty && !forceScan) {
-        unawaited(scanLibraryIncrementally());
-        return;
-      }
-      await scanLibraryIncrementally();
+      // Always reconcile asynchronously. An empty first-run database is
+      // also a valid UI state while SAF discovers the selected folder.
+      unawaited(scanLibraryIncrementally());
     } catch (error, stack) {
       if (generation == _refreshGeneration) {
         DiagnosticsService.instance.captureError(error, stack, source: 'refresh_library');
