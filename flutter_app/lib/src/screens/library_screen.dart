@@ -387,6 +387,77 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
+  Future<void> _showPlaylistTrackMenu(
+    BuildContext buttonContext,
+    MusicTrack track,
+    String playlistName,
+  ) async {
+    final button = buttonContext.findRenderObject()! as RenderBox;
+    final overlay = Overlay.of(buttonContext).context.findRenderObject()! as RenderBox;
+    final topLeft = button.localToGlobal(Offset.zero, ancestor: overlay);
+    final position = RelativeRect.fromRect(
+      topLeft & button.size,
+      Offset.zero & overlay.size,
+    );
+    final uris = widget.playlists[playlistName] ?? const <String>[];
+    final trackPosition = uris.indexOf(track.uri);
+    final action = await showMenu<String>(
+      context: buttonContext,
+      position: position,
+      items: [
+        if (widget.onAddToQueue != null)
+          const PopupMenuItem(
+            value: 'queue',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.queue_music),
+              title: Text('Añadir a la cola'),
+            ),
+          ),
+        if (trackPosition > 0)
+          const PopupMenuItem(
+            value: 'up',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.arrow_upward),
+              title: Text('Mover arriba'),
+            ),
+          ),
+        if (trackPosition >= 0 && trackPosition < uris.length - 1)
+          const PopupMenuItem(
+            value: 'down',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.arrow_downward),
+              title: Text('Mover abajo'),
+            ),
+          ),
+        const PopupMenuItem(
+          value: 'remove',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.playlist_remove),
+            title: Text('Quitar de esta lista'),
+          ),
+        ),
+        ...widget.playlists.keys
+            .where((name) => name != playlistName)
+            .map((name) => PopupMenuItem(
+                  value: 'add:$name',
+                  child: Text('Añadir a $name'),
+                )),
+      ],
+    );
+    if (!mounted || action == null) return;
+    if (action == 'queue') widget.onAddToQueue?.call(track);
+    if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
+    if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
+    if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
+    if (action.startsWith('add:')) {
+      widget.onAddToPlaylist(action.substring(4), track);
+    }
+  }
+
   Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
     final tile = ListTile(
     leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
@@ -399,28 +470,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
         icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
           color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
       if (playlistName != null)
-        PopupMenuButton<String>(
-          tooltip: 'Opciones de canción en lista',
-          onSelected: (action) {
-            if (action == 'queue') widget.onAddToQueue?.call(track);
-            if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
-            if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
-            if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
-            if (action.startsWith('add:')) widget.onAddToPlaylist(action.substring(4), track);
-          },
-          itemBuilder: (_) {
-            final uris = widget.playlists[playlistName] ?? const <String>[];
-            final position = uris.indexOf(track.uri);
-            return [
-              if (widget.onAddToQueue != null) const PopupMenuItem(value: 'queue', child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola'))),
-              if (position > 0) const PopupMenuItem(value: 'up', child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba'))),
-              if (position >= 0 && position < uris.length - 1) const PopupMenuItem(value: 'down', child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo'))),
-              const PopupMenuItem(value: 'remove', child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista'))),
-            ...widget.playlists.keys.where((name) => name != playlistName).map((name) =>
-              PopupMenuItem(value: 'add:$name', child: Text('Añadir a $name'))),
-            ];
-          },
-          icon: const Icon(Icons.more_vert),
+        Builder(
+          builder: (buttonContext) => IconButton(
+            tooltip: 'Opciones de canción en lista',
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => _showPlaylistTrackMenu(
+              buttonContext,
+              track,
+              playlistName,
+            ),
+          ),
         )
       else if (widget.playlists.isNotEmpty || widget.onAddToQueue != null) PopupMenuButton<String>(
         tooltip: 'Más opciones de canción',
