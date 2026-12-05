@@ -1003,15 +1003,20 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> showLyrics() async {
     final track = playing;
     if (track == null) return;
-    String? lyrics;
+    // The library snapshot intentionally omits large embedded fields. Read
+    // the selected track's stored lyrics only when the lyrics sheet is opened.
+    String? lyrics = track.lyrics.trim().isEmpty
+        ? (await LibraryDatabase.instance.loadTrackByUri(track.uri))?.lyrics
+        : track.lyrics;
     if (track.format.toLowerCase() == 'flac' && RustEngine.instance.available) {
       final metadata = await NativeBridge.readFlacMetadata(track.uri);
       if (metadata != null) {
-        lyrics = RustEngine.instance.extractFlacLyrics(metadata);
+        final embedded = RustEngine.instance.extractFlacLyrics(metadata);
+        if (embedded.trim().isNotEmpty) lyrics = embedded;
       }
     }
     if (!mounted) return;
-    final text = (lyrics ?? track.lyrics).trim();
+    final text = (lyrics ?? '').trim();
     final lyricsScrollController = ScrollController();
     var lastAutoScrollIndex = -1;
     await showModalBottomSheet<void>(context: context, isScrollControlled: true,
