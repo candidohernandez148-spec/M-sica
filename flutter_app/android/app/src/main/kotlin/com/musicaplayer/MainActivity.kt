@@ -21,6 +21,7 @@ import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.EventChannel
 import org.json.JSONArray
 import org.json.JSONObject
@@ -83,6 +84,36 @@ class MainActivity : FlutterActivity() {
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 requestNotifications
             )
+        }
+    }
+
+
+    /** Persiste el request activo antes de iniciar el servicio Media3. */
+    private fun beginPlaybackRequest(requestId: String) {
+        getSharedPreferences("musica_playback_status", MODE_PRIVATE).edit()
+            .putString("request_id", requestId)
+            .putString("state", "buffering")
+            .remove("error")
+            .remove("details")
+            .putLong("updated_at", System.currentTimeMillis())
+            .commit()
+    }
+
+    /** Envía las colas por memoria compartida y evita el límite Binder de 1 MB. */
+    private fun buildQueueIntent(call: MethodCall, serviceAction: String): Intent {
+        val payload = MusicaPlaybackService.QueuePayload(
+            call.argument<ArrayList<String>>("uris") ?: arrayListOf(),
+            call.argument<ArrayList<String>>("titles") ?: arrayListOf(),
+            call.argument<ArrayList<String>>("artists") ?: arrayListOf(),
+            call.argument<ArrayList<String>>("albums") ?: arrayListOf()
+        )
+        return Intent(this, MusicaPlaybackService::class.java).apply {
+            action = serviceAction
+            putExtra(
+                MusicaPlaybackService.EXTRA_HANDOFF,
+                MusicaPlaybackService.putHandoff(payload)
+            )
+            putExtra("index", call.argument<Int>("index") ?: 0)
         }
     }
 
@@ -193,21 +224,18 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "updateQueue" -> {
-                    val uris = call.argument<ArrayList<String>>("uris") ?: arrayListOf()
-                    val intent = Intent(this, MusicaPlaybackService::class.java).apply {
-                        action = MusicaPlaybackService.UPDATE_QUEUE
-                        putStringArrayListExtra("uris", uris)
-                        putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
-                        putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
-                        putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
-                        putExtra("index", call.argument<Int>("index") ?: 0)
+                    val intent = buildQueueIntent(call, MusicaPlaybackService.UPDATE_QUEUE).apply {
                         putExtra("positionMs", call.argument<Number>("positionMs")?.toLong() ?: 0L)
                         putExtra("playWhenReady", call.argument<Boolean>("playWhenReady") ?: false)
                         putExtra("shuffleEnabled", call.argument<Boolean>("shuffleEnabled") ?: false)
                         putExtra("repeatMode", call.argument<Int>("repeatMode") ?: 0)
                     }
-                    startService(intent)
-                    result.success(null)
+                    try {
+                        startService(intent)
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("queue_update_failed", error.message ?: error.toString(), null)
+                    }
                 }
                 "playQueue" -> {
                     requestNotificationPermissionIfNeeded()
@@ -216,16 +244,11 @@ class MainActivity : FlutterActivity() {
                         result.error("empty_queue", "La cola está vacía", null)
                     } else {
                         val requestId = UUID.randomUUID().toString()
-                        val intent = Intent(this, MusicaPlaybackService::class.java).apply {
-                            action = MusicaPlaybackService.PLAY
-                            putStringArrayListExtra("uris", uris)
-                            putStringArrayListExtra("titles", call.argument<ArrayList<String>>("titles") ?: arrayListOf())
-                            putStringArrayListExtra("artists", call.argument<ArrayList<String>>("artists") ?: arrayListOf())
-                            putStringArrayListExtra("albums", call.argument<ArrayList<String>>("albums") ?: arrayListOf())
-                            putExtra("index", call.argument<Int>("index") ?: 0)
+                        val intent = buildQueueIntent(call, MusicaPlaybackService.PLAY).apply {
                             putExtra(MusicaPlaybackService.EXTRA_REQUEST_ID, requestId)
                         }
                         try {
+                            beginPlaybackRequest(requestId)
                             startForegroundService(intent)
                             awaitPlaybackStart(requestId, result, 0)
                         } catch (error: Exception) {
@@ -246,6 +269,7 @@ class MainActivity : FlutterActivity() {
                             putExtra(MusicaPlaybackService.EXTRA_REQUEST_ID, requestId)
                         }
                         try {
+                            beginPlaybackRequest(requestId)
                             startForegroundService(i)
                             awaitPlaybackStart(requestId, result, 0)
                         } catch (error: Exception) {
@@ -330,11 +354,13 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        if (attempt >= 200) {
+        val state = status.getString("state", "buffering")
+        val maxAttempts = if (state == "fallback") 600 else 200
+        if (attempt >= maxAttempts) {
             result.error(
                 "playback_timeout",
-                "Media3 no confirmó la reproducción en 20 segundos",
-                mapOf("requestId" to requestId, "lastState" to status.getString("state", "unknown"))
+                "Media3 no confirmó la reproducción a tiempo",
+                mapOf("requestId" to requestId, "lastState" to (state ?: "unknown"))
             )
             return
         }
