@@ -140,6 +140,62 @@ void main() {
     expect(receivedQueue!.map((track) => track.title), ['Primera', 'Segunda']);
   });
 
+  testWidgets('Deslizar a la izquierda quita la canción solo de su lista', (tester) async {
+    const track = MusicTrack(uri: 'content://track/swipe-remove', title: 'Conservar en biblioteca');
+    String? removedPlaylist;
+    String? removedUri;
+    final libraryTracks = <MusicTrack>[track];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: LibraryScreen(
+      tracks: libraryTracks, favorites: <String>{}, initialFilter: 'Listas',
+      playlists: const {'Mi lista': ['content://track/swipe-remove']},
+      onPlay: (_) {}, onChooseFolder: () {}, onFavorite: (_) {},
+      onCreatePlaylist: (_) {}, onAddToPlaylist: (_, __) {},
+      onPlayPlaylist: (_) {}, onLoadArtwork: (_) async => null,
+      onRemoveFromPlaylist: (playlist, item) {
+        removedPlaylist = playlist;
+        removedUri = item.uri;
+      },
+    ))));
+    await tester.tap(find.text('Mi lista'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.drag(
+      find.byKey(const ValueKey('library-add-Mi lista-content://track/swipe-remove')),
+      const Offset(-500, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(removedPlaylist, 'Mi lista');
+    expect(removedUri, track.uri);
+    // Removing from a playlist does not remove the original catalog entry.
+    expect(libraryTracks, contains(track));
+  });
+
+  testWidgets('Deslizar a la derecha añade a cola y conserva la canción en lista', (tester) async {
+    const track = MusicTrack(uri: 'content://track/swipe-queue', title: 'Sigue en mi lista');
+    String? queuedUri;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: LibraryScreen(
+      tracks: const [track], favorites: <String>{}, initialFilter: 'Listas',
+      playlists: const {'Mi lista': ['content://track/swipe-queue']},
+      onPlay: (_) {}, onChooseFolder: () {}, onFavorite: (_) {},
+      onCreatePlaylist: (_) {}, onAddToPlaylist: (_, __) {},
+      onPlayPlaylist: (_) {}, onLoadArtwork: (_) async => null,
+      onAddToQueue: (item) => queuedUri = item.uri,
+      onRemoveFromPlaylist: (_, __) {},
+    ))));
+    await tester.tap(find.text('Mi lista'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final dismissible = find.byKey(
+      const ValueKey('library-add-Mi lista-content://track/swipe-queue'),
+    );
+    await tester.drag(dismissible, const Offset(500, 0));
+    await tester.pumpAndSettle();
+
+    expect(queuedUri, track.uri);
+    expect(find.text('Sigue en mi lista'), findsOneWidget);
+  });
+
   testWidgets('Mover una canción cambia su posición en la lista local', (tester) async {
     const first = MusicTrack(uri: 'content://track/first', title: 'Primera');
     const second = MusicTrack(uri: 'content://track/second', title: 'Segunda');
