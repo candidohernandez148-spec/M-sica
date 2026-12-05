@@ -490,19 +490,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
               Builder(
-                builder: (buttonContext) => IconButton(
+                builder: (buttonContext) => GestureDetector(
                   key: ValueKey('playlist-track-menu-${track.uri}'),
-                  tooltip: 'Opciones de canción en lista',
-                  constraints: const BoxConstraints.tightFor(
-                    width: 48,
-                    height: 48,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.more_vert),
-                  onPressed: () => _showPlaylistTrackMenu(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _showPlaylistTrackMenu(
                     buttonContext,
                     track,
                     playlistName,
+                  ),
+                  child: const SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(child: Icon(Icons.more_vert)),
                   ),
                 ),
               ),
