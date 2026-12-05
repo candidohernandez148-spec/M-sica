@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../data/local_music_database.dart';
+import '../data/library_database.dart';
 import '../models/track.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -66,7 +66,7 @@ class _SearchScreenState extends State<SearchScreen> {
     searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
       final searchTracks =
-          widget.onSearchTracks ?? LocalMusicDatabase.instance.searchTracks;
+          widget.onSearchTracks ?? LibraryDatabase.instance.searchTracks;
       setState(() {
         searchFuture = searchTracks(clean);
         searchPending = false;
