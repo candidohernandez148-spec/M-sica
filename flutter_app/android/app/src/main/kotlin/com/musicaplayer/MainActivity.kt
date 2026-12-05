@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import java.util.UUID
+import java.util.Locale
+import java.util.ArrayDeque
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import java.io.File
@@ -58,6 +60,7 @@ class MainActivity : FlutterActivity() {
         val metadataFailed: Boolean
     )
 
+    private val AUDIO_EXT = setOf("flac", "mp3", "wav", "ogg", "opus", "m4a", "aac", "aif", "aiff")
     private val requestFolder = 4107
     private val requestNotifications = 4108
     private var pending: MethodChannel.Result? = null
@@ -145,6 +148,38 @@ class MainActivity : FlutterActivity() {
                 "hasFolder" -> result.success(prefs.getString("tree_uri", null) != null)
                 "folderInfo" -> result.success(readFolderInfo())
                 "cachedLibrary" -> result.success(readCachedLibrary())
+                "listAudioFiles" -> scanExecutor.execute {
+                    try {
+                        val snapshot = listAudioFilesSaf()
+                        runOnUiThread { result.success(snapshot) }
+                    } catch (error: Exception) {
+                        recordNativeDiagnostic("listAudioFiles", error)
+                        runOnUiThread {
+                            result.error("list_failed", error.message ?: error.toString(), null)
+                        }
+                    }
+                }
+                "readMetadataBatch" -> {
+                    val uris = call.argument<List<String>>("uris").orEmpty().take(50)
+                    scanExecutor.execute {
+                        try {
+                            val tasks = uris.map { rawUri ->
+                                java.util.concurrent.Callable { readOneMetadata(rawUri) }
+                            }
+                            val rows = scanMetadataExecutor.invokeAll(tasks).map { future ->
+                                try { future.get() } catch (error: Exception) {
+                                    mapOf("uri" to "", "metadataError" to (error.message ?: "metadata_failed"))
+                                }
+                            }
+                            runOnUiThread { result.success(rows) }
+                        } catch (error: Exception) {
+                            recordNativeDiagnostic("readMetadataBatch", error)
+                            runOnUiThread {
+                                result.error("metadata_batch_failed", error.message ?: error.toString(), null)
+                            }
+                        }
+                    }
+                }
                 "updateCachedMetadata" -> {
                     val uri = call.argument<String>("uri")
                     val tags = call.argument<Map<String, String>>("tags")
@@ -425,6 +460,103 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+
+
+    /** Lista documentos SAF sin abrir ni analizar el contenido de audio. */
+    private fun listAudioFilesSaf(): Map<String, Any?> {
+        val saved = prefs.getString("tree_uri", null)
+            ?: throw IllegalStateException("No hay carpeta seleccionada")
+        val treeUri = Uri.parse(saved)
+        val permission = contentResolver.persistedUriPermissions.any {
+            it.uri == treeUri && it.isReadPermission
+        }
+        if (!permission) throw SecurityException("El permiso de la carpeta fue revocado")
+
+        val stack = ArrayDeque<String>()
+        val visited = HashSet<String>()
+        val files = ArrayList<Map<String, Any?>>()
+        stack.addLast(DocumentsContract.getTreeDocumentId(treeUri))
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+
+        while (stack.isNotEmpty()) {
+            val parentId = stack.removeLast()
+            if (!visited.add(parentId)) continue
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+            val cursor = contentResolver.query(childrenUri, projection, null, null, null)
+                ?: throw java.io.IOException("El proveedor SAF no pudo listar $parentId")
+            cursor.use { rows ->
+                val idColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modifiedColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
+                    throw java.io.IOException("El proveedor SAF devolvió columnas incompletas")
+                }
+                while (rows.moveToNext()) {
+                    val documentId = rows.getString(idColumn) ?: continue
+                    val name = rows.getString(nameColumn) ?: continue
+                    val mime = rows.getString(mimeColumn)
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        stack.addLast(documentId)
+                        continue
+                    }
+                    val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    if (extension !in AUDIO_EXT) continue
+                    val size = if (sizeColumn >= 0 && !rows.isNull(sizeColumn)) rows.getLong(sizeColumn) else -1L
+                    val modified = if (modifiedColumn >= 0 && !rows.isNull(modifiedColumn)) rows.getLong(modifiedColumn) else 0L
+                    val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+                    files.add(mapOf(
+                        "uri" to documentUri.toString(),
+                        "name" to name,
+                        "size" to size,
+                        "lastModified" to modified,
+                        "format" to extension
+                    ))
+                }
+            }
+        }
+        return mapOf("complete" to true, "files" to files)
+    }
+
+    /** Cada URI tiene su propio retriever y se libera incluso si falla SAF/Media3. */
+    private fun readOneMetadata(rawUri: String): Map<String, Any?> {
+        val uri = Uri.parse(rawUri)
+        val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(applicationContext, uri)
+            mapOf(
+                "uri" to rawUri,
+                "title" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                "artist" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                "album" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                "albumArtist" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
+                "durationMs" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(),
+                "trackNo" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                    ?.substringBefore('/')?.toIntOrNull(),
+                "year" to retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR),
+                "format" to extension,
+                "needsRust" to (extension in setOf("flac", "ogg", "opus", "wav"))
+            )
+        } catch (error: Exception) {
+            recordNativeDiagnostic("readOneMetadata", error)
+            mapOf(
+                "uri" to rawUri,
+                "format" to extension,
+                "needsRust" to (extension in setOf("flac", "ogg", "opus", "wav")),
+                "metadataError" to (error.message ?: error.toString())
+            )
+        } finally {
+            try { retriever.release() } catch (_: Exception) { }
+        }
+    }
 
     private fun recordNativeDiagnostic(component: String, error: Throwable) {
         try {
