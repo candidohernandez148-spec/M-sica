@@ -459,62 +459,119 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
-    final tile = ListTile(
-    leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
-    title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
-      .join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-      if (playlistName == null) IconButton(tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
-        onPressed: () => widget.onFavorite(track),
-        icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
-          color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
-      if (playlistName != null)
-        // Keep the playlist action inside ListTile's trailing constraints.
-        // A 96 px nested row overflows the trailing hit-test region on narrow
-        // layouts, so the menu is the only trailing control in playlist rows.
-        Padding(
-          // Reserve the inset in the trailing layout itself. Unlike a visual
-          // Transform, this keeps the complete 48dp target inside ListTile's
-          // original hit-test bounds on narrow and full-width layouts.
-          padding: const EdgeInsetsDirectional.only(end: 16),
-          child: Builder(
-            builder: (buttonContext) => GestureDetector(
-              key: ValueKey('playlist-track-menu-${track.uri}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _showPlaylistTrackMenu(
-                buttonContext,
-                track,
-                playlistName,
-              ),
-              child: const SizedBox(
-                width: 48,
-                height: 48,
-                child: Center(child: Icon(Icons.more_vert)),
-              ),
-            ),
-          ),
-        )
-      else if (widget.playlists.isNotEmpty || widget.onAddToQueue != null) PopupMenuButton<String>(
-        tooltip: 'Más opciones de canción',
-        onSelected: (name) {
-          if (name == '__queue__') widget.onAddToQueue?.call(track);
-          else widget.onAddToPlaylist(name, track);
-        },
-        itemBuilder: (_) => [
-          if (widget.onAddToQueue != null) const PopupMenuItem(value: '__queue__', child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola'))),
-          ...widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text('Añadir a $name'))),
-        ],
-        icon: const Icon(Icons.more_vert)),
-    ]),
-    onTap: () {
+    void playTrack() {
       if (queue != null && widget.onPlayQueue != null) {
         widget.onPlayQueue!(queue, index);
       } else {
         widget.onPlay(track);
       }
-    },
-    );
+    }
+
+    // Playlist rows use a custom Row instead of ListTile. ListTile's trailing
+    // layout can place nested tap targets on the edge of its hit-test region;
+    // keeping the menu as a normal Row child makes its full 48dp target real.
+    final Widget tile;
+    if (playlistName != null) {
+      tile = Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: playTrack,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 8),
+            child: Row(
+              children: [
+                _CollectionArtwork(
+                  uri: track.uri,
+                  isArtist: false,
+                  size: 50,
+                  onLoadArtwork: widget.onLoadArtwork,
+                  fallbackIcon: Icons.music_note,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 4),
+                      Text(
+                        [track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  key: ValueKey('playlist-track-menu-${track.uri}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _showPlaylistTrackMenu(context, track, playlistName),
+                  child: const SizedBox(
+                    width: 48,
+                    height: 56,
+                    child: Center(child: Icon(Icons.more_vert)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else {
+      tile = ListTile(
+        leading: _CollectionArtwork(
+          uri: track.uri,
+          isArtist: false,
+          size: 50,
+          onLoadArtwork: widget.onLoadArtwork,
+          fallbackIcon: Icons.music_note,
+        ),
+        title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          [track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
+              onPressed: () => widget.onFavorite(track),
+              icon: Icon(
+                widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
+                color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null,
+              ),
+            ),
+            if (widget.playlists.isNotEmpty || widget.onAddToQueue != null)
+              PopupMenuButton<String>(
+                tooltip: 'Más opciones de canción',
+                onSelected: (name) {
+                  if (name == '__queue__') {
+                    widget.onAddToQueue?.call(track);
+                  } else {
+                    widget.onAddToPlaylist(name, track);
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (widget.onAddToQueue != null)
+                    const PopupMenuItem(
+                      value: '__queue__',
+                      child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola')),
+                    ),
+                  ...widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text('Añadir a $name'))),
+                ],
+                icon: const Icon(Icons.more_vert),
+              ),
+          ],
+        ),
+        onTap: playTrack,
+      );
+    }
+
     if (widget.onAddToQueue == null) return tile;
     return Dismissible(
       key: ValueKey('library-add-${playlistName ?? "library"}-${track.uri}'),
