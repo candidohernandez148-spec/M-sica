@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/track.dart';
-import '../data/local_music_database.dart';
+import '../data/library_database.dart';
 import 'collection_detail_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -33,27 +33,94 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   late String filter;
   Future<List<LibraryCollection>>? collectionFuture;
+  final ScrollController _libraryScrollController = ScrollController();
+  List<MusicTrack> pagedTracks = <MusicTrack>[];
+  int _pageOffset = 0;
+  int _pageGeneration = 0;
+  bool _loadingPage = false;
+  bool _hasMorePages = true;
+
+  bool get _usesPagedQuery => const ['Todo', 'FLAC', 'MP3'].contains(filter);
+
   @override void initState() {
     super.initState();
     filter = widget.initialFilter;
     _updateCollectionFuture(filter);
+    _libraryScrollController.addListener(_onLibraryScroll);
+    if (_usesPagedQuery) _loadLibraryPage(reset: true);
+  }
+
+  @override void dispose() {
+    _libraryScrollController
+      ..removeListener(_onLibraryScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onLibraryScroll() {
+    if (_usesPagedQuery &&
+        _libraryScrollController.hasClients &&
+        _libraryScrollController.position.extentAfter < 420) {
+      _loadLibraryPage();
+    }
+  }
+
+  Future<void> _loadLibraryPage({bool reset = false}) async {
+    if (_loadingPage || (!reset && !_hasMorePages)) return;
+    final generation = reset ? ++_pageGeneration : _pageGeneration;
+    final offset = reset ? 0 : _pageOffset;
+    final selectedFilter = filter;
+    setState(() {
+      _loadingPage = true;
+      if (reset) {
+        pagedTracks = <MusicTrack>[];
+        _pageOffset = 0;
+        _hasMorePages = true;
+      }
+    });
+    try {
+      final rows = await LibraryDatabase.instance.getTracksPage(
+        offset: offset,
+        limit: 200,
+        format: selectedFilter == 'FLAC'
+            ? 'flac'
+            : selectedFilter == 'MP3' ? 'mp3' : null,
+      );
+      if (!mounted || generation != _pageGeneration || selectedFilter != filter) return;
+      setState(() {
+        if (reset) {
+          pagedTracks = rows;
+        } else {
+          pagedTracks = [...pagedTracks, ...rows];
+        }
+        _pageOffset = offset + rows.length;
+        _hasMorePages = rows.length == 200;
+      });
+    } catch (_) {
+      // Keep the last visible page if a temporary database read fails.
+    } finally {
+      if (mounted && generation == _pageGeneration) {
+        setState(() => _loadingPage = false);
+      }
+    }
   }
   @override void didUpdateWidget(covariant LibraryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialFilter != widget.initialFilter) {
       filter = widget.initialFilter;
       _updateCollectionFuture(filter);
-    } else if (!identical(oldWidget.tracks, widget.tracks) &&
-        const ['Álbumes', 'Artistas', 'Géneros'].contains(filter)) {
-      // A folder rescan replaces the track snapshot; reload SQL-backed
-      // collection membership so the visible categories cannot go stale.
-      _updateCollectionFuture(filter);
+      if (_usesPagedQuery) _loadLibraryPage(reset: true);
+    } else if (!identical(oldWidget.tracks, widget.tracks)) {
+      if (_usesPagedQuery) _loadLibraryPage(reset: true);
+      if (const ['Álbumes', 'Artistas', 'Géneros'].contains(filter)) {
+        _updateCollectionFuture(filter);
+      }
     }
   }
 
   void _updateCollectionFuture(String value) {
     collectionFuture = const ['Álbumes', 'Artistas', 'Géneros'].contains(value)
-        ? LocalMusicDatabase.instance.loadCollections(value)
+        ? LibraryDatabase.instance.loadCollections(value)
         : null;
   }
 
@@ -61,6 +128,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => filter = value);
     widget.onFilterChanged?.call(value);
     _updateCollectionFuture(value);
+    if (_usesPagedQuery) _loadLibraryPage(reset: true);
   }
   final filters = const ['Todo', 'Favoritos', 'Recientes', 'Listas', 'Álbumes', 'Artistas', 'Géneros', 'FLAC', 'MP3'];
 
@@ -83,11 +151,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
     final tracksByUri = <String, MusicTrack>{for (final track in widget.tracks) track.uri: track};
     final recentTracks = widget.recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
-    final visible = filter == 'Favoritos' ? favoriteTracks
+    final visible = _usesPagedQuery ? pagedTracks
+        : filter == 'Favoritos' ? favoriteTracks
         : filter == 'Recientes' ? recentTracks
-        : filter == 'FLAC' ? widget.tracks.where((track) => track.format.toLowerCase() == 'flac').toList()
-        : filter == 'MP3' ? widget.tracks.where((track) => track.format.toLowerCase() == 'mp3').toList()
         : widget.tracks;
+    final libraryEmpty = widget.tracks.isEmpty && pagedTracks.isEmpty;
     return Column(children: [
       Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
@@ -109,7 +177,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ? '${widget.playlists.length} listas locales' : filter == 'FLAC' || filter == 'MP3'
             ? '${visible.length} canciones · ${filter}' : '${widget.tracks.length} canciones · Local',
           style: Theme.of(context).textTheme.labelLarge))),
-      Expanded(child: widget.tracks.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Expanded(child: libraryEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Icon(widget.scanningLibrary ? Icons.sync_rounded : Icons.folder_open, size: 44), const SizedBox(height: 12),
         Text(widget.scanningLibrary ? 'Buscando canciones…' : 'No hay canciones todavía'),
         Text(widget.scanningLibrary
@@ -124,7 +192,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ? _collectionList()
 
           : visible.isEmpty ? Center(child: Text(filter == 'Favoritos' ? 'Aún no tienes favoritos' : filter == 'Recientes' ? 'Aún no hay reproducciones recientes' : 'No hay canciones'))
-          : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) => _trackTile(visible[i]))),
+          : ListView.builder(
+              controller: _usesPagedQuery ? _libraryScrollController : null,
+              itemCount: visible.length + (_usesPagedQuery && (_hasMorePages || _loadingPage) ? 1 : 0),
+              itemBuilder: (_, i) {
+                if (i >= visible.length) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Center(child: SizedBox(
+                      width: 22, height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )),
+                  );
+                }
+                return _trackTile(visible[i]);
+              },
+            )),
     ]);
   }
 
