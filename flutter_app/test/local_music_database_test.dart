@@ -14,10 +14,48 @@ void main() {
   setUp(() async {
     await LocalMusicDatabase.instance.close();
     final root = await getDatabasesPath();
+    await deleteDatabase(p.join(root, 'library.db'));
     await deleteDatabase(p.join(root, 'musica_library.db'));
   });
 
   tearDown(() => LocalMusicDatabase.instance.close());
+
+
+  test('migra favoritos, recientes y listas una sola vez desde la base anterior', () async {
+    final root = await getDatabasesPath();
+    final legacy = await openDatabase(
+      p.join(root, 'musica_library.db'),
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute('CREATE TABLE favorites(uri TEXT PRIMARY KEY)');
+        await db.execute('CREATE TABLE recent_tracks(uri TEXT PRIMARY KEY, played_at INTEGER NOT NULL)');
+        await db.execute('CREATE TABLE playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL)');
+        await db.execute('CREATE TABLE playlist_tracks(playlist_id INTEGER NOT NULL, position INTEGER NOT NULL, uri TEXT NOT NULL, PRIMARY KEY(playlist_id, position))');
+      },
+    );
+    await legacy.insert('favorites', {'uri': 'content://music/favorite'});
+    await legacy.insert('recent_tracks', {'uri': 'content://music/recent', 'played_at': 1234});
+    await legacy.insert('playlists', {'id': 7, 'name': 'Mi lista', 'created_at': 1200});
+    await legacy.insert('playlist_tracks', {
+      'playlist_id': 7, 'position': 0, 'uri': 'content://music/queued',
+    });
+    await legacy.close();
+
+    final database = LocalMusicDatabase.instance;
+    expect(await database.loadFavorites(), {'content://music/favorite'});
+    expect(await database.loadRecents(), ['content://music/recent']);
+    expect(await database.loadPlaylists(), {
+      'Mi lista': ['content://music/queued'],
+    });
+
+    await database.saveFavorites({'content://music/new-favorite'});
+    await database.close();
+
+    expect(await database.loadFavorites(), {'content://music/new-favorite'});
+    expect(await database.loadPlaylists(), {
+      'Mi lista': ['content://music/queued'],
+    });
+  });
 
   test('comparte una única conexión cuando SQLite se abre concurrentemente', () async {
     final database = LocalMusicDatabase.instance;
