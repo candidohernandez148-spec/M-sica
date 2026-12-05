@@ -17,129 +17,25 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
-import androidx.media3.extractor.Extractor
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.session.MediaSession
-import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSessionService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.security.MessageDigest
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
-
-import io.flutter.plugin.common.EventChannel
-
-/**
- * Process-local event relay. The MediaSessionService remains the playback
- * owner; Flutter subscriptions are optional and never control player lifetime.
- */
-object PlaybackEvents {
-    @Volatile
-    private var sink: EventChannel.EventSink? = null
-
-    @Volatile
-    private var latest: Map<String, Any?>? = null
-
-    private val main = Handler(Looper.getMainLooper())
-
-    fun attach(
-        eventSink: EventChannel.EventSink,
-        fallbackSnapshot: Map<String, Any?>? = null
-    ) {
-        sink = eventSink
-        val initial = latest ?: fallbackSnapshot
-        if (initial != null) {
-            main.post {
-                if (sink === eventSink) eventSink.success(initial)
-            }
-        }
-    }
-
-    fun detach(eventSink: EventChannel.EventSink) {
-        if (sink === eventSink) sink = null
-    }
-
-    fun emit(data: Map<String, Any?>) {
-        latest = data
-        val target = sink ?: return
-        main.post {
-            if (sink === target) target.success(data)
-        }
-    }
-}
 
 @OptIn(UnstableApi::class)
 class MusicaPlaybackService : MediaSessionService() {
-    /** Cola compartida dentro del proceso: evita el límite Binder de 1 MB. */
-    class QueuePayload(
-        val uris: List<String>,
-        val titles: List<String>,
-        val artists: List<String>,
-        val albums: List<String>
-    )
-
-    private class AppExtractorsFactory : ExtractorsFactory {
-        private val base = DefaultExtractorsFactory()
-        override fun createExtractors(): Array<Extractor> =
-            base.createExtractors() + AiffExtractor()
-
-        override fun createExtractors(
-            uri: android.net.Uri,
-            responseHeaders: Map<String, List<String>>
-        ): Array<Extractor> =
-            base.createExtractors(uri, responseHeaders) + AiffExtractor()
-    }
-
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
-    private var activePlaybackRequestId: String? = null
-    private var requestStarted = false
-    private val fallbackAttempts = mutableSetOf<String>()
-    private val fallbackOriginalUris = mutableMapOf<String, String>()
-    private val playbackFallbackExecutor = Executors.newSingleThreadExecutor()
-
-    private fun writePlaybackStatus(
-        state: String,
-        error: String?,
-        details: String? = error
-    ) {
-        val requestId = activePlaybackRequestId ?: return
-        getSharedPreferences(PLAYBACK_STATUS_PREFS, MODE_PRIVATE).edit()
-            .putString("request_id", requestId)
-            .putString("state", state)
-            .putString("error", error)
-            .putString("details", details)
-            .putLong("updated_at", System.currentTimeMillis())
-            // Playback failures must survive an immediate service/process shutdown
-            // so Flutter can report the actual failure instead of a generic timeout.
-            .commit()
-    }
     private val handler = Handler(Looper.getMainLooper())
     private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val persistRunnable = object : Runnable {
         override fun run() {
-            persistPlaybackPosition()
+            persistPlaybackState()
             handler.postDelayed(this, PERSIST_INTERVAL_MS)
-        }
-    }
-    private val queuePersistRunnable = Runnable { persistQueueNow() }
-
-    // Emit accurate progress while audio is playing; pause the ticker when
-    // playback stops so the EventChannel stays quiet in the background.
-    private val progressRunnable = object : Runnable {
-        override fun run() {
-            val active = player
-            if (active?.isPlaying == true) {
-                emitPlaybackEvent("position")
-                handler.postDelayed(this, 1_000L)
-            }
         }
     }
 
@@ -147,8 +43,10 @@ class MusicaPlaybackService : MediaSessionService() {
         super.onCreate()
         val renderersFactory = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        cleanFallbackCache()
-        val mediaSourceFactory = DefaultMediaSourceFactory(this, AppExtractorsFactory())
+        val extractorsFactory = ExtractorsFactory {
+            DefaultExtractorsFactory().createExtractors() + AiffExtractor()
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(this, extractorsFactory)
         val p = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
@@ -161,59 +59,15 @@ class MusicaPlaybackService : MediaSessionService() {
         p.setWakeMode(C.WAKE_MODE_LOCAL)
         p.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                persistPlaybackPosition()
-                emitPlaybackEvent("snapshot")
-            }
-
-            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-                scheduleQueuePersist()
+                persistPlaybackState()
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 recordPlaybackDiagnostic("Media3", error)
-                if (!scheduleSafPlaybackFallback(player, error)) {
-                    writePlaybackStatus("error", error.message ?: error.errorCodeName)
-                    skipToNextAfterError()
-                }
-                emitPlaybackEvent("error", error.message ?: error.errorCodeName)
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                when (playbackState) {
-                    Player.STATE_BUFFERING -> emitPlaybackEvent("buffering")
-                    Player.STATE_READY -> {
-                        writePlaybackStatus("ready", null)
-                        emitPlaybackEvent("ready")
-                    }
-                    Player.STATE_ENDED -> {
-                        writePlaybackStatus("ended", null)
-                        emitPlaybackEvent("ended")
-                    }
-                    Player.STATE_IDLE -> emitPlaybackEvent("idle")
-                }
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) {
-                    requestStarted = true
-                    writePlaybackStatus("playing", null)
-                    handler.removeCallbacks(progressRunnable)
-                    handler.postDelayed(progressRunnable, 1_000L)
-                } else {
-                    handler.removeCallbacks(progressRunnable)
-                }
-                persistPlaybackPosition()
-                emitPlaybackEvent(if (isPlaying) "playing" else "paused")
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                emitPlaybackEvent(if (playWhenReady) "playWhenReady" else "paused")
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 scheduleCurrentArtwork()
-                persistPlaybackPosition()
-                emitPlaybackEvent("trackChanged")
             }
         })
         player = p
@@ -224,54 +78,11 @@ class MusicaPlaybackService : MediaSessionService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
-        // Explicitly advertise the three transport controls to Android System UI.
-        // Android 13+ builds the lock-screen/media card from the MediaSession,
-        // so relying only on inferred Player actions can leave controls absent
-        // on some controller implementations.
-        val mediaButtons = listOf(
-            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                .setSlots(CommandButton.SLOT_BACK)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_PLAY)
-                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
-                .setSlots(CommandButton.SLOT_CENTRAL)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                .setSlots(CommandButton.SLOT_FORWARD)
-                .build()
-        )
         val builder = MediaSession.Builder(this, p)
-            .setMediaButtonPreferences(mediaButtons)
         if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
         session = builder.build()
         restorePlaybackState(p)
         handler.postDelayed(persistRunnable, PERSIST_INTERVAL_MS)
-    }
-
-    private fun emitPlaybackEvent(type: String, error: String? = null) {
-        val active = player ?: return
-        val item = active.currentMediaItem
-        val duration = active.duration.takeIf { it != C.TIME_UNSET && it >= 0L }
-        PlaybackEvents.emit(
-            mapOf(
-                "type" to type,
-                "isPlaying" to active.isPlaying,
-                "playWhenReady" to active.playWhenReady,
-                "playbackState" to active.playbackState,
-                "positionMs" to active.currentPosition.coerceAtLeast(0L),
-                "durationMs" to duration,
-                "index" to active.currentMediaItemIndex,
-                "uri" to item?.localConfiguration?.uri?.toString(),
-                "mediaId" to item?.mediaId,
-                "title" to item?.mediaMetadata?.title?.toString(),
-                "artist" to item?.mediaMetadata?.artist?.toString(),
-                "shuffleEnabled" to active.shuffleModeEnabled,
-                "repeatMode" to active.repeatMode,
-                "error" to error
-            )
-        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -280,15 +91,25 @@ class MusicaPlaybackService : MediaSessionService() {
         try {
         when (intent?.action) {
             PLAY -> {
-                val queue = readQueue(intent)
-                if (queue.uris.isNotEmpty()) {
-                    activePlaybackRequestId = intent.getStringExtra(EXTRA_REQUEST_ID)
-                    requestStarted = false
-                    fallbackAttempts.clear()
-                    writePlaybackStatus("buffering", null)
-                    val (items, startIndex) = buildWindow(
-                        queue, intent.getIntExtra("index", 0)
-                    )
+                val uris = intent.getStringArrayListExtra("uris")
+                    ?: intent.dataString?.let { arrayListOf(it) }
+                    ?: emptyList<String>()
+                if (uris.isNotEmpty()) {
+                    val titles = intent.getStringArrayListExtra("titles")
+                        ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
+                    val artists = intent.getStringArrayListExtra("artists")
+                        ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
+                    val albums = intent.getStringArrayListExtra("albums")
+                        ?: arrayListOf(intent.getStringExtra("album") ?: "Álbum desconocido")
+                    val items = uris.mapIndexed { index, uri ->
+                        buildMediaItem(
+                            uri,
+                            titles.getOrNull(index) ?: "Música",
+                            artists.getOrNull(index) ?: "Artista desconocido",
+                            albums.getOrNull(index) ?: "Álbum desconocido"
+                        )
+                    }
+                    val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
                     player?.setMediaItems(items, startIndex, C.TIME_UNSET)
                     player?.prepare()
                     player?.play()
@@ -299,7 +120,7 @@ class MusicaPlaybackService : MediaSessionService() {
             ADD_TO_QUEUE -> {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val uri = intent.getStringExtra("uri")
-                if (!uri.isNullOrBlank() && active.mediaItemCount < MAX_QUEUE_TRACKS) {
+                if (!uri.isNullOrBlank()) {
                     active.addMediaItem(buildMediaItem(
                         uri,
                         intent.getStringExtra("title") ?: "Música",
@@ -311,15 +132,21 @@ class MusicaPlaybackService : MediaSessionService() {
             }
             UPDATE_QUEUE -> {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
-                val queue = readQueue(intent)
-                if (queue.uris.isEmpty()) {
+                val uris = intent.getStringArrayListExtra("uris") ?: arrayListOf()
+                if (uris.isEmpty()) {
                     active.pause()
                     active.clearMediaItems()
                     persistPlaybackState()
                 } else {
-                    val (items, startIndex) = buildWindow(
-                        queue, intent.getIntExtra("index", 0)
-                    )
+                    val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf()
+                    val artists = intent.getStringArrayListExtra("artists") ?: arrayListOf()
+                    val albums = intent.getStringArrayListExtra("albums") ?: arrayListOf()
+                    val items = uris.mapIndexed { index, uri ->
+                        buildMediaItem(uri, titles.getOrNull(index) ?: "Música",
+                            artists.getOrNull(index) ?: "Artista desconocido",
+                            albums.getOrNull(index) ?: "Álbum desconocido")
+                    }
+                    val startIndex = intent.getIntExtra("index", 0).coerceIn(0, items.lastIndex)
                     active.shuffleModeEnabled = intent.getBooleanExtra("shuffleEnabled", false)
                     active.repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
                         .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
@@ -340,77 +167,9 @@ class MusicaPlaybackService : MediaSessionService() {
             REPEAT -> player?.repeatMode = intent.getIntExtra("mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
         }
         } catch (error: Exception) {
-            // Do not leave the Flutter request in "buffering" when command
-            // preparation fails synchronously (for example, invalid source or
-            // Media3 setup failure). Persist the error before returning.
-            if (intent?.action == PLAY) {
-                val requestId = intent.getStringExtra(EXTRA_REQUEST_ID)
-                if (!requestId.isNullOrBlank()) activePlaybackRequestId = requestId
-                writePlaybackStatus(
-                    "error",
-                    error.message ?: error.toString(),
-                    error.stackTraceToString()
-                )
-            }
-            recordPlaybackDiagnostic("serviceCommand:${intent?.action ?: "unknown"}", error)
+            recordPlaybackDiagnostic("serviceCommand", error)
         }
         return super.onStartCommand(intent, flags, startId)
-    }
-
-    /** Recupera la cola del handoff local o del Intent para compatibilidad. */
-    private fun readQueue(intent: Intent): QueuePayload {
-        takeHandoff(intent.getStringExtra(EXTRA_HANDOFF))?.let { return it }
-        val uris = intent.getStringArrayListExtra("uris")
-            ?: intent.dataString?.let { arrayListOf(it) }
-            ?: arrayListOf()
-        val titles = intent.getStringArrayListExtra("titles")
-            ?: arrayListOf(intent.getStringExtra("title") ?: "Música")
-        val artists = intent.getStringArrayListExtra("artists")
-            ?: arrayListOf(intent.getStringExtra("artist") ?: "Artista desconocido")
-        val albums = intent.getStringArrayListExtra("albums")
-            ?: arrayListOf(intent.getStringExtra("album") ?: "Álbum desconocido")
-        return QueuePayload(uris, titles, artists, albums)
-    }
-
-    /** Mantiene una ventana centrada en la pista solicitada para colas largas. */
-    private fun buildWindow(
-        queue: QueuePayload,
-        requestedIndex: Int
-    ): Pair<List<MediaItem>, Int> {
-        val total = queue.uris.size
-        val index = requestedIndex.coerceIn(0, total - 1)
-        val start = if (total <= MAX_QUEUE_TRACKS) 0
-            else (index - MAX_QUEUE_TRACKS / 2).coerceIn(0, total - MAX_QUEUE_TRACKS)
-        val end = minOf(total, start + MAX_QUEUE_TRACKS)
-        val items = (start until end).map { i ->
-            buildMediaItem(
-                queue.uris[i],
-                queue.titles.getOrNull(i) ?: "Música",
-                queue.artists.getOrNull(i) ?: "Artista desconocido",
-                queue.albums.getOrNull(i) ?: "Álbum desconocido"
-            )
-        }
-        return items to (index - start)
-    }
-
-    private fun skipToNextAfterError() {
-        val active = player ?: return
-        if (!requestStarted || !active.hasNextMediaItem()) return
-        active.seekToNextMediaItem()
-        active.prepare()
-        active.play()
-    }
-
-    private fun cleanFallbackCache() {
-        playbackFallbackExecutor.execute {
-            try {
-                val directory = File(cacheDir, "playback-fallback")
-                val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
-                directory.listFiles()?.forEach { file ->
-                    if (file.lastModified() < cutoff) file.delete()
-                }
-            } catch (_: Exception) { }
-        }
     }
 
     private fun recordPlaybackDiagnostic(component: String, error: Throwable) {
@@ -424,85 +183,8 @@ class MusicaPlaybackService : MediaSessionService() {
                 put("stack", error.stackTraceToString())
             })
             while (events.length() > 100) events.remove(0)
-            // Keep native playback failures available to the next diagnostic
-            // report even if Android terminates the service immediately.
-            prefs.edit().putString("native_events", events.toString()).commit()
+            prefs.edit().putString("native_events", events.toString()).apply()
         } catch (_: Exception) { }
-    }
-
-    /**
-     * Some SD-card DocumentProviders expose readable content URIs but do not
-     * provide the seek behavior Media3 needs. Retry only the failed current
-     * track from a bounded, app-private temporary file; never copy the library
-     * during scanning and never send audio outside the device.
-     */
-    private fun scheduleSafPlaybackFallback(
-        activePlayer: ExoPlayer?,
-        error: PlaybackException
-    ): Boolean {
-        // Decoder/DRM errors cannot be repaired by copying the same bytes to cache.
-        if (error.errorCode in 4000..4999 || error.errorCode in 6000..6999) return false
-        val targetPlayer = activePlayer ?: return false
-        val requestId = activePlaybackRequestId ?: return false
-        val item = targetPlayer.currentMediaItem ?: return false
-        val sourceUri = item.localConfiguration?.uri?.toString() ?: return false
-        if (!sourceUri.startsWith("content://") || !fallbackAttempts.add(sourceUri)) return false
-
-        val index = targetPlayer.currentMediaItemIndex
-        val title = item.mediaMetadata.title?.toString() ?: "Música"
-        val artist = item.mediaMetadata.artist?.toString() ?: "Artista desconocido"
-        val album = item.mediaMetadata.albumTitle?.toString() ?: "Álbum desconocido"
-        writePlaybackStatus("fallback", error.message ?: error.errorCodeName)
-
-        playbackFallbackExecutor.execute {
-            try {
-                val directory = File(cacheDir, "playback-fallback").apply { mkdirs() }
-                val digest = MessageDigest.getInstance("SHA-256")
-                    .digest(sourceUri.toByteArray(Charsets.UTF_8))
-                    .joinToString("") { "%02x".format(it) }
-                val extension = android.net.Uri.parse(sourceUri).lastPathSegment
-                    ?.substringAfterLast('.', "audio")
-                    ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "audio"
-                val cachedFile = File(directory, "$digest.$extension")
-                if (!cachedFile.isFile || cachedFile.length() == 0L) {
-                    val input = contentResolver.openInputStream(android.net.Uri.parse(sourceUri))
-                        ?: throw IllegalStateException("El proveedor SAF no pudo abrir el archivo")
-                    input.use { stream ->
-                        FileOutputStream(cachedFile).use { output ->
-                            stream.copyTo(output, 64 * 1024)
-                        }
-                    }
-                }
-                if (!cachedFile.isFile || cachedFile.length() == 0L) {
-                    throw IllegalStateException("La copia temporal quedó vacía")
-                }
-                handler.post {
-                    val current = player ?: return@post
-                    if (activePlaybackRequestId != requestId ||
-                        current.currentMediaItemIndex != index ||
-                        current.currentMediaItem?.localConfiguration?.uri?.toString() != sourceUri
-                    ) return@post
-                    val fallbackUri = android.net.Uri.fromFile(cachedFile).toString()
-                    fallbackOriginalUris[fallbackUri] = sourceUri
-                    current.replaceMediaItem(index, buildMediaItem(fallbackUri, title, artist, album))
-                    current.prepare()
-                    current.play()
-                }
-            } catch (fallbackError: Exception) {
-                handler.post {
-                    if (activePlaybackRequestId == requestId) {
-                        writePlaybackStatus(
-                            "error",
-                            "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
-                                (fallbackError.message ?: fallbackError.toString()),
-                            fallbackError.stackTraceToString()
-                        )
-                    }
-                    recordPlaybackDiagnostic("safPlaybackFallback", fallbackError)
-                }
-            }
-        }
-        return true
     }
 
     private fun buildMediaItem(uri: String, title: String, artist: String, album: String = "Álbum desconocido"): MediaItem {
@@ -570,21 +252,12 @@ class MusicaPlaybackService : MediaSessionService() {
             ?: return
         try {
             val saved = JSONObject(raw)
-            val sessionPrefs = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
-            target.shuffleModeEnabled = sessionPrefs.getBoolean(
-                SHUFFLE_KEY, saved.optBoolean("shuffleEnabled", false)
-            )
-            target.repeatMode = sessionPrefs.getInt(
-                REPEAT_KEY, saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
-            ).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            target.shuffleModeEnabled = saved.optBoolean("shuffleEnabled", false)
+            target.repeatMode = saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
+                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
             val queue = saved.optJSONArray("queue") ?: return
             if (queue.length() == 0) return
-            val savedIndex = sessionPrefs.getInt(
-                INDEX_KEY, saved.optInt("index", 0)
-            ).coerceIn(0, queue.length() - 1)
-            val startIndex = if (savedIndex >= MAX_QUEUE_TRACKS) savedIndex else 0
-            val endIndex = minOf(queue.length(), startIndex + MAX_QUEUE_TRACKS)
-            val items = (startIndex until endIndex).mapNotNull { index ->
+            val items = (0 until queue.length()).mapNotNull { index ->
                 val row = queue.optJSONObject(index) ?: return@mapNotNull null
                 val uri = row.optString("uri")
                 if (uri.isBlank()) return@mapNotNull null
@@ -596,13 +269,9 @@ class MusicaPlaybackService : MediaSessionService() {
                 )
             }
             if (items.isEmpty()) return
-            val index = (savedIndex - startIndex).coerceIn(0, items.lastIndex)
-            val position = sessionPrefs.getLong(
-                POSITION_KEY, saved.optLong("positionMs", 0L)
-            ).coerceAtLeast(0L)
-            val resume = sessionPrefs.getBoolean(
-                PLAY_WHEN_READY_KEY, saved.optBoolean("playWhenReady", false)
-            )
+            val index = saved.optInt("index", 0).coerceIn(0, items.lastIndex)
+            val position = saved.optLong("positionMs", 0L).coerceAtLeast(0L)
+            val resume = saved.optBoolean("playWhenReady", false)
             target.setMediaItems(items, index, position)
             target.prepare()
             if (resume) {
@@ -614,61 +283,39 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
-    /** Queue serialization is debounced and only runs when the timeline changes. */
-    private fun scheduleQueuePersist() {
-        handler.removeCallbacks(queuePersistRunnable)
-        handler.postDelayed(queuePersistRunnable, QUEUE_PERSIST_DEBOUNCE_MS)
-    }
-
-    private fun persistQueueNow() {
+    private fun persistPlaybackState() {
         val p = player ?: return
         try {
             val queue = JSONArray()
-            for (index in 0 until minOf(p.mediaItemCount, MAX_QUEUE_TRACKS)) {
+            for (index in 0 until p.mediaItemCount) {
                 val item = p.getMediaItemAt(index)
                 queue.put(JSONObject().apply {
-                    val storedUri = item.localConfiguration?.uri?.toString() ?: ""
-                    put("uri", fallbackOriginalUris[storedUri] ?: storedUri)
+                    put("uri", item.localConfiguration?.uri?.toString() ?: "")
                     put("title", item.mediaMetadata.title?.toString() ?: "Música")
                     put("artist", item.mediaMetadata.artist?.toString() ?: "Artista desconocido")
                     put("album", item.mediaMetadata.albumTitle?.toString() ?: "Álbum desconocido")
                 })
             }
-            val snapshot = JSONObject().put("queue", queue)
+            val snapshot = JSONObject().apply {
+                put("queue", queue)
+                put("index", p.currentMediaItemIndex.coerceAtLeast(0))
+                put("positionMs", p.currentPosition.coerceAtLeast(0L))
+                put("playWhenReady", p.playWhenReady && p.playbackState != Player.STATE_ENDED)
+                put("shuffleEnabled", p.shuffleModeEnabled)
+                put("repeatMode", p.repeatMode)
+            }
             getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
                 .putString(SESSION_KEY, snapshot.toString())
                 .apply()
-        } catch (_: Exception) { }
-    }
-
-    /** Frequent position/state writes stay small and never serialize the queue. */
-    private fun persistPlaybackPosition() {
-        val p = player ?: return
-        try {
-            getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
-                .putInt(INDEX_KEY, p.currentMediaItemIndex.coerceAtLeast(0))
-                .putLong(POSITION_KEY, p.currentPosition.coerceAtLeast(0L))
-                .putBoolean(PLAY_WHEN_READY_KEY,
-                    p.playWhenReady && p.playbackState != Player.STATE_ENDED)
-                .putBoolean(SHUFFLE_KEY, p.shuffleModeEnabled)
-                .putInt(REPEAT_KEY, p.repeatMode)
-                .apply()
-        } catch (_: Exception) { }
-    }
-
-    private fun persistPlaybackState() {
-        scheduleQueuePersist()
-        persistPlaybackPosition()
+        } catch (_: Exception) {
+            // Persistence is best-effort and must not interrupt playback.
+        }
     }
 
     override fun onDestroy() {
+        persistPlaybackState()
         handler.removeCallbacks(persistRunnable)
-        handler.removeCallbacks(progressRunnable)
-        handler.removeCallbacks(queuePersistRunnable)
-        persistQueueNow()
-        persistPlaybackPosition()
         artworkExecutor.shutdown()
-        playbackFallbackExecutor.shutdown()
         session?.release()
         session = null
         player?.release()
@@ -679,38 +326,7 @@ class MusicaPlaybackService : MediaSessionService() {
     companion object {
         private const val SESSION_PREFS = "musica_playback_session"
         private const val SESSION_KEY = "snapshot"
-        private const val INDEX_KEY = "index"
-        private const val POSITION_KEY = "position_ms"
-        private const val PLAY_WHEN_READY_KEY = "play_when_ready"
-        private const val SHUFFLE_KEY = "shuffle_enabled"
-        private const val REPEAT_KEY = "repeat_mode"
-        private const val PLAYBACK_STATUS_PREFS = "musica_playback_status"
-        const val EXTRA_REQUEST_ID = "playback_request_id"
-        const val EXTRA_HANDOFF = "playback_queue_handoff"
-        private val handoffs = ConcurrentHashMap<String, QueuePayload>()
-        private val handoffOrder = ConcurrentLinkedQueue<String>()
-
-        fun putHandoff(payload: QueuePayload): String {
-            val id = UUID.randomUUID().toString()
-            handoffs[id] = payload
-            handoffOrder.add(id)
-            while (handoffs.size > 8) {
-                val oldest = handoffOrder.poll() ?: break
-                handoffs.remove(oldest)
-            }
-            return id
-        }
-
-        private fun takeHandoff(id: String?): QueuePayload? {
-            if (id == null) return null
-            val payload = handoffs.remove(id)
-            handoffOrder.remove(id)
-            return payload
-        }
-
         private const val PERSIST_INTERVAL_MS = 2_000L
-        private const val QUEUE_PERSIST_DEBOUNCE_MS = 450L
-        private const val MAX_QUEUE_TRACKS = 1000
         private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
         private const val MAX_ARTWORK_EDGE = 320
         private const val MAX_NOTIFICATION_ARTWORK_BYTES = 256 * 1024

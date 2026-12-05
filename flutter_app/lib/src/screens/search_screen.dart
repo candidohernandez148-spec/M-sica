@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../data/library_database.dart';
+import '../data/local_music_database.dart';
 import '../models/track.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -10,7 +10,6 @@ class SearchScreen extends StatefulWidget {
     required this.tracks,
     required this.onPlay,
     this.onAddToQueue,
-    this.onPlayQueue,
     required this.onLoadArtwork,
     this.onSearchTracks,
     this.onExplore,
@@ -20,7 +19,6 @@ class SearchScreen extends StatefulWidget {
   final List<MusicTrack> tracks;
   final ValueChanged<MusicTrack> onPlay;
   final ValueChanged<MusicTrack>? onAddToQueue;
-  final void Function(List<MusicTrack>, int)? onPlayQueue;
   final Future<String?> Function(String uri) onLoadArtwork;
 
   /// Optional search source for deterministic widget tests or alternate
@@ -68,7 +66,7 @@ class _SearchScreenState extends State<SearchScreen> {
     searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
       final searchTracks =
-          widget.onSearchTracks ?? LibraryDatabase.instance.searchTracks;
+          widget.onSearchTracks ?? LocalMusicDatabase.instance.searchTracks;
       setState(() {
         searchFuture = searchTracks(clean);
         searchPending = false;
@@ -130,55 +128,21 @@ class _SearchScreenState extends State<SearchScreen> {
                     itemCount: found.length,
                     itemBuilder: (context, index) {
                       final track = found[index];
-                      return Dismissible(
-                        key: ValueKey('search-add-${track.uri}'),
-                        direction: widget.onAddToQueue == null
-                            ? DismissDirection.none
-                            : DismissDirection.startToEnd,
-                        confirmDismiss: (_) async {
-                          widget.onAddToQueue?.call(track);
-                          return false;
-                        },
-                        background: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          alignment: Alignment.centerLeft,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFB6A0E8).withValues(alpha: .18),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8)),
-                              SizedBox(width: 8),
-                              Text('Añadir a A continuación',
-                                  style: TextStyle(color: Color(0xFFB6A0E8), fontWeight: FontWeight.w700)),
-                            ],
-                          ),
+                      return ListTile(
+                        leading: _SearchArtwork(
+                          uri: track.uri,
+                          onLoadArtwork: widget.onLoadArtwork,
                         ),
-                        child: ListTile(
-                          leading: _SearchArtwork(
-                            uri: track.uri,
-                            onLoadArtwork: widget.onLoadArtwork,
-                          ),
-                          title: Text(track.title,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text([track.artist, if (track.album.isNotEmpty && track.album != 'Álbum desconocido') track.album].join(' · '),
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
-                          trailing: widget.onAddToQueue == null ? null : IconButton(
-                            tooltip: 'Añadir a la cola',
-                            icon: const Icon(Icons.queue_music_rounded),
-                            onPressed: () => widget.onAddToQueue?.call(track),
-                          ),
-                          onTap: () {
-                            if (widget.onPlayQueue != null) {
-                              widget.onPlayQueue!(found, index);
-                            } else {
-                              widget.onPlay(track);
-                            }
-                          },
+                        title: Text(track.title,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text([track.artist, if (track.album.isNotEmpty && track.album != 'Álbum desconocido') track.album].join(' · '),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        trailing: widget.onAddToQueue == null ? null : IconButton(
+                          tooltip: 'Añadir a la cola',
+                          icon: const Icon(Icons.queue_music_rounded),
+                          onPressed: () => widget.onAddToQueue?.call(track),
                         ),
+                        onTap: () => widget.onPlay(track),
                       );
                     },
                   );
