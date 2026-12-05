@@ -123,6 +123,10 @@ class DiagnosticsService {
     });
   }
 
+  /// Flushes queued diagnostics and cancels the debounce timer. Called
+  /// when the app shell is disposed so no delayed timer outlives its owner.
+  Future<void> flush() => _flushPersist();
+
   Future<void> _flushPersist() async {
     _persistTimer?.cancel();
     _persistTimer = null;
