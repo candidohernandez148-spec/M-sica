@@ -97,6 +97,10 @@ void main() {
     });
 
     try {
+      // Initialize the FFI-backed SQLite connection outside the widget fake-
+      // async zone. The app's first frame then waits only for an already-open
+      // local database, not filesystem/plugin startup.
+      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0;
           frame < 40 && find.text('Tu música, en un solo lugar').evaluate().isEmpty;
@@ -248,6 +252,21 @@ void main() {
     });
 
     try {
+      // Seed the same durable row the startup cache is expected to paint.
+      // Matching the SAF signature makes this test independent of metadata
+      // extraction and isolates the mini-player's immediate local response.
+      await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary([
+        const MusicTrack(
+          uri: 'content://track/instant-mini-player',
+          title: 'Canción de prueba',
+          artist: 'Artista local',
+          album: 'Álbum local',
+          durationMs: 180000,
+          format: 'flac',
+          sizeBytes: 1024,
+          lastModifiedMs: 1,
+        ),
+      ]));
       await tester.pumpWidget(const MusicaApp());
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
@@ -370,9 +389,9 @@ void main() {
     });
 
     try {
-      await LocalMusicDatabase.instance.saveLibrary([
+      await tester.runAsync(() => LocalMusicDatabase.instance.saveLibrary([
         MusicTrack.fromMap(trackData),
-      ]);
+      ]));
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 30 && !scanStarted.isCompleted; frame++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -450,6 +469,7 @@ void main() {
     });
 
     try {
+      await tester.runAsync(() => LocalMusicDatabase.instance.loadLibrary());
       await tester.pumpWidget(const MusicaApp());
       for (var frame = 0; frame < 40 && !scanStarted.isCompleted; frame++) {
         await tester.pump(const Duration(milliseconds: 50));
