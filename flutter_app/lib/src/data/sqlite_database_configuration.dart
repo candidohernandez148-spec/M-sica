@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 ///
 /// Keep the existing Música schema and data model; this isolates the
 /// connection-level performance and locking settings for an A/B test.
+/// The PRAGMA values mirror Mornye's `openAppDatabase` defaults.
 abstract final class SqliteDatabaseConfiguration {
   static Future<void> configure(
     Database database, {
