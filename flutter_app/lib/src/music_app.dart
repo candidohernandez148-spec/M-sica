@@ -371,46 +371,53 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       details: <String, Object?>{'generation': generation, 'forceScan': forceScan},
     );
     try {
-      final folder = await NativeBridge.hasFolder();
-      // A newer refresh (for example, immediately after the first folder
-      // selection) owns the UI. Never let an older startup response clear it.
-      if (!mounted || generation != _refreshGeneration) return;
-      final folderDetails = folder ? await NativeBridge.folderInfo() : null;
-      if (!mounted || generation != _refreshGeneration) return;
-      final selectedFolderName = folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
-      if (!folder) {
-        setState(() {
-          hasFolder = false;
-          folderName = 'Sin carpeta seleccionada';
-          tracks = [];
-          loading = false;
-          scanningLibrary = false;
-        });
-        unawaited(syncPlaybackSnapshot());
-        return;
-      }
+      // Paint the last complete SQLite snapshot before making any SAF/MethodChannel
+      // calls. The persisted library is the immediate startup source of truth.
       final cached = await LibraryDatabase.instance.loadLibrary();
-      unawaited(NativeBridge.resumeRustEnrichment());
       if (!mounted || generation != _refreshGeneration) return;
       setState(() {
-        hasFolder = true;
-        folderName = selectedFolderName;
         tracks = cached;
         loading = false;
       });
       if (!_firstLibraryContentRecorded && cached.isNotEmpty) {
         _firstLibraryContentRecorded = true;
-        _appStartupWatch.stop();
+        if (_appStartupWatch.isRunning) _appStartupWatch.stop();
         DiagnosticsService.instance.record(
           'completed',
           operation: 'firstLibraryContentVisible',
           durationMs: _appStartupWatch.elapsedMilliseconds,
-          details: <String, Object?>{'source': 'cache', 'trackCount': cached.length},
+          details: <String, Object?>{'source': 'sqlite', 'trackCount': cached.length},
         );
       }
-      // The cached snapshot appears first; the SAF scan reconciles additions
-      // and modifications in the background without blocking the first frame.
       unawaited(syncPlaybackSnapshot());
+
+      // Folder validation and the incremental SAF reconciliation happen only
+      // after the cached rows have already reached the first frame.
+      final folder = await NativeBridge.hasFolder();
+      if (!mounted || generation != _refreshGeneration) return;
+      if (!folder) {
+        setState(() {
+          hasFolder = false;
+          folderName = 'Sin carpeta seleccionada';
+          loading = false;
+          scanningLibrary = false;
+        });
+        return;
+      }
+
+      final folderDetails = await NativeBridge.folderInfo();
+      if (!mounted || generation != _refreshGeneration) return;
+      final selectedFolderName =
+          folderDetails?['name'] as String? ?? 'Carpeta seleccionada';
+      setState(() {
+        hasFolder = true;
+        folderName = selectedFolderName;
+        loading = false;
+      });
+      unawaited(NativeBridge.resumeRustEnrichment());
+
+      // Reconcile in the background when a cached snapshot exists. On the
+      // first install, await the initial scan while the UI remains responsive.
       if (cached.isNotEmpty && !forceScan) {
         unawaited(scanLibraryIncrementally());
         return;
@@ -427,7 +434,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         'completed',
         operation: 'refreshLibrary',
         durationMs: diagnosticsWatch.elapsedMilliseconds,
-        details: <String, Object?>{'generation': generation, 'current': generation == _refreshGeneration},
+        details: <String, Object?>{
+          'generation': generation,
+          'current': generation == _refreshGeneration,
+        },
       );
     }
   }
