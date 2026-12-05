@@ -92,6 +92,57 @@ void main() {
     expect(arguments['albums'], ['Álbum local']);
   });
 
+
+  test('el escaneo incremental lee solo cambios y protege una lista vacía inesperada', () async {
+    var metadataCalls = 0;
+    var returnEmpty = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'listAudioFiles') {
+        return <String, Object?>{
+          'complete': true,
+          'files': returnEmpty ? <Object?>[] : <Object?>[
+            <String, Object?>{
+              'uri': 'content://music/incremental.flac',
+              'name': 'Incremental.flac',
+              'size': 1000,
+              'lastModified': 1700000000000,
+              'format': 'flac',
+            },
+          ],
+        };
+      }
+      if (call.method == 'readMetadataBatch') {
+        metadataCalls++;
+        return <Object?>[
+          <String, Object?>{
+            'uri': 'content://music/incremental.flac',
+            'title': 'Incremental',
+            'artist': 'Artista',
+            'album': 'Álbum',
+            'needsRust': true,
+          },
+        ];
+      }
+      return null;
+    });
+
+    final first = await NativeBridge.scan();
+    expect(first.single.title, 'Incremental');
+    expect(metadataCalls, 1);
+
+    final second = await NativeBridge.scan();
+    expect(second.single.uri, first.single.uri);
+    expect(metadataCalls, 1, reason: 'Un archivo sin cambios no vuelve a leer metadatos');
+
+    returnEmpty = true;
+    await expectLater(NativeBridge.scan(), throwsA(isA<StateError>()));
+    expect(
+      (await LocalMusicDatabase.instance.loadLibrary()).single.uri,
+      'content://music/incremental.flac',
+    );
+  });
+
   test('añadir a la cola envía la pista sin reconstruir la cola actual', () async {
     MethodCall? received;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
