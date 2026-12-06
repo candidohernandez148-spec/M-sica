@@ -249,7 +249,7 @@ class MusicaPlaybackService : MediaSessionService() {
             .setMediaButtonPreferences(mediaButtons)
         if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
         session = builder.build()
-        restorePlaybackState(p)
+        restorePlaybackState()
         handler.postDelayed(persistRunnable, PERSIST_INTERVAL_MS)
     }
 
@@ -511,9 +511,9 @@ class MusicaPlaybackService : MediaSessionService() {
                     ) return@post
                     val fallbackUri = android.net.Uri.fromFile(cachedFile).toString()
                     fallbackOriginalUris[fallbackUri] = sourceUri
-                    current.replaceMediaItem(index, buildMediaItem(fallbackUri, title, artist, album))
-                    current.prepare()
-                    current.play()
+                    playbackHandler?.replaceCurrentSource(
+                        index, buildMediaItem(fallbackUri, title, artist, album)
+                    )
                 }
             } catch (fallbackError: Exception) {
                 handler.post {
@@ -561,7 +561,9 @@ class MusicaPlaybackService : MediaSessionService() {
                 val metadata = current.mediaMetadata.buildUpon()
                     .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .build()
-                activePlayer.replaceMediaItem(index, current.buildUpon().setMediaMetadata(metadata).build())
+                playbackHandler?.replaceCurrentMetadata(
+                    index, current.buildUpon().setMediaMetadata(metadata).build()
+                )
             }
         }
     }
@@ -597,7 +599,7 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
-    private fun restorePlaybackState(target: ExoPlayer) {
+    private fun restorePlaybackState() {
         val raw = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getString(SESSION_KEY, null)
             ?: return
         try {
