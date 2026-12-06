@@ -307,7 +307,11 @@ class NativeBridge {
           );
         }
       }));
-      return tracks;
+      // Return the committed SQLite snapshot, not SAF traversal order. The
+      // library screen seeds its first page from this list and fetches later
+      // pages with the same SQL ordering; mixing orders can skip or duplicate
+      // tracks at the page boundary.
+      return LibraryDatabase.instance.loadLibrary();
     }).catchError((Object error, StackTrace stack) {
       scanState.value = LibraryScanState(
         phase: LibraryScanPhase.failed,
