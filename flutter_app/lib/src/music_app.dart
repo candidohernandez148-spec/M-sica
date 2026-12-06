@@ -979,79 +979,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     final text = (lyrics ?? track.lyrics).trim();
-    final lyricsScrollController = ScrollController();
-    var lastAutoScrollIndex = -1;
-    await showModalBottomSheet<void>(context: context, isScrollControlled: true,
-      builder: (context) => SafeArea(child: FractionallySizedBox(heightFactor: 0.78,
-        child: Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 24), child: Column(children: [
-          Row(children: [const Expanded(child: Text('Letras incrustadas', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),),
-            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))]),
-          Text(track.title + ' · ' + track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 16),
-          Expanded(child: text.isEmpty
-            ? const Center(child: Text('Este archivo no contiene letras incrustadas compatibles. Música no busca letras externas.'))
-            : ValueListenableBuilder<int>(
-                valueListenable: positionNotifier,
-                builder: (context, currentPosition, child) {
-                  final timestamp = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
-                  final rows = <({int? timeMs, String text})>[];
-                  for (final rawLine in text.split(RegExp(r'\r?\n'))) {
-                    final matches = timestamp.allMatches(rawLine).toList();
-                    if (matches.isEmpty) {
-                      if (rawLine.trim().isNotEmpty) rows.add((timeMs: null, text: rawLine.trim()));
-                      continue;
-                    }
-                    for (final match in matches) {
-                      final minute = int.tryParse(match.group(1) ?? '') ?? 0;
-                      final second = int.tryParse(match.group(2) ?? '') ?? 0;
-                      final fraction = match.group(3) ?? '0';
-                      final millis = int.tryParse(fraction.padRight(3, '0').substring(0, 3)) ?? 0;
-                      final lyricText = rawLine.substring(match.end).trim();
-                      if (lyricText.isNotEmpty) {
-                        rows.add((timeMs: minute * 60000 + second * 1000 + millis, text: lyricText));
-                      }
-                    }
-                  }
-                  if (rows.every((row) => row.timeMs == null)) {
-                    return SingleChildScrollView(child: SelectableText(text,
-                      textAlign: TextAlign.center, style: const TextStyle(height: 1.7, fontSize: 16)));
-                  }
-                  var active = -1;
-                  for (var index = 0; index < rows.length; index++) {
-                    final time = rows[index].timeMs;
-                    if (time != null && time <= currentPosition) active = index;
-                  }
-                  if (active >= 0 && active != lastAutoScrollIndex) {
-                    lastAutoScrollIndex = active;
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!lyricsScrollController.hasClients) return;
-                      final target = (active * 96.0 -
-                          lyricsScrollController.position.viewportDimension / 2 + 29)
-                          .clamp(0.0, lyricsScrollController.position.maxScrollExtent);
-                      lyricsScrollController.animateTo(target,
-                        duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
-                    });
-                  }
-                  const lyricRowExtent = 96.0;
-                  return ListView.builder(
-                    controller: lyricsScrollController,
-                    itemExtent: lyricRowExtent,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: rows.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                      child: Center(child: Text(rows[index].text, maxLines: 3,
-                        overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: index == active ? 19 : 16,
-                          height: 1.35, fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
-                          color: index == active ? const Color(0xFFB6A0E8) : Colors.white.withValues(alpha: .62)))),
-                    ),
-                  );
-                },
-              )),
-        ])))),
-    );
-    lyricsScrollController.dispose();
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _EmbeddedLyricsPage(
+        track: track,
+        lyrics: text,
+        positionListenable: positionNotifier,
+      ),
+    ));
   }
   Future<void> togglePlayback() => DiagnosticsService.instance.measure(
     'togglePlayback', () async {
@@ -1378,6 +1312,119 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           ),
         ),
       ]),
+    );
+  }
+}
+
+
+class _EmbeddedLyricsPage extends StatelessWidget {
+  const _EmbeddedLyricsPage({
+    required this.track,
+    required this.lyrics,
+    required this.positionListenable,
+  });
+
+  final MusicTrack track;
+  final String lyrics;
+  final ValueListenable<int> positionListenable;
+
+  @override
+  Widget build(BuildContext context) {
+    final timestamp = RegExp(r'\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]');
+    final rows = <({int? timeMs, String text})>[];
+    for (final rawLine in lyrics.split(RegExp(r'\\r?\\n'))) {
+      final matches = timestamp.allMatches(rawLine).toList();
+      if (matches.isEmpty) {
+        if (rawLine.trim().isNotEmpty) rows.add((timeMs: null, text: rawLine.trim()));
+        continue;
+      }
+      for (final match in matches) {
+        final minute = int.tryParse(match.group(1) ?? '') ?? 0;
+        final second = int.tryParse(match.group(2) ?? '') ?? 0;
+        final fraction = match.group(3) ?? '0';
+        final millis = int.tryParse(fraction.padRight(3, '0').substring(0, 3)) ?? 0;
+        final lyricText = rawLine.substring(match.end).trim();
+        if (lyricText.isNotEmpty) {
+          rows.add((timeMs: minute * 60000 + second * 1000 + millis, text: lyricText));
+        }
+      }
+    }
+    return Scaffold(
+      backgroundColor: const Color(0xFF090A0D),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 18, 14),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Volver al reproductor',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 30),
+                  ),
+                  const Expanded(child: Text('Letras', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                  const Icon(Icons.lyrics_outlined, color: Color(0xFFB6A0E8)),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+              child: Column(
+                children: [
+                  Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0x22FFFFFF)),
+            Expanded(
+              child: lyrics.isEmpty
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(28),
+                        child: Text('Este archivo no contiene letras incrustadas compatibles. Música no busca letras externas.',
+                          textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, height: 1.5)),
+                      ),
+                    )
+                  : ValueListenableBuilder<int>(
+                      valueListenable: positionListenable,
+                      builder: (context, position, _) {
+                        var active = -1;
+                        for (var index = 0; index < rows.length; index++) {
+                          final time = rows[index].timeMs;
+                          if (time != null && time <= position) active = index;
+                        }
+                        if (rows.every((row) => row.timeMs == null)) {
+                          return SingleChildScrollView(
+                            padding: const EdgeInsets.all(24),
+                            child: SelectableText(lyrics, textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 17, height: 1.8, color: Colors.white)),
+                          );
+                        }
+                        return ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+                          itemCount: rows.length,
+                          itemBuilder: (context, index) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 18),
+                            child: Text(
+                              rows[index].text,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: index == active ? 22 : 17,
+                                height: 1.4,
+                                fontWeight: index == active ? FontWeight.w800 : FontWeight.w500,
+                                color: index == active ? const Color(0xFFB6A0E8) : Colors.white.withValues(alpha: .58),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
