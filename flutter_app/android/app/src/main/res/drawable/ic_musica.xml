@@ -1,19 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#CDB27D"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round"
-        android:pathData="M54,20 A34,34 0,1 1,53.9 20" />
-    <path
-        android:fillColor="#D8C092"
-        android:pathData="M60,29c0,-1.2 0.8,-2.2 2,-2.5l17,-4.2c1.5,-0.4 3,0.8 3,2.4v8.1l-16,4v27.2c0,6.4 -5.2,11.6 -11.6,11.6S42.8,70.4 42.8,64s5.2,-11.6 11.6,-11.6c2.1,0 4,0.6 5.6,1.5V29z" />
-    <path
-        android:fillColor="#D8C092"
-        android:pathData="M54.4,57.6a6.4,6.4 0,1 0,0.1 0" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#19D9FF"
+                android:centerColor="#7A35FF"
+                android:endColor="#E52BDF"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:left="3dp" android:top="3dp" android:right="3dp" android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="25dp" />
+            <solid android:color="#080B18" />
+        </shape>
+    </item>
+    <item android:width="54dp" android:height="54dp" android:gravity="center">
+        <vector xmlns:android="http://schemas.android.com/apk/res/android"
+            android:width="54dp"
+            android:height="54dp"
+            android:viewportWidth="24"
+            android:viewportHeight="24">
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M12,3v10.55A4,4 0,1 0,14 17V7h6V3z" />
+        </vector>
+    </item>
+</layer-list>
