@@ -8,6 +8,8 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -222,38 +225,128 @@ fun MusicaNowPlayingReference(
             Spacer(Modifier.size(48.dp))
         }
 
-        if (showQueue) {
-            MusicaSectionHeader("A continuación")
-            if (player.mediaItemCount == 0) {
-                Text("La cola está vacía", color = MusicaColors.secondary, modifier = Modifier.padding(vertical = 28.dp))
-            } else {
-                val queueItems = remember(queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it) } }
-                androidx.compose.foundation.lazy.LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(queueItems.size) { index ->
-                        val item = queueItems[index]
-                        val current = index == player.currentMediaItemIndex
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (current) MusicaColors.elevated else Color.Transparent)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.mediaMetadata.title?.toString() ?: "Pista", color = if (current) MusicaColors.accent else MusicaColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.mediaMetadata.artist?.toString().orEmpty(), color = MusicaColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (showQueue || showLyrics) {
+            // Letras y cola son páginas del mismo reproductor, no ventanas independientes.
+            // La carátula compacta permanece visible mientras cambia el contenido.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MusicaArtwork(
+                    artworkBytes,
+                    Modifier.size(56.dp).shadow(10.dp, RoundedCornerShape(14.dp)),
+                    RoundedCornerShape(14.dp),
+                    maxDecodeDimension = 320
+                )
+                Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                    Text(
+                        if (showQueue) "A continuación" else "Letras",
+                        color = MusicaColors.text,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "$title · $artist",
+                        color = MusicaColors.secondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = {
+                    if (showQueue) onQueue()
+                    showLyrics = !showLyrics
+                }) {
+                    Icon(
+                        Icons.Default.ChatBubbleOutline,
+                        contentDescription = if (showLyrics) "Cerrar letras" else "Abrir letras",
+                        tint = if (showLyrics) MusicaColors.accent else MusicaColors.text
+                    )
+                }
+                IconButton(onClick = {
+                    showLyrics = false
+                    onQueue()
+                }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = if (showQueue) "Cerrar cola" else "Abrir cola",
+                        tint = if (showQueue) MusicaColors.accent else MusicaColors.text
+                    )
+                }
+            }
+
+            AnimatedContent(
+                targetState = if (showQueue) 2 else 1,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 }) togetherWith
+                        (fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -it / 18 })
+                },
+                label = "Música player pages"
+            ) { page ->
+                if (page == 2) {
+                    if (player.mediaItemCount == 0) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("La cola está vacía", color = MusicaColors.secondary)
+                        }
+                    } else {
+                        val queueItems = remember(queueVersion, player.mediaItemCount) {
+                            (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+                        }
+                        val queueListState = rememberLazyListState()
+                        LaunchedEffect(queueVersion, player.currentMediaItemIndex) {
+                            val currentIndex = player.currentMediaItemIndex
+                            if (currentIndex in queueItems.indices) {
+                                queueListState.animateScrollToItem(currentIndex)
                             }
-                            IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MusicaColors.text)
+                        }
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            state = queueListState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(queueItems.size, key = { it }) { index ->
+                                val item = queueItems[index]
+                                val current = index == player.currentMediaItemIndex
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(if (current) MusicaColors.elevated else Color.Transparent)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            item.mediaMetadata.title?.toString() ?: "Pista",
+                                            color = if (current) MusicaColors.accent else MusicaColors.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            item.mediaMetadata.artist?.toString().orEmpty(),
+                                            color = MusicaColors.secondary,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MusicaColors.text)
+                                    }
+                                }
                             }
                         }
                     }
+                } else {
+                    MusicaLyricsPanel(
+                        lyrics,
+                        position.toLong(),
+                        lyricsOffsetMs.toLong(),
+                        Modifier.fillMaxSize()
+                    )
                 }
             }
-        } else if (showLyrics) {
-            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().weight(1f))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             AnimatedContent(
