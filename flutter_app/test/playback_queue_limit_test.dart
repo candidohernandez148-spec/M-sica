@@ -10,29 +10,23 @@ void main() {
         album: 'Album',
       );
 
-  test('playback queue accepts exactly 1000 tracks', () {
-    final tracks = List.generate(1000, track);
-    final result = limitPlaybackQueue(tracks, 999);
+  test('playback queue preserves every track beyond 1000', () {
+    final tracks = List.generate(2500, track);
+    final result = limitPlaybackQueue(tracks, 2100);
 
-    expect(result.items, hasLength(1000));
-    expect(result.index, 999);
-    expect(result.items.last.uri, 'content://music/999.flac');
+    expect(result.items, hasLength(2500));
+    expect(result.index, 2100);
+    expect(result.items.first.uri, 'content://music/0.flac');
+    expect(result.items[2100].uri, 'content://music/2100.flac');
+    expect(result.items.last.uri, 'content://music/2499.flac');
   });
 
-  test('playback queue caps larger libraries at 1000 and keeps selection', () {
+  test('playback queue clamps an invalid selected index without truncating', () {
     final tracks = List.generate(1300, track);
+    final result = limitPlaybackQueue(tracks, 5000);
 
-    final firstWindow = limitPlaybackQueue(tracks, 42);
-    expect(firstWindow.items, hasLength(1000));
-    expect(firstWindow.index, 42);
-    expect(firstWindow.items.first.uri, 'content://music/0.flac');
-
-    final laterSelection = limitPlaybackQueue(tracks, 1200);
-    expect(laterSelection.items, hasLength(1000));
-    expect(laterSelection.index, 900);
-    expect(laterSelection.items.first.uri, 'content://music/300.flac');
-    expect(laterSelection.items[900].uri, 'content://music/1200.flac');
-    expect(laterSelection.items.last.uri, 'content://music/1299.flac');
+    expect(result.items, hasLength(1300));
+    expect(result.index, 1299);
   });
 
   test('duplicate queue entries are removed while preserving the selected track', () {
