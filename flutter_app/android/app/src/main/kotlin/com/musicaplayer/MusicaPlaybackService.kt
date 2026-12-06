@@ -145,6 +145,7 @@ class MusicaPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        recordPlaybackEvent("service_created")
         val renderersFactory = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         cleanFallbackCache()
@@ -289,9 +290,16 @@ class MusicaPlaybackService : MediaSessionService() {
                     val (items, startIndex) = buildWindow(
                         queue, intent.getIntExtra("index", 0)
                     )
+                    recordPlaybackEvent(
+                        "play_request_received",
+                        "queueSize=${queue.uris.size}; windowSize=${items.size}; index=$startIndex"
+                    )
                     player?.setMediaItems(items, startIndex, C.TIME_UNSET)
+                    recordPlaybackEvent("media_items_set", "windowSize=${items.size}")
                     player?.prepare()
+                    recordPlaybackEvent("prepare_requested")
                     player?.play()
+                    recordPlaybackEvent("play_requested")
                     scheduleCurrentArtwork()
                     persistPlaybackState()
                 }
@@ -332,7 +340,14 @@ class MusicaPlaybackService : MediaSessionService() {
                 persistPlaybackState()
             }
             PAUSE -> player?.pause()
-            RESUME -> player?.play()
+            RESUME -> player?.let { active ->
+                // Restored queues are staged without preparing; prepare only after
+                // the user explicitly requests playback.
+                if (active.playbackState == Player.STATE_IDLE && active.mediaItemCount > 0) {
+                    active.prepare()
+                }
+                active.play()
+            }
             NEXT -> player?.seekToNextMediaItem()
             PREVIOUS -> player?.seekToPreviousMediaItem()
             SEEK -> player?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
@@ -413,6 +428,20 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun recordPlaybackEvent(component: String, details: String? = null) {
+        try {
+            val prefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
+            val events = JSONArray(prefs.getString("native_events", "[]"))
+            events.put(JSONObject().apply {
+                put("time", System.currentTimeMillis())
+                put("component", component)
+                if (!details.isNullOrBlank()) put("details", details.take(2_000))
+            })
+            while (events.length() > 100) events.remove(0)
+            prefs.edit().putString("native_events", events.toString()).commit()
+        } catch (_: Exception) { }
+    }
+
     private fun recordPlaybackDiagnostic(component: String, error: Throwable) {
         try {
             val prefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
@@ -421,7 +450,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 put("time", System.currentTimeMillis())
                 put("component", component)
                 put("error", error.toString())
-                put("stack", error.stackTraceToString())
+                put("stack", error.stackTraceToString().take(16_000))
             })
             while (events.length() > 100) events.remove(0)
             // Keep native playback failures available to the next diagnostic
@@ -603,12 +632,16 @@ class MusicaPlaybackService : MediaSessionService() {
             val resume = sessionPrefs.getBoolean(
                 PLAY_WHEN_READY_KEY, saved.optBoolean("playWhenReady", false)
             )
+            // A service process can be restarted by Android after an abrupt
+            // termination. Never reopen/decode the last SAF document automatically:
+            // a problematic source could otherwise crash every service restart.
+            // Keep the queue and position, but require an explicit user Play action.
             target.setMediaItems(items, index, position)
-            target.prepare()
-            if (resume) {
-                target.play()
-                scheduleCurrentArtwork()
-            }
+            sessionPrefs.edit().putBoolean(PLAY_WHEN_READY_KEY, false).commit()
+            recordPlaybackEvent(
+                "restore_queue_staged",
+                "items=${items.size}; index=$index; previousPlayWhenReady=$resume"
+            )
         } catch (_: Exception) {
             // A malformed or outdated snapshot must never prevent the player from starting.
         }
@@ -662,6 +695,7 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        recordPlaybackEvent("service_destroyed")
         handler.removeCallbacks(persistRunnable)
         handler.removeCallbacks(progressRunnable)
         handler.removeCallbacks(queuePersistRunnable)
