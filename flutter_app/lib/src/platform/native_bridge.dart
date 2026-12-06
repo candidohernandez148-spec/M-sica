@@ -410,8 +410,9 @@ class NativeBridge {
       DiagnosticsService.instance.measure(
         'playQueue',
         () async {
-          // Resolve only the selected/visible/album URIs and the four fields
-          // required by Media3. Never serialize the entire SQLite library.
+          // Resolve only the requested playback queue URIs and the four fields
+          // required by Media3. The caller supplies the complete selected
+          // library/filter; never substitute the current paginated UI page.
           final rows = await LibraryDatabase.instance.getTracksForUris(
             tracks.map((track) => track.uri).toList(growable: false),
           );
