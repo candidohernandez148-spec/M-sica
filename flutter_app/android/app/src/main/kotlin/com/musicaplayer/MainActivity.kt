@@ -1,6 +1,8 @@
 package com.musicaplayer
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -29,6 +31,27 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val notificationPermissionRequest = 5201
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNotificationPermissionIfNeeded()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val permissionPrefs = getSharedPreferences("musica_permissions", MODE_PRIVATE)
+        if (permissionPrefs.getBoolean("notification_prompt_shown", false)) return
+        permissionPrefs.edit().putBoolean("notification_prompt_shown", true).apply()
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            notificationPermissionRequest
+        )
+    }
     private data class SafChildEntry(
         val uri: Uri,
         val name: String,
