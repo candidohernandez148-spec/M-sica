@@ -16,8 +16,6 @@ import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/now_playing_screen.dart';
 
-const int maxPlaybackQueueTracks = 1000;
-
 ({List<MusicTrack> items, int index}) limitPlaybackQueue(
   List<MusicTrack> items,
   int requestedIndex,
@@ -25,22 +23,11 @@ const int maxPlaybackQueueTracks = 1000;
   if (items.isEmpty) {
     return (items: const <MusicTrack>[], index: 0);
   }
-  if (items.length <= maxPlaybackQueueTracks) {
-    return (
-      items: List<MusicTrack>.unmodifiable(items),
-      index: requestedIndex.clamp(0, items.length - 1).toInt(),
-    );
-  }
-  final selectedIndex = requestedIndex.clamp(0, items.length - 1).toInt();
-  // Keep a full 1,000-track window around the selected item whenever the
-  // library is large enough, so both previous and upcoming tracks remain usable.
-  final maxStart = items.length - maxPlaybackQueueTracks;
-  final start = (selectedIndex - maxPlaybackQueueTracks ~/ 2)
-      .clamp(0, maxStart).toInt();
-  final end = start + maxPlaybackQueueTracks;
+  // The queue represents the user's requested collection, not a display
+  // page or an arbitrary window. Keep every track and only normalize the index.
   return (
-    items: List<MusicTrack>.unmodifiable(items.sublist(start, end)),
-    index: selectedIndex - start,
+    items: List<MusicTrack>.unmodifiable(items),
+    index: requestedIndex.clamp(0, items.length - 1).toInt(),
   );
 }
 
@@ -909,12 +896,6 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (playbackQueueIndexOf(currentQueue, track) >= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Esta canción ya está en A continuación.')),
-      );
-      return;
-    }
-    if (currentQueue.length >= maxPlaybackQueueTracks) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('La cola admite un máximo de 1,000 canciones.')),
       );
       return;
     }
