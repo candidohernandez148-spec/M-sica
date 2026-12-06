@@ -127,11 +127,12 @@ class LibraryDatabase {
           await _createLibraryIndexes(db);
         }
         if (oldVersion < 6) {
-          // Replace FTS4's special 'delete' command with a direct row delete.
-          // The special command raises SQLITE_ERROR on Android's external-content
-          // FTS4 table during metadata updates, aborting the surrounding transaction.
+          // Rebuild the external-content FTS4 triggers so indexed text is removed
+          // before its content row changes, then reinsert the new text afterward.
           await db.execute('DROP TRIGGER IF EXISTS tracks_fts_ad');
           await db.execute('DROP TRIGGER IF EXISTS tracks_fts_au');
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_bd');
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_bu');
           await _createTracksFts(db, rebuild: true);
         }
         if (oldVersion < 4) {
@@ -937,13 +938,17 @@ Future<void> _createTracksFts(DatabaseExecutor db, {required bool rebuild}) asyn
     END
   ''');
   await db.execute('''
-    CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_bd BEFORE DELETE ON tracks BEGIN
+      DELETE FROM tracks_fts WHERE docid = old.rowid;
+    END
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_bu BEFORE UPDATE OF title, artist, album ON tracks BEGIN
       DELETE FROM tracks_fts WHERE docid = old.rowid;
     END
   ''');
   await db.execute('''
     CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
-      DELETE FROM tracks_fts WHERE docid = old.rowid;
       INSERT INTO tracks_fts(rowid, title, artist, album)
       VALUES (new.rowid, new.title, new.artist, new.album);
     END
