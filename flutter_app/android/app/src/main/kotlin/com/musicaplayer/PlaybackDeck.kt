@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.ExoPlayer
 internal interface PlaybackDeck {
     val player: ExoPlayer
     fun replaceQueue(items: List<MediaItem>, index: Int, positionMs: Long)
+    fun replaceItem(index: Int, item: MediaItem)
     fun addToQueue(item: MediaItem)
     fun setShuffle(enabled: Boolean)
     fun setRepeatMode(mode: Int)
@@ -34,6 +35,7 @@ internal class Media3PlaybackDeck(
         player.setMediaItems(items, index, positionMs)
     }
 
+    override fun replaceItem(index: Int, item: MediaItem) = player.replaceMediaItem(index, item)
     override fun addToQueue(item: MediaItem) = player.addMediaItem(item)
     override fun setShuffle(enabled: Boolean) { player.shuffleModeEnabled = enabled }
     override fun setRepeatMode(mode: Int) {
@@ -78,6 +80,21 @@ internal class MusicPlayerHandler(
         assertMainThread()
         beginRequest()
         deck.replaceQueue(items, index, positionMs)
+    }
+
+    @MainThread
+    fun replaceCurrentSource(index: Int, item: MediaItem) {
+        assertMainThread()
+        if (index !in 0 until player.mediaItemCount) return
+        deck.replaceItem(index, item)
+        deck.prepare()
+        deck.play()
+    }
+
+    @MainThread
+    fun replaceCurrentMetadata(index: Int, item: MediaItem) {
+        assertMainThread()
+        if (index in 0 until player.mediaItemCount) deck.replaceItem(index, item)
     }
 
     @MainThread
