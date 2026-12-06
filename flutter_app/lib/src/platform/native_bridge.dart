@@ -277,20 +277,15 @@ class NativeBridge {
       // intact if a write fails.
       await LibraryDatabase.instance.saveLibrary(tracks);
 
+      // SAF reconciliation is complete once its full catalog has been
+      // committed. Rust enrichment is a separate durable background queue;
+      // its completion must not hold the scan state open or delay navigation.
       scanState.value = LibraryScanState(
-        phase: LibraryScanPhase.enrichingRust,
-        processed: 0,
-        total: tracks.where((track) => track.needsRust).length,
+        phase: LibraryScanPhase.completed,
+        processed: tracks.length,
+        total: tracks.length,
       );
-      unawaited(resumeRustEnrichment().whenComplete(() {
-        if (scanState.value.phase == LibraryScanPhase.enrichingRust) {
-          scanState.value = LibraryScanState(
-            phase: LibraryScanPhase.completed,
-            processed: tracks.length,
-            total: tracks.length,
-          );
-        }
-      }));
+      unawaited(resumeRustEnrichment());
       // Return the committed SQLite snapshot, not SAF traversal order. The
       // library screen seeds its first page from this list and fetches later
       // pages with the same SQL ordering; mixing orders can skip or duplicate
