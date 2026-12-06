@@ -290,7 +290,7 @@ class MusicaPlaybackService : MediaSessionService() {
             ADD_TO_QUEUE -> {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val uri = intent.getStringExtra("uri")
-                if (!uri.isNullOrBlank() && active.mediaItemCount < MAX_QUEUE_TRACKS) {
+                if (!uri.isNullOrBlank()) {
                     playbackHandler?.addToQueue(buildMediaItem(
                         uri,
                         intent.getStringExtra("title") ?: "Música",
@@ -364,17 +364,14 @@ class MusicaPlaybackService : MediaSessionService() {
         return QueuePayload(uris, titles, artists, albums)
     }
 
-    /** Mantiene una ventana centrada en la pista solicitada para colas largas. */
+    /** Conserva la cola completa; no recorta la biblioteca a una ventana fija. */
     private fun buildWindow(
         queue: QueuePayload,
         requestedIndex: Int
     ): Pair<List<MediaItem>, Int> {
         val total = queue.uris.size
         val index = requestedIndex.coerceIn(0, total - 1)
-        val start = if (total <= MAX_QUEUE_TRACKS) 0
-            else (index - MAX_QUEUE_TRACKS / 2).coerceIn(0, total - MAX_QUEUE_TRACKS)
-        val end = minOf(total, start + MAX_QUEUE_TRACKS)
-        val items = (start until end).map { i ->
+        val items = queue.uris.indices.map { i ->
             buildMediaItem(
                 queue.uris[i],
                 queue.titles.getOrNull(i) ?: "Música",
@@ -382,7 +379,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 queue.albums.getOrNull(i) ?: "Álbum desconocido"
             )
         }
-        return items to (index - start)
+        return items to index
     }
 
     private fun skipToNextAfterError() {
@@ -599,8 +596,8 @@ class MusicaPlaybackService : MediaSessionService() {
             val savedIndex = sessionPrefs.getInt(
                 INDEX_KEY, saved.optInt("index", 0)
             ).coerceIn(0, queue.length() - 1)
-            val startIndex = if (savedIndex >= MAX_QUEUE_TRACKS) savedIndex else 0
-            val endIndex = minOf(queue.length(), startIndex + MAX_QUEUE_TRACKS)
+            val startIndex = 0
+            val endIndex = queue.length()
             val items = (startIndex until endIndex).mapNotNull { index ->
                 val row = queue.optJSONObject(index) ?: return@mapNotNull null
                 val uri = row.optString("uri")
@@ -645,7 +642,7 @@ class MusicaPlaybackService : MediaSessionService() {
         val p = player ?: return
         try {
             val queue = JSONArray()
-            for (index in 0 until minOf(p.mediaItemCount, MAX_QUEUE_TRACKS)) {
+            for (index in 0 until p.mediaItemCount) {
                 val item = p.getMediaItemAt(index)
                 queue.put(JSONObject().apply {
                     val storedUri = item.localConfiguration?.uri?.toString() ?: ""
@@ -733,7 +730,6 @@ class MusicaPlaybackService : MediaSessionService() {
 
         private const val PERSIST_INTERVAL_MS = 2_000L
         private const val QUEUE_PERSIST_DEBOUNCE_MS = 450L
-        private const val MAX_QUEUE_TRACKS = 1000
         private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
         private const val MAX_ARTWORK_EDGE = 320
         private const val MAX_NOTIFICATION_ARTWORK_BYTES = 256 * 1024
