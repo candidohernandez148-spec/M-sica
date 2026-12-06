@@ -387,6 +387,64 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
+  Future<void> _showPlaylistTrackMenu(
+    BuildContext buttonContext, {
+    required String playlistName,
+    required MusicTrack track,
+    required int trackPosition,
+    required List<String> playlistUris,
+  }) async {
+    final buttonBox = buttonContext.findRenderObject()! as RenderBox;
+    final overlayBox = Overlay.of(buttonContext).context.findRenderObject()! as RenderBox;
+    final topLeft = buttonBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final bottomRight = buttonBox.localToGlobal(
+      buttonBox.size.bottomRight(Offset.zero),
+      ancestor: overlayBox,
+    );
+    final selected = await showMenu<String>(
+      context: buttonContext,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(topLeft, bottomRight),
+        Offset.zero & overlayBox.size,
+      ),
+      items: [
+        if (widget.onAddToQueue != null)
+          const PopupMenuItem(
+            value: 'queue',
+            child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola')),
+          ),
+        if (trackPosition > 0)
+          const PopupMenuItem(
+            value: 'up',
+            child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba')),
+          ),
+        if (trackPosition >= 0 && trackPosition < playlistUris.length - 1)
+          const PopupMenuItem(
+            value: 'down',
+            child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo')),
+          ),
+        const PopupMenuItem(
+          value: 'remove',
+          child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista')),
+        ),
+        ...widget.playlists.keys
+            .where((name) => name != playlistName)
+            .map((name) => PopupMenuItem(
+                  value: 'add:$name',
+                  child: Text('Añadir a $name'),
+                )),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    if (selected == 'queue') widget.onAddToQueue?.call(track);
+    if (selected == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
+    if (selected == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
+    if (selected == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
+    if (selected.startsWith('add:')) {
+      widget.onAddToPlaylist(selected.substring(4), track);
+    }
+  }
+
   Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
     void playTrack() {
       if (queue != null && widget.onPlayQueue != null) {
