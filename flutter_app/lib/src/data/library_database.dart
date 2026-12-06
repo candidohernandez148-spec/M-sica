@@ -583,8 +583,15 @@ class LibraryDatabase {
 
   Future<List<MusicTrack>> loadLibrary() async {
     final db = await database;
-    final rows = await db.query('tracks', orderBy: 'title COLLATE NOCASE');
-    return rows.map((row) => MusicTrack.fromMap(row)).toList();
+    // Match getTracksPage ordering exactly so the in-memory first page and
+    // subsequent SQL OFFSET pages form one stable sequence without gaps or
+    // duplicate tracks.
+    final rows = await db.rawQuery('''
+      SELECT * FROM tracks
+      ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE,
+        disc_no, track_no, title COLLATE NOCASE, uri
+    ''');
+    return rows.map((row) => MusicTrack.fromMap(row)).toList(growable: false);
   }
 
 
