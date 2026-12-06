@@ -20,6 +20,7 @@ internal interface PlaybackDeck {
     fun seekTo(positionMs: Long)
     fun skipNext()
     fun skipPrevious()
+    fun clearQueue()
     fun release()
 }
 
@@ -36,6 +37,7 @@ internal class Media3PlaybackDeck(
     override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
     override fun skipNext() = player.seekToNextMediaItem()
     override fun skipPrevious() = player.seekToPreviousMediaItem()
+    override fun clearQueue() = player.clearMediaItems()
     override fun release() = player.release()
 }
 
@@ -51,11 +53,8 @@ internal class MusicPlayerHandler(
 ) {
     val player: ExoPlayer get() = deck.player
 
-    @Volatile
-    var generation: Long = 0L
-        private set
-
-    private var failedTracksInRequest = 0
+    private val requestGate = PlaybackRequestGate()
+    val generation: Long get() = requestGate.generation
 
     @MainThread
     fun play(items: List<MediaItem>, index: Int, positionMs: Long = C.TIME_UNSET) {
@@ -64,6 +63,21 @@ internal class MusicPlayerHandler(
         deck.replaceQueue(items, index, positionMs)
         deck.prepare()
         deck.play()
+    }
+
+    @MainThread
+    fun stageRestoredQueue(items: List<MediaItem>, index: Int, positionMs: Long) {
+        assertMainThread()
+        beginRequest()
+        deck.replaceQueue(items, index, positionMs)
+    }
+
+    @MainThread
+    fun clearQueue() {
+        assertMainThread()
+        beginRequest()
+        deck.pause()
+        deck.clearQueue()
     }
 
     @MainThread
@@ -108,7 +122,7 @@ internal class MusicPlayerHandler(
     fun skipToNext() {
         assertMainThread()
         if (player.hasNextMediaItem()) {
-            generation += 1L
+            requestGate.invalidate()
             deck.skipNext()
         }
     }
@@ -117,7 +131,7 @@ internal class MusicPlayerHandler(
     fun skipToPrevious() {
         assertMainThread()
         if (player.hasPreviousMediaItem()) {
-            generation += 1L
+            requestGate.invalidate()
             deck.skipPrevious()
         }
     }
@@ -126,12 +140,12 @@ internal class MusicPlayerHandler(
     fun skipAfterPlaybackError(): Boolean {
         assertMainThread()
         val retryLimit = player.mediaItemCount.coerceAtMost(MAX_AUTOMATIC_ERROR_SKIPS)
-        failedTracksInRequest += 1
-        if (failedTracksInRequest > retryLimit || !player.hasNextMediaItem()) {
+        if (!requestGate.recordFailure(player.mediaItemCount, MAX_AUTOMATIC_ERROR_SKIPS) ||
+            requestGate.failureCount > retryLimit || !player.hasNextMediaItem()) {
             deck.pause()
             return false
         }
-        generation += 1L
+        requestGate.invalidate()
         deck.skipNext()
         deck.prepare()
         deck.play()
@@ -139,7 +153,7 @@ internal class MusicPlayerHandler(
     }
 
     fun isCurrent(token: Long, index: Int, uri: String): Boolean {
-        if (token != generation) return false
+        if (!requestGate.isCurrent(token)) return false
         val current = player.currentMediaItem ?: return false
         return player.currentMediaItemIndex == index &&
             current.localConfiguration?.uri?.toString() == uri
@@ -148,13 +162,12 @@ internal class MusicPlayerHandler(
     @MainThread
     fun release() {
         assertMainThread()
-        generation += 1L
+        requestGate.invalidate()
         deck.release()
     }
 
     private fun beginRequest() {
-        generation += 1L
-        failedTracksInRequest = 0
+        requestGate.begin()
     }
 
     private fun assertMainThread() {
