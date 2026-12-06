@@ -284,6 +284,7 @@ class NowPlayingScreen extends StatelessWidget {
                   constraints: BoxConstraints(minHeight: (availableHeight - 12).clamp(0.0, double.infinity)),
                   child: IntrinsicHeight(
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                     Row(
@@ -305,28 +306,7 @@ class NowPlayingScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        _topAction(
-                          icon: Icons.queue_music_rounded,
-                          tooltip: 'A continuación',
-                          onPressed: () {
-                            Navigator.of(context).push(MaterialPageRoute<void>(
-                              builder: (_) => _NowPlayingQueuePage(
-                                track: track,
-                                queue: queue,
-                                currentQueueIndex: currentQueueIndex,
-                                onPlayQueueItem: onPlayQueueItem,
-                                onRemoveQueueItem: onRemoveQueueItem,
-                                onMoveQueueItem: onMoveQueueItem,
-                                onLoadArtwork: onLoadArtwork,
-                              ),
-                            ));
-                          },
-                        ),
-                        _topAction(
-                          icon: Icons.lyrics_outlined,
-                          tooltip: 'Letras incrustadas',
-                          onPressed: onLyrics,
-                        ),
+
                       ],
                     ),
                     SizedBox(height: verticalGap),
@@ -398,7 +378,44 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const Spacer(),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton.icon(
+                            onPressed: onLyrics,
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.lyrics_outlined, size: 18),
+                            label: const Text('Letras', style: TextStyle(fontSize: 12)),
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(MaterialPageRoute<void>(
+                                builder: (_) => _NowPlayingQueuePage(
+                                  track: track,
+                                  queue: queue,
+                                  currentQueueIndex: currentQueueIndex,
+                                  onPlayQueueItem: onPlayQueueItem,
+                                  onRemoveQueueItem: onRemoveQueueItem,
+                                  onMoveQueueItem: onMoveQueueItem,
+                                  onLoadArtwork: onLoadArtwork,
+                                ),
+                              ));
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.queue_music_rounded, size: 18),
+                            label: const Text('A continuación', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    ),
                     SizedBox(height: compact ? 8 : 11),
                     if (positionListenable == null)
                       _positionControls(positionMs, track.durationMs)
