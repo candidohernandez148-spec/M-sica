@@ -29,7 +29,7 @@ class LibraryDatabase {
       final root = await getDatabasesPath();
       final db = await openDatabase(
       p.join(root, 'library.db'),
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         // Match Mornye's SQLite connection policy: wait briefly for a writer
         // instead of failing immediately during concurrent startup/updates.
@@ -125,6 +125,14 @@ class LibraryDatabase {
         if (oldVersion < 5) {
           await db.execute('DROP INDEX IF EXISTS idx_tracks_library');
           await _createLibraryIndexes(db);
+        }
+        if (oldVersion < 6) {
+          // Replace FTS4's special 'delete' command with a direct row delete.
+          // The special command raises SQLITE_ERROR on Android's external-content
+          // FTS4 table during metadata updates, aborting the surrounding transaction.
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_ad');
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_au');
+          await _createTracksFts(db, rebuild: true);
         }
         if (oldVersion < 4) {
           await db.execute("ALTER TABLE tracks ADD COLUMN size INTEGER NOT NULL DEFAULT 0");
@@ -930,14 +938,12 @@ Future<void> _createTracksFts(DatabaseExecutor db, {required bool rebuild}) asyn
   ''');
   await db.execute('''
     CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
-      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
-      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+      DELETE FROM tracks_fts WHERE docid = old.rowid;
     END
   ''');
   await db.execute('''
     CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
-      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
-      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+      DELETE FROM tracks_fts WHERE docid = old.rowid;
       INSERT INTO tracks_fts(rowid, title, artist, album)
       VALUES (new.rowid, new.title, new.artist, new.album);
     END
