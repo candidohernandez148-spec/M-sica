@@ -1,6 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/music_app.dart';
+import 'package:musica/src/screens/library_screen.dart';
 
 void main() {
   MusicTrack track(int index) => MusicTrack(
@@ -9,6 +11,44 @@ void main() {
         artist: 'Artist',
         album: 'Album',
       );
+
+
+  testWidgets('reproducir desde una página de biblioteca usa todas las canciones', (tester) async {
+    final tracks = List.generate(450, track);
+    List<MusicTrack>? receivedQueue;
+    int? receivedIndex;
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LibraryScreen(
+          tracks: tracks,
+          favorites: const <String>{},
+          initialFilter: 'Todo',
+          playlists: const <String, List<String>>{},
+          onPlay: (_) {},
+          onPlayQueue: (queue, index) {
+            receivedQueue = queue;
+            receivedIndex = index;
+          },
+          onChooseFolder: () {},
+          onFavorite: (_) {},
+          onCreatePlaylist: (_) {},
+          onAddToPlaylist: (_, __) {},
+          onPlayPlaylist: (_) {},
+          onLoadArtwork: (_) async => null,
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    await tester.tap(find.text('Track 0').first);
+    await tester.pump();
+
+    expect(receivedQueue, isNotNull);
+    expect(receivedQueue, hasLength(450));
+    expect(receivedIndex, 0);
+    expect(receivedQueue!.last.uri, 'content://music/449.flac');
+  });
 
   test('playback queue preserves every track beyond 1000', () {
     final tracks = List.generate(2500, track);
