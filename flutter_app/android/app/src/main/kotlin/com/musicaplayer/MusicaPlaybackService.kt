@@ -233,14 +233,17 @@ class MusicaPlaybackService : MediaSessionService() {
         // on some controller implementations.
         val mediaButtons = listOf(
             CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setDisplayName("Anterior")
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                 .setSlots(CommandButton.SLOT_BACK)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_PLAY)
+                .setDisplayName("Reproducir o pausar")
                 .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
                 .setSlots(CommandButton.SLOT_CENTRAL)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setDisplayName("Siguiente")
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
                 .setSlots(CommandButton.SLOT_FORWARD)
                 .build()
