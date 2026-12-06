@@ -257,7 +257,16 @@ class MusicaPlaybackService : MediaSessionService() {
         // into legacy custom actions while the session is being initialized.
         val builder = MediaSession.Builder(this, p)
         if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
-        session = builder.build()
+        // Register the session with MediaSessionService immediately. Waiting
+        // for a controller to bind before the first addSession() leaves the
+        // service's notification manager with no sessions to publish, which
+        // matches devices where playback starts but onUpdateNotification is
+        // never reached. onGetSession() may return this same session later;
+        // addSession() is idempotent for an already registered session.
+        val builtSession = builder.build()
+        session = builtSession
+        addSession(builtSession)
+        recordPlaybackEvent("media_session_registered", "id=" + builtSession.id)
         restorePlaybackState()
         handler.postDelayed(persistRunnable, PERSIST_INTERVAL_MS)
     }
@@ -343,7 +352,11 @@ class MusicaPlaybackService : MediaSessionService() {
                         "queueSize=${queue.uris.size}; windowSize=${items.size}; index=$startIndex"
                     )
                     playbackHandler?.play(items, startIndex, C.TIME_UNSET)
-                    recordPlaybackEvent("media_items_set", "windowSize=${items.size}")
+                    // Ensure the registered session is published as soon as a
+                    // user starts playback, including while the first FLAC is
+                    // still preparing from the SD card.
+                    triggerNotificationUpdate()
+                    recordPlaybackEvent("media_items_set", "windowSize=" + items.size)
                     recordPlaybackEvent("prepare_requested")
                     recordPlaybackEvent("play_requested")
                     scheduleCurrentArtwork()
