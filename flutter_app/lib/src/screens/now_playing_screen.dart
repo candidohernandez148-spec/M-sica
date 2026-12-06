@@ -780,7 +780,27 @@ class _NowPlayingQueuePage extends StatelessWidget {
                             subtitle: Text(item.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
                             trailing: active
                                 ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFB6A0E8))
-                                : Text(_time(item.durationMs), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(_time(item.durationMs), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                                      PopupMenuButton<String>(
+                                        tooltip: 'Opciones de cola',
+                                        icon: const Icon(Icons.more_vert_rounded, size: 19, color: Colors.white70),
+                                        onSelected: (action) {
+                                          if (action == 'remove') onRemoveQueueItem?.call(index);
+                                          if (action == 'up' && index > 0) onMoveQueueItem?.call(index, index - 1);
+                                          if (action == 'down' && index < queue.length - 1) onMoveQueueItem?.call(index, index + 1);
+                                        },
+                                        itemBuilder: (_) => [
+                                          PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('Mover arriba')),
+                                          PopupMenuItem(value: 'down', enabled: index < queue.length - 1, child: const Text('Mover abajo')),
+                                          const PopupMenuDivider(),
+                                          const PopupMenuItem(value: 'remove', child: Text('Quitar de la cola')),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                             onTap: () => onPlayQueueItem(index),
                           ),
                         );
