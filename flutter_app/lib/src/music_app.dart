@@ -579,6 +579,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     } finally {
       scanningLibrary = false;
       if (mounted) setState(() {});
+      // A scan may finish after the widget has been disposed in tests or
+      // during navigation. Flush its final diagnostics event so the debounce
+      // timer cannot outlive the scan owner.
+      unawaited(DiagnosticsService.instance.flush());
     }
   }
 
