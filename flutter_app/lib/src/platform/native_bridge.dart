@@ -109,10 +109,10 @@ class NativeBridge {
 
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
-      // Let SAF enumeration start immediately, even when Rust is still
-      // enriching metadata left pending by the previous launch. The scan waits
-      // for that work only before committing its SQLite snapshot.
-      final activeRustWork = _rustEnrichmentFuture;
+      // SAF reconciliation is independent from both playback-session
+      // restoration and the background Rust enrichment queue. Never join an
+      // older enrichment future here: it may be reading large FLAC files from
+      // the previous launch and must not hold the current library scan open.
       scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
 
       // Start the potentially slow SAF traversal before waiting on SQLite.
@@ -259,28 +259,12 @@ class NativeBridge {
         }
       }
 
-      if (activeRustWork != null) {
-        await activeRustWork;
-        // Rust enrichment updates embedded tags in SQLite. Refresh only rows
-        // whose file signature was unchanged during this scan, so the newer
-        // tags are not overwritten by the earlier in-memory snapshot.
-        final enrichedByUri = <String, MusicTrack>{
-          for (final track in await LibraryDatabase.instance.loadLibrary())
-            track.uri: track,
-        };
-        for (final entry in completeTracks.entries.toList(growable: false)) {
-          final previous = knownByUri[entry.key];
-          final enriched = enrichedByUri[entry.key];
-          if (previous != null &&
-              previous.needsRust &&
-              enriched != null &&
-              !enriched.needsRust &&
-              previous.sizeBytes == entry.value.sizeBytes &&
-              previous.lastModifiedMs == entry.value.lastModifiedMs) {
-            completeTracks[entry.key] = enriched;
-          }
-        }
-      }
+      // Rust metadata writes are guarded by the URI + file size + modified
+      // timestamp in applyRustMetadata/markRustMetadataComplete. They can
+      // safely finish after this transaction: unchanged files receive their
+      // enrichment, while stale work for replaced files is rejected. Keeping
+      // the scan independent avoids serializing SAF discovery behind a prior
+      // launch's Rust queue.
 
       final tracks = completeTracks.values.toList(growable: false);
       scanState.value = LibraryScanState(
