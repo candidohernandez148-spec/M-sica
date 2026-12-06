@@ -369,6 +369,11 @@ void main() {
     expect(find.byTooltip('Letras incrustadas'), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+
+    final artwork = tester.getSize(find.byKey(const ValueKey('player-artwork-frame')));
+    final logicalWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(artwork.width, closeTo(logicalWidth * .68, 1));
+    expect(artwork.height, artwork.width);
     expect(tester.takeException(), isNull);
   });
 
