@@ -44,9 +44,8 @@ class MainActivity : FlutterActivity() {
             PackageManager.PERMISSION_GRANTED
         ) return
 
-        val permissionPrefs = getSharedPreferences("musica_permissions", MODE_PRIVATE)
-        if (permissionPrefs.getBoolean("notification_prompt_shown", false)) return
-        permissionPrefs.edit().putBoolean("notification_prompt_shown", true).apply()
+        // A previous denial must not permanently suppress the request.
+        // Ask again on a later app launch until Android grants the permission.
         requestPermissions(
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),
             notificationPermissionRequest
