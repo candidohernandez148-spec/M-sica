@@ -116,12 +116,13 @@ fun MusicaNowPlayingReference(
     onPrevious: () -> Unit,
     uiPreferences: MusicaUiPreferences,
     showQueue: Boolean,
+    showLyrics: Boolean,
     queueVersion: Int,
     onQueue: () -> Unit,
+    onLyrics: (Boolean) -> Unit,
     onBack: () -> Unit,
     audioSettings: @Composable (() -> Unit) -> Unit
 ) {
-    var showLyrics by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
     var isSeeking by remember { mutableStateOf(false) }
     var seekPosition by remember { mutableFloatStateOf(position) }
@@ -172,7 +173,7 @@ fun MusicaNowPlayingReference(
     val handleBack: () -> Unit = {
         when {
             showQueue -> onQueue()
-            showLyrics -> showLyrics = false
+            showLyrics -> onLyrics(false)
             else -> onBack()
         }
     }
@@ -257,7 +258,7 @@ fun MusicaNowPlayingReference(
                 }
                 IconButton(onClick = {
                     if (showQueue) onQueue()
-                    showLyrics = !showLyrics
+                    onLyrics(!showLyrics)
                 }) {
                     Icon(
                         Icons.Default.ChatBubbleOutline,
@@ -266,7 +267,7 @@ fun MusicaNowPlayingReference(
                     )
                 }
                 IconButton(onClick = {
-                    showLyrics = false
+                    onLyrics(false)
                     onQueue()
                 }) {
                     Icon(
@@ -552,7 +553,7 @@ fun MusicaNowPlayingReference(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (uiPreferences.nowPlayingShowLyrics) {
-                    IconButton(onClick = { showLyrics = true }) {
+                    IconButton(onClick = { onLyrics(true) }) {
                         Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Letras", tint = if (lyrics.isNullOrBlank()) MusicaColors.secondary else MusicaColors.text, modifier = Modifier.size(27.dp))
                     }
                 }
