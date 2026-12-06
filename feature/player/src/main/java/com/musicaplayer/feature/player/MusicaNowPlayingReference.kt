@@ -198,7 +198,7 @@ fun MusicaNowPlayingReference(
             .background(rememberMusicaPlayerBackdrop(artworkBytes))
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .then(if (showLyrics || showQueue) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .graphicsLayer { alpha = contentAlpha.value; translationY = contentOffset.value }
             .padding(horizontal = 26.dp)
     ) {
@@ -229,7 +229,7 @@ fun MusicaNowPlayingReference(
             } else {
                 val queueItems = remember(queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it) } }
                 androidx.compose.foundation.lazy.LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height((screenHeight * 0.58f).coerceAtLeast(240.dp)),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(queueItems.size) { index ->
@@ -253,7 +253,7 @@ fun MusicaNowPlayingReference(
                 }
             }
         } else if (showLyrics) {
-            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().height((screenHeight * 0.78f).coerceAtLeast(360.dp)))
+            MusicaLyricsPanel(lyrics, position.toLong(), lyricsOffsetMs.toLong(), Modifier.fillMaxWidth().weight(1f))
         } else {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             AnimatedContent(
