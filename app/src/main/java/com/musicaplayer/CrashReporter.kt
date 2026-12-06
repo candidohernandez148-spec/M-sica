@@ -12,6 +12,8 @@ import java.util.Locale
 object CrashReporter {
     private const val REPORT_FILE = "last-crash-report.txt"
     private const val MAX_STACK_TRACE_CHARS = 24_000
+    private const val MEDIA_UI_EVENTS_FILE = "media-ui-diagnostic.log"
+    private const val MAX_MEDIA_UI_EVENTS = 100
 
     @Synchronized
     fun recordFatal(context: Context, thread: Thread, error: Throwable) {
@@ -42,13 +44,34 @@ object CrashReporter {
         return report
     }
 
+    fun recordMediaUiEvent(context: Context, event: String, details: String = "") {
+        runCatching {
+            val file = File(context.filesDir, MEDIA_UI_EVENTS_FILE)
+            val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date())
+            val safeEvent = event.replace(Regex("[\\r\\n]"), " ").take(100)
+            val safeDetails = details.replace(Regex("[\\r\\n]"), " ").take(500)
+            synchronized(this) {
+                val lines = if (file.isFile) file.readLines().takeLast(MAX_MEDIA_UI_EVENTS - 1) else emptyList()
+                file.writeText((lines + "$timestamp | $safeEvent | $safeDetails").joinToString("\n", postfix = "\n"))
+            }
+        }
+    }
+
     fun read(context: Context): String? = runCatching {
-        File(context.filesDir, REPORT_FILE).takeIf { it.isFile }?.readText()
+        val crash = File(context.filesDir, REPORT_FILE).takeIf { it.isFile }?.readText()
+        val events = File(context.filesDir, MEDIA_UI_EVENTS_FILE).takeIf { it.isFile }?.readText()
+        when {
+            crash != null && events != null -> "$crash\n\nDIAGNÓSTICO DE NOTIFICACIÓN Y PANTALLA DE BLOQUEO\n$events"
+            crash != null -> crash
+            events != null -> "Música - Diagnóstico de notificación y pantalla de bloqueo\n$events"
+            else -> null
+        }
     }.getOrNull()
 
     @Synchronized
     fun clear(context: Context) {
         runCatching { File(context.filesDir, REPORT_FILE).delete() }
+        runCatching { File(context.filesDir, MEDIA_UI_EVENTS_FILE).delete() }
     }
 
     private fun buildReport(
