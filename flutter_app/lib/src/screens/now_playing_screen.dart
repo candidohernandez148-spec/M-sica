@@ -279,12 +279,12 @@ class NowPlayingScreen extends StatelessWidget {
               ].reduce((a, b) => a < b ? a : b).clamp(0.0, 300.0).toDouble();
               return SingleChildScrollView(
                 physics: const ClampingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 8),
+                padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 22),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: (availableHeight - 12).clamp(0.0, double.infinity)),
                   child: IntrinsicHeight(
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.start,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                     Row(
@@ -306,9 +306,11 @@ class NowPlayingScreen extends StatelessWidget {
                             ],
                           ),
                         ),
+                    SizedBox(height: compact ? 18 : 24),
 
                       ],
                     ),
+                    SizedBox(height: verticalGap),
                     Center(
                       child: Hero(
                         tag: ValueKey<String>('player-artwork:${track.uri}'),
@@ -334,6 +336,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    SizedBox(height: verticalGap),
                     Row(
                       children: [
                         Expanded(
@@ -376,6 +379,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    SizedBox(height: compact ? 5 : 8),
                     Align(
                       alignment: Alignment.centerRight,
                       child: Wrap(
@@ -411,7 +415,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    SizedBox(height: compact ? 8 : 11),
+                    SizedBox(height: compact ? 17 : 23),
                     if (positionListenable == null)
                       _positionControls(positionMs, track.durationMs)
                     else
@@ -419,7 +423,7 @@ class NowPlayingScreen extends StatelessWidget {
                         valueListenable: positionListenable!,
                         builder: (context, livePosition, child) => _positionControls(livePosition, track.durationMs),
                       ),
-                    SizedBox(height: compact ? 7 : 10),
+                    SizedBox(height: compact ? 14 : 19),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
