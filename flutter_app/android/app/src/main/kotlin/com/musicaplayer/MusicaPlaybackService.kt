@@ -308,7 +308,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val uri = intent.getStringExtra("uri")
                 if (!uri.isNullOrBlank() && active.mediaItemCount < MAX_QUEUE_TRACKS) {
-                    active.addMediaItem(buildMediaItem(
+                    playbackHandler?.addToQueue(buildMediaItem(
                         uri,
                         intent.getStringExtra("title") ?: "Música",
                         intent.getStringExtra("artist") ?: "Artista desconocido",
@@ -345,8 +345,8 @@ class MusicaPlaybackService : MediaSessionService() {
             NEXT -> playbackHandler?.skipToNext()
             PREVIOUS -> playbackHandler?.skipToPrevious()
             SEEK -> playbackHandler?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
-            SHUFFLE -> player?.shuffleModeEnabled = intent.getBooleanExtra("enabled", false)
-            REPEAT -> player?.repeatMode = intent.getIntExtra("mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            SHUFFLE -> playbackHandler?.setShuffle(intent.getBooleanExtra("enabled", false))
+            REPEAT -> playbackHandler?.setRepeatMode(intent.getIntExtra("mode", Player.REPEAT_MODE_OFF))
         }
         } catch (error: Exception) {
             // Do not leave the Flutter request in "buffering" when command
@@ -603,12 +603,12 @@ class MusicaPlaybackService : MediaSessionService() {
         try {
             val saved = JSONObject(raw)
             val sessionPrefs = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
-            target.shuffleModeEnabled = sessionPrefs.getBoolean(
+            playbackHandler?.setShuffle(sessionPrefs.getBoolean(
                 SHUFFLE_KEY, saved.optBoolean("shuffleEnabled", false)
-            )
-            target.repeatMode = sessionPrefs.getInt(
+            ))
+            playbackHandler?.setRepeatMode(sessionPrefs.getInt(
                 REPEAT_KEY, saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
-            ).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            ))
             val queue = saved.optJSONArray("queue") ?: return
             if (queue.length() == 0) return
             val savedIndex = sessionPrefs.getInt(
