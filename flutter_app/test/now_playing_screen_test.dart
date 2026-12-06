@@ -326,6 +326,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('el reproductor aprovecha la pantalla completa del Galaxy A34 5G', (tester) async {
+    // 1080 x 2340 physical pixels at approximately 2.75 device pixel ratio.
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const track = MusicTrack(
+      uri: 'content://track/galaxy-a34',
+      title: 'Prueba de pantalla completa',
+      artist: 'Artista local',
+      album: 'Álbum local',
+      durationMs: 240000,
+    );
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 45000,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('A continuación'), findsOneWidget);
+    expect(find.byTooltip('Letras incrustadas'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('los controles del reproductor conservan sus acciones', (tester) async {
     const track = MusicTrack(
       uri: 'content://track/actions',
