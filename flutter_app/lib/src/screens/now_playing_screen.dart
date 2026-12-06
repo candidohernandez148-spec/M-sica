@@ -378,24 +378,19 @@ class NowPlayingScreen extends StatelessWidget {
                     ),
                     Align(
                       alignment: Alignment.centerRight,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 4,
                         children: [
-                          Tooltip(
-                            message: 'Letras incrustadas',
-                            child: TextButton.icon(
+                          IconButton(
+                            tooltip: 'Letras incrustadas',
                             onPressed: onLyrics,
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white70,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            icon: const Icon(Icons.lyrics_outlined, size: 18),
-                            label: const Text('Letras', style: TextStyle(fontSize: 12)),
+                            visualDensity: VisualDensity.compact,
+                            color: Colors.white70,
+                            icon: const Icon(Icons.lyrics_outlined, size: 21),
                           ),
-                          ),
-                          Tooltip(
-                            message: 'A continuación',
-                            child: TextButton.icon(
+                          IconButton(
+                            tooltip: 'A continuación',
                             onPressed: () {
                               Navigator.of(context).push(MaterialPageRoute<void>(
                                 builder: (_) => _NowPlayingQueuePage(
@@ -409,13 +404,9 @@ class NowPlayingScreen extends StatelessWidget {
                                 ),
                               ));
                             },
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white70,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            icon: const Icon(Icons.queue_music_rounded, size: 18),
-                            label: const Text('A continuación', style: TextStyle(fontSize: 12)),
-                          ),
+                            visualDensity: VisualDensity.compact,
+                            color: Colors.white70,
+                            icon: const Icon(Icons.queue_music_rounded, size: 22),
                           ),
                         ],
                       ),
