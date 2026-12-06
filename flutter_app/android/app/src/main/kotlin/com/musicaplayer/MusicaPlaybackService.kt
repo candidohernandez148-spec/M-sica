@@ -1,6 +1,9 @@
 package com.musicaplayer
 
+import android.Manifest
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -20,6 +23,9 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import org.json.JSONArray
@@ -145,7 +151,14 @@ class MusicaPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        recordPlaybackEvent("service_created")
+        val notificationProvider = DefaultMediaNotificationProvider(this).apply {
+            setSmallIcon(R.drawable.ic_musica)
+        }
+        setMediaNotificationProvider(notificationProvider)
+        recordPlaybackEvent(
+            "service_created",
+            "notificationsEnabled=${NotificationManagerCompat.from(this).areNotificationsEnabled()}"
+        )
         val renderersFactory = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         cleanFallbackCache()
@@ -164,6 +177,16 @@ class MusicaPlaybackService : MediaSessionService() {
             override fun onEvents(player: Player, events: Player.Events) {
                 persistPlaybackPosition()
                 emitPlaybackEvent("snapshot")
+                val mediaUiChanged = events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) ||
+                    events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                    events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
+                    events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                    events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)
+                if (mediaUiChanged && session != null) {
+                    // Reconcile the system media notification after every transport or metadata
+                    // transition. Media3 still owns and publishes the single notification.
+                    triggerNotificationUpdate()
+                }
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -262,20 +285,43 @@ class MusicaPlaybackService : MediaSessionService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        recordPlaybackEvent(
+            "media_session_controller_connected",
+            "package=${controllerInfo.packageName}; sessionAvailable=${session != null}"
+        )
+        return session
+    }
 
     // Keep Media3 standard notification handling and record updates for device diagnosis.
     override fun onUpdateNotification(
         session: MediaSession,
         startInForegroundRequired: Boolean
     ) {
+        val activePlayer = session.player
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        val metadata = activePlayer.mediaMetadata
         recordPlaybackEvent(
-            "media_notification_update",
-            "foregroundRequired=" + startInForegroundRequired +
-                "; playing=" + session.player.isPlaying +
-                "; hasMediaItem=" + (session.player.currentMediaItem != null)
+            "media_notification_update_requested",
+            "foregroundRequired=$startInForegroundRequired; playing=${activePlayer.isPlaying}; " +
+                "playWhenReady=${activePlayer.playWhenReady}; state=${activePlayer.playbackState}; " +
+                "hasMediaItem=${activePlayer.currentMediaItem != null}; " +
+                "title=${metadata.title}; artist=${metadata.artist}; " +
+                "notificationPermission=$permissionGranted; " +
+                "notificationsEnabled=${NotificationManagerCompat.from(this).areNotificationsEnabled()}"
         )
         super.onUpdateNotification(session, startInForegroundRequired)
+        handler.postDelayed({
+            val activeCount = runCatching {
+                getSystemService(NotificationManager::class.java).activeNotifications.size
+            }.getOrDefault(-1)
+            recordPlaybackEvent(
+                "media_notification_posted_check",
+                "activeNotifications=$activeCount; notificationId=${DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID}"
+            )
+        }, 300L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -697,7 +743,12 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        recordPlaybackEvent("service_destroyed")
+        val activePlayer = player
+        recordPlaybackEvent(
+            "service_destroyed",
+            "playing=${activePlayer?.isPlaying}; playWhenReady=${activePlayer?.playWhenReady}; " +
+                "state=${activePlayer?.playbackState}; mediaItems=${activePlayer?.mediaItemCount}"
+        )
         handler.removeCallbacks(persistRunnable)
         handler.removeCallbacks(progressRunnable)
         handler.removeCallbacks(queuePersistRunnable)
