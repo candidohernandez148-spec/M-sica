@@ -250,7 +250,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     )),
                   );
                 }
-                return _trackTile(visible[i], queue: visible, index: i);
+                final selectedTrack = visible[i];
+                final queueIndex = playbackSelection.indexWhere(
+                  (track) => track.uri == selectedTrack.uri,
+                );
+                // The list is paginated for rendering only. Playback must use
+                // the complete selected library/filter, never the current
+                // 200-row viewport page.
+                return _trackTile(
+                  selectedTrack,
+                  queue: queueIndex >= 0 ? playbackSelection : null,
+                  index: queueIndex >= 0 ? queueIndex : 0,
+                );
               },
             )),
     ]);
