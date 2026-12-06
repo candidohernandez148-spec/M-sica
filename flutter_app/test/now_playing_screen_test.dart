@@ -124,9 +124,12 @@ void main() {
       onPlayQueueItem: (_) {},
     )));
 
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+
     expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
-    expect(find.byKey(const ValueKey('queue-track-0-content://track/repeated')), findsOneWidget);
-    expect(find.byKey(const ValueKey('queue-track-2-content://track/repeated')), findsOneWidget);
+    expect(find.byKey(const ValueKey('full-queue-row-0-content://track/repeated')), findsOneWidget);
+    expect(find.byKey(const ValueKey('full-queue-row-2-content://track/repeated')), findsOneWidget);
   });
 
   testWidgets('la cola permite mover y quitar canciones sin tocar la pista activa', (tester) async {
@@ -276,6 +279,8 @@ void main() {
         return null;
       },
     )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('A continuación'));
     await tester.pumpAndSettle();
 
     expect(requested, contains(first.uri));
@@ -450,7 +455,7 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
-    expect(artworkRequests, 3, reason: 'La pantalla completa tiene solicitudes para el fondo, la portada principal y la fila de cola; NativeBridge comparte las cargas simultáneas por URI.');
+    expect(artworkRequests, 2, reason: 'En la página del reproductor se solicitan el fondo y la portada principal; la cola carga sus miniaturas al abrirse.');
     expect(tester.takeException(), isNull);
   });
 
@@ -488,7 +493,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(requests, 3); // backdrop, portada principal y fila de cola usan el mismo URI; NativeBridge deduplica la lectura nativa concurrente.
+    expect(requests, 2); // backdrop y portada principal; la cola se monta en su propia página.
     expect(find.byKey(const ValueKey('player-background-artwork')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
