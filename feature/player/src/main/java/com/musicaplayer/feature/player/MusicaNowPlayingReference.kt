@@ -226,129 +226,21 @@ fun MusicaNowPlayingReference(
             Spacer(Modifier.size(48.dp))
         }
 
-        if (showQueue || showLyrics) {
-            // Letras y cola son páginas del mismo reproductor, no ventanas independientes.
-            // La carátula compacta permanece visible mientras cambia el contenido.
-            Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MusicaArtwork(
-                    artworkBytes,
-                    Modifier.size(56.dp).shadow(10.dp, RoundedCornerShape(14.dp)),
-                    RoundedCornerShape(14.dp),
-                    maxDecodeDimension = 320
-                )
-                Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-                    Text(
-                        if (showQueue) "A continuación" else "Letras",
-                        color = MusicaColors.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "$title · $artist",
-                        color = MusicaColors.secondary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = {
-                    if (showQueue) onQueue()
-                    onLyrics(!showLyrics)
-                }) {
-                    Icon(
-                        Icons.Default.ChatBubbleOutline,
-                        contentDescription = if (showLyrics) "Cerrar letras" else "Abrir letras",
-                        tint = if (showLyrics) MusicaColors.accent else MusicaColors.text
-                    )
-                }
-                IconButton(onClick = {
-                    onLyrics(false)
-                    onQueue()
-                }) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = if (showQueue) "Cerrar cola" else "Abrir cola",
-                        tint = if (showQueue) MusicaColors.accent else MusicaColors.text
-                    )
-                }
-            }
-
-            AnimatedContent(
-                targetState = if (showQueue) 2 else 1,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                transitionSpec = {
-                    (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 }) togetherWith
-                        (fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -it / 18 })
-                },
-                label = "Música player pages"
-            ) { page ->
-                if (page == 2) {
-                    if (player.mediaItemCount == 0) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("La cola está vacía", color = MusicaColors.secondary)
-                        }
-                    } else {
-                        val queueItems = remember(queueVersion, player.mediaItemCount) {
-                            (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
-                        }
-                        val queueListState = rememberLazyListState()
-                        LaunchedEffect(queueVersion, player.currentMediaItemIndex) {
-                            val currentIndex = player.currentMediaItemIndex
-                            if (currentIndex in queueItems.indices) {
-                                queueListState.animateScrollToItem(currentIndex)
-                            }
-                        }
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            state = queueListState,
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(queueItems.size, key = { it }) { index ->
-                                val item = queueItems[index]
-                                val current = index == player.currentMediaItemIndex
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                        .background(if (current) MusicaColors.elevated else Color.Transparent)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            item.mediaMetadata.title?.toString() ?: "Pista",
-                                            color = if (current) MusicaColors.accent else MusicaColors.text,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            item.mediaMetadata.artist?.toString().orEmpty(),
-                                            color = MusicaColors.secondary,
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MusicaColors.text)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    MusicaLyricsPanel(
-                        lyrics,
-                        position.toLong(),
-                        lyricsOffsetMs.toLong(),
-                        Modifier.fillMaxSize()
-                    )
-                }
-            }
-        } else {
+        AnimatedContent(
+            targetState = when {
+                showQueue -> 2
+                showLyrics -> 1
+                else -> 0
+            },
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (fadeIn(tween(240)) + slideInHorizontally(tween(280)) { it / 14 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 20 })
+            },
+            label = "Música player pages"
+        ) { page ->
+            if (page == 0) {
+                Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height((screenHeight * 0.035f).coerceIn(16.dp, 32.dp)))
             AnimatedContent(
                 targetState = artworkBytes,
@@ -565,6 +457,122 @@ fun MusicaNowPlayingReference(
                 if (uiPreferences.nowPlayingShowQueue) {
                     IconButton(onClick = onQueue) {
                         Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Cola de reproducción", tint = MusicaColors.text, modifier = Modifier.size(27.dp))
+                    }
+                }
+            }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    // La carátula comparte identidad con la del reproductor y se transforma
+                    // a este encabezado compacto durante la transición entre páginas.
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MusicaArtwork(
+                            artworkBytes,
+                            Modifier.size(56.dp)
+                                .shadow(10.dp, RoundedCornerShape(14.dp))
+                                .then(coverSharedModifier),
+                            RoundedCornerShape(14.dp),
+                            maxDecodeDimension = 320
+                        )
+                        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                            Text(
+                                if (page == 2) "A continuación" else "Letras",
+                                color = MusicaColors.text,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "$title · $artist",
+                                color = MusicaColors.secondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = {
+                            if (page == 2) onQueue()
+                            onLyrics(page != 1)
+                        }) {
+                            Icon(
+                                Icons.Default.ChatBubbleOutline,
+                                contentDescription = if (page == 1) "Cerrar letras" else "Abrir letras",
+                                tint = if (page == 1) MusicaColors.accent else MusicaColors.text
+                            )
+                        }
+                        IconButton(onClick = {
+                            onLyrics(false)
+                            onQueue()
+                        }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = if (page == 2) "Cerrar cola" else "Abrir cola",
+                                tint = if (page == 2) MusicaColors.accent else MusicaColors.text
+                            )
+                        }
+                    }
+
+                    if (page == 2) {
+                        val queueCount = player.mediaItemCount
+                        if (queueCount == 0) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("La cola está vacía", color = MusicaColors.secondary)
+                            }
+                        } else {
+                            val queueListState = rememberLazyListState()
+                            LaunchedEffect(queueVersion, player.currentMediaItemIndex, queueCount) {
+                                val currentIndex = player.currentMediaItemIndex
+                                if (currentIndex in 0 until queueCount) {
+                                    queueListState.animateScrollToItem(currentIndex)
+                                }
+                            }
+                            androidx.compose.foundation.lazy.LazyColumn(
+                                state = queueListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(queueCount, key = { it }) { index ->
+                                    val item = player.getMediaItemAt(index)
+                                    val current = index == player.currentMediaItemIndex
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                            .background(if (current) MusicaColors.elevated else Color.Transparent)
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                item.mediaMetadata.title?.toString() ?: "Pista",
+                                                color = if (current) MusicaColors.accent else MusicaColors.text,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                item.mediaMetadata.artist?.toString().orEmpty(),
+                                                color = MusicaColors.secondary,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        IconButton(onClick = { player.seekTo(index, 0L); player.play() }) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = "Reproducir pista", tint = MusicaColors.text)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        MusicaLyricsPanel(
+                            lyrics,
+                            position.toLong(),
+                            lyricsOffsetMs.toLong(),
+                            Modifier.weight(1f).fillMaxWidth()
+                        )
                     }
                 }
             }
