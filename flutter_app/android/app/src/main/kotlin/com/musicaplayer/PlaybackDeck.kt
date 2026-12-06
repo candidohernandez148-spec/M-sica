@@ -221,5 +221,6 @@ internal class MusicPlayerHandler(
 
     private companion object {
         const val MAX_AUTOMATIC_ERROR_SKIPS = 25
+        const val MAX_QUEUE_TRACKS = 1000
     }
 }
