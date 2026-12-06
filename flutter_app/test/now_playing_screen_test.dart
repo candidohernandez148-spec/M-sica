@@ -39,6 +39,37 @@ void main() {
     position.dispose();
   });
 
+  testWidgets('el fondo aplica desenfoque a la carátula desde que está disponible', (tester) async {
+    const track = MusicTrack(
+      uri: 'content://track/blur',
+      title: 'Fondo',
+      artist: 'Artista',
+      artworkPath: '/tmp/musica-cover-test.jpg',
+      durationMs: 120000,
+    );
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('la cola muestra las pistas y permite seleccionar otra', (tester) async {
     const first = MusicTrack(uri: 'content://track/1', title: 'Primera', artist: 'Artista');
     const second = MusicTrack(uri: 'content://track/2', title: 'Segunda', artist: 'Artista');
