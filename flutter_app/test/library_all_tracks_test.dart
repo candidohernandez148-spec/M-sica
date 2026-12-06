@@ -34,12 +34,13 @@ void main() {
       expect(receivedQueue?.map((track) => track.uri), [first.uri, second.uri]);
     });
 
-    testWidgets('reproduce las 205 canciones aunque la lista solo muestre la primera página', (tester) async {
+    testWidgets('reproduce todos los FLAC aunque la lista solo muestre la primera página', (tester) async {
       final tracks = List<MusicTrack>.generate(
         205,
         (index) => MusicTrack(
           uri: 'content://library/$index',
           title: 'Canción $index',
+          format: 'flac',
         ),
       );
       List<MusicTrack>? receivedQueue;
@@ -48,7 +49,7 @@ void main() {
           body: LibraryScreen(
             tracks: tracks,
             favorites: const <String>{},
-            initialFilter: 'Todo',
+            initialFilter: 'FLAC',
             playlists: const <String, List<String>>{},
             onPlay: (_) {},
             onChooseFolder: () {},
@@ -61,8 +62,8 @@ void main() {
         ),
       ));
 
-      expect(find.text('205 canciones · Local'), findsOneWidget);
-      await tester.tap(find.byTooltip('Reproducir toda la biblioteca'));
+      expect(find.text('205 canciones · FLAC'), findsOneWidget);
+      await tester.tap(find.byTooltip('Reproducir todos los FLAC'));
       expect(receivedQueue, hasLength(205));
       expect(receivedQueue!.first.uri, 'content://library/0');
       expect(receivedQueue!.last.uri, 'content://library/204');
