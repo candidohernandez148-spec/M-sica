@@ -443,6 +443,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
               PopupMenuButton<String>(
                 key: ValueKey('playlist-track-menu-${track.uri}'),
                 tooltip: 'Opciones de canción en la lista',
+                // Use PopupMenuButton's child/InkWell path with an explicit
+                // 48dp hit target. The default IconButton path was rendered
+                // at the far edge of expanded playlist rows and missed taps
+                // in the widget tests (the hit test landed on the row below).
+                child: const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(child: Icon(Icons.more_vert)),
+                ),
                 onSelected: (action) {
                   if (action == 'queue') widget.onAddToQueue?.call(track);
                   if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
