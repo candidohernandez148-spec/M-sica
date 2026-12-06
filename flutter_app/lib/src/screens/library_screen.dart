@@ -440,54 +440,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
               ),
-              PopupMenuButton<String>(
-                key: ValueKey('playlist-track-menu-${track.uri}'),
-                tooltip: 'Opciones de canción en la lista',
-                // Use PopupMenuButton's child/InkWell path with an explicit
-                // 48dp hit target. The default IconButton path was rendered
-                // at the far edge of expanded playlist rows and missed taps
-                // in the widget tests (the hit test landed on the row below).
-                child: const SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Center(child: Icon(Icons.more_vert)),
-                ),
-                onSelected: (action) {
-                  if (action == 'queue') widget.onAddToQueue?.call(track);
-                  if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
-                  if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
-                  if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
-                  if (action.startsWith('add:')) {
-                    widget.onAddToPlaylist(action.substring(4), track);
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (widget.onAddToQueue != null)
-                    const PopupMenuItem(
-                      value: 'queue',
-                      child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola')),
-                    ),
-                  if (trackPosition > 0)
-                    const PopupMenuItem(
-                      value: 'up',
-                      child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba')),
-                    ),
-                  if (trackPosition >= 0 && trackPosition < playlistUris.length - 1)
-                    const PopupMenuItem(
-                      value: 'down',
-                      child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo')),
-                    ),
-                  const PopupMenuItem(
-                    value: 'remove',
-                    child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista')),
+              Builder(
+                builder: (buttonContext) => IconButton(
+                  key: ValueKey('playlist-track-menu-${track.uri}'),
+                  tooltip: 'Opciones de canción en la lista',
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => _showPlaylistTrackMenu(
+                    buttonContext,
+                    playlistName: playlistName,
+                    track: track,
+                    trackPosition: trackPosition,
+                    playlistUris: playlistUris,
                   ),
-                  ...widget.playlists.keys
-                      .where((name) => name != playlistName)
-                      .map((name) => PopupMenuItem(
-                            value: 'add:$name',
-                            child: Text('Añadir a $name'),
-                          )),
-                ],
+                ),
               ),
             ],
           ),
