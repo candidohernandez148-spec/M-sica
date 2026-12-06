@@ -403,7 +403,9 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     private fun skipToNextAfterError() {
-        if (!requestStarted) return
+        // A decoder can fail before the first STATE_READY/isPlaying callback.
+        // The bounded request gate, not requestStarted, prevents retry loops.
+        if (activePlaybackRequestId == null) return
         val advanced = playbackHandler?.skipAfterPlaybackError() == true
         if (!advanced) {
             recordPlaybackEvent("playback_error_recovery_stopped", "reason=retry_limit_or_end_of_queue")
