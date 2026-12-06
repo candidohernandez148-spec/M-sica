@@ -1,6 +1,10 @@
 package com.musicaplayer
 
 import android.content.Intent
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -57,6 +61,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 .buildUpon()
                 .add(favoriteCommand)
                 .build()
+            CrashReporter.recordMediaUiEvent(this@MusicaPlaybackService, "media_session_controller_connected", "controller=${controller.packageName}")
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
                 .build()
@@ -94,6 +99,7 @@ class MusicaPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.recordMediaUiEvent(this, "playback_service_created")
         val player = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
@@ -118,10 +124,12 @@ class MusicaPlaybackService : MediaSessionService() {
         }
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                recordMediaUiSnapshot(player, "playback_state_changed")
                 if (playbackState == Player.STATE_READY) applyEqualizer(latestEqualizerPreferences, player)
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                recordMediaUiSnapshot(player, "media_item_transition")
                 loadNotificationArtwork(player, mediaItem)
                 mediaItem?.localConfiguration?.uri?.toString()?.let { updateFavoriteButton(it) }
             }
@@ -134,12 +142,15 @@ class MusicaPlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                recordMediaUiSnapshot(player, "is_playing_changed")
                 if (isPlaying) consecutiveErrors = 0
             }
 
             // Si un archivo falla (borrado, corrupto, permiso perdido) salta a la siguiente
             // pista en lugar de dejar la reproducción detenida.
             override fun onPlayerError(error: PlaybackException) {
+                CrashReporter.recordMediaUiEvent(this@MusicaPlaybackService, "media3_player_error", "code=${error.errorCodeName}; message=${error.message?.take(180)}")
+                recordMediaUiSnapshot(player, "player_error")
                 consecutiveErrors++
                 val limit = player.mediaItemCount.coerceAtMost(25)
                 if (consecutiveErrors <= limit && player.hasNextMediaItem()) {
@@ -155,6 +166,7 @@ class MusicaPlaybackService : MediaSessionService() {
             .setCallback(mediaSessionCallback)
             .build()
         session?.setCustomLayout(listOf(favoriteCommandButton(false)))
+        recordMediaUiSnapshot(player, "media_session_created")
 
         serviceScope.launch {
             runCatching { restoreSession(player) }
@@ -190,6 +202,27 @@ class MusicaPlaybackService : MediaSessionService() {
                 applyEqualizer(preferences, player)
             }
         }
+    }
+
+    private fun recordMediaUiSnapshot(player: Player, event: String) {
+        val notifications = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 23) getSystemService(NotificationManager::class.java).activeNotifications.toList()
+            else emptyList()
+        }.getOrDefault(emptyList())
+        val transportNotifications = notifications.count { it.notification.category == Notification.CATEGORY_TRANSPORT }
+        val notificationPermission = android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val metadata = player.currentMediaItem?.mediaMetadata
+        CrashReporter.recordMediaUiEvent(
+            this,
+            event,
+            "postNotificationsGranted=$notificationPermission; activeNotifications=${notifications.size}; " +
+                "transportNotifications=$transportNotifications; mediaSession=${session != null}; " +
+                "titlePresent=${!metadata?.title.isNullOrBlank()}; artistPresent=${!metadata?.artist.isNullOrBlank()}; " +
+                "artworkPresent=${metadata?.artworkData?.isNotEmpty() == true}; playbackState=${player.playbackState}; " +
+                "isPlaying=${player.isPlaying}; playWhenReady=${player.playWhenReady}; " +
+                "queue=${player.mediaItemCount}; shuffle=${player.shuffleModeEnabled}"
+        )
     }
 
     private suspend fun restoreSession(player: ExoPlayer) {
@@ -406,6 +439,8 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        session?.player?.let { recordMediaUiSnapshot(it, "playback_service_destroyed") }
+        CrashReporter.recordMediaUiEvent(this, "playback_service_destroyed")
         persistenceJob?.cancel()
         serviceScope.cancel()
         runCatching { equalizer?.release() }
