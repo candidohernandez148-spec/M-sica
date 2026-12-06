@@ -284,7 +284,11 @@ class MainActivity : FlutterActivity() {
                         }
                         try {
                             beginPlaybackRequest(requestId)
-                            startForegroundService(intent)
+                            // The Activity is foreground when this user-initiated command
+                            // arrives. Start normally so a slow decoder/SAF source cannot
+                            // miss Android's startForegroundService() deadline while buffering.
+                            // MediaSessionService promotes itself when playback actually starts.
+                            startService(intent)
                             awaitPlaybackStart(requestId, result, 0)
                         } catch (error: Exception) {
                             result.error("playback_start_failed", error.message ?: error.toString(), null)
@@ -305,7 +309,10 @@ class MainActivity : FlutterActivity() {
                         }
                         try {
                             beginPlaybackRequest(requestId)
-                            startForegroundService(i)
+                            // Avoid the foreground-start deadline while Media3 is still
+                            // preparing a potentially slow SD-card document. The MediaSessionService
+                            // manages its foreground notification once playback becomes active.
+                            startService(i)
                             awaitPlaybackStart(requestId, result, 0)
                         } catch (error: Exception) {
                             result.error("playback_start_failed", error.message ?: error.toString(), null)
