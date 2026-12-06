@@ -280,9 +280,12 @@ class NowPlayingScreen extends StatelessWidget {
               return SingleChildScrollView(
                 physics: const ClampingScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: (availableHeight - 12).clamp(0.0, double.infinity)),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                     Row(
                       children: [
                         _topAction(
@@ -395,6 +398,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const Spacer(),
                     SizedBox(height: compact ? 8 : 11),
                     if (positionListenable == null)
                       _positionControls(positionMs, track.durationMs)
@@ -445,7 +449,9 @@ class NowPlayingScreen extends StatelessWidget {
                       ],
                     ),
 
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               );
             },
