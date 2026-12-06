@@ -109,10 +109,10 @@ class NativeBridge {
 
   static Future<List<MusicTrack>> scan() => DiagnosticsService.instance.measure(
     'scanLibrary', () async {
-      // Let SAF enumeration start immediately, even when Rust is still
-      // enriching metadata left pending by the previous launch. The scan waits
-      // for that work only before committing its SQLite snapshot.
-      final activeRustWork = _rustEnrichmentFuture;
+      // SAF reconciliation is independent from both playback-session
+      // restoration and the background Rust enrichment queue. Never join an
+      // older enrichment future here: it may be reading large FLAC files from
+      // the previous launch and must not hold the current library scan open.
       scanState.value = const LibraryScanState(phase: LibraryScanPhase.listing);
 
       // Start the potentially slow SAF traversal before waiting on SQLite.
@@ -259,28 +259,12 @@ class NativeBridge {
         }
       }
 
-      if (activeRustWork != null) {
-        await activeRustWork;
-        // Rust enrichment updates embedded tags in SQLite. Refresh only rows
-        // whose file signature was unchanged during this scan, so the newer
-        // tags are not overwritten by the earlier in-memory snapshot.
-        final enrichedByUri = <String, MusicTrack>{
-          for (final track in await LibraryDatabase.instance.loadLibrary())
-            track.uri: track,
-        };
-        for (final entry in completeTracks.entries.toList(growable: false)) {
-          final previous = knownByUri[entry.key];
-          final enriched = enrichedByUri[entry.key];
-          if (previous != null &&
-              previous.needsRust &&
-              enriched != null &&
-              !enriched.needsRust &&
-              previous.sizeBytes == entry.value.sizeBytes &&
-              previous.lastModifiedMs == entry.value.lastModifiedMs) {
-            completeTracks[entry.key] = enriched;
-          }
-        }
-      }
+      // Rust metadata writes are guarded by the URI + file size + modified
+      // timestamp in applyRustMetadata/markRustMetadataComplete. They can
+      // safely finish after this transaction: unchanged files receive their
+      // enrichment, while stale work for replaced files is rejected. Keeping
+      // the scan independent avoids serializing SAF discovery behind a prior
+      // launch's Rust queue.
 
       final tracks = completeTracks.values.toList(growable: false);
       scanState.value = LibraryScanState(
@@ -293,21 +277,20 @@ class NativeBridge {
       // intact if a write fails.
       await LibraryDatabase.instance.saveLibrary(tracks);
 
+      // SAF reconciliation is complete once its full catalog has been
+      // committed. Rust enrichment is a separate durable background queue;
+      // its completion must not hold the scan state open or delay navigation.
       scanState.value = LibraryScanState(
-        phase: LibraryScanPhase.enrichingRust,
-        processed: 0,
-        total: tracks.where((track) => track.needsRust).length,
+        phase: LibraryScanPhase.completed,
+        processed: tracks.length,
+        total: tracks.length,
       );
-      unawaited(resumeRustEnrichment().whenComplete(() {
-        if (scanState.value.phase == LibraryScanPhase.enrichingRust) {
-          scanState.value = LibraryScanState(
-            phase: LibraryScanPhase.completed,
-            processed: tracks.length,
-            total: tracks.length,
-          );
-        }
-      }));
-      return tracks;
+      unawaited(resumeRustEnrichment());
+      // Return the committed SQLite snapshot, not SAF traversal order. The
+      // library screen seeds its first page from this list and fetches later
+      // pages with the same SQL ordering; mixing orders can skip or duplicate
+      // tracks at the page boundary.
+      return LibraryDatabase.instance.loadLibrary();
     }).catchError((Object error, StackTrace stack) {
       scanState.value = LibraryScanState(
         phase: LibraryScanPhase.failed,
@@ -427,8 +410,9 @@ class NativeBridge {
       DiagnosticsService.instance.measure(
         'playQueue',
         () async {
-          // Resolve only the selected/visible/album URIs and the four fields
-          // required by Media3. Never serialize the entire SQLite library.
+          // Resolve only the requested playback queue URIs and the four fields
+          // required by Media3. The caller supplies the complete selected
+          // library/filter; never substitute the current paginated UI page.
           final rows = await LibraryDatabase.instance.getTracksForUris(
             tracks.map((track) => track.uri).toList(growable: false),
           );

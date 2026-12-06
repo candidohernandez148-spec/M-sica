@@ -85,6 +85,21 @@ void main() {
   });
 
 
+  test('configura SQLite con concurrencia y almacenamiento local seguros', () async {
+    final db = await LocalMusicDatabase.instance.database;
+
+    expect((await db.rawQuery('PRAGMA busy_timeout')).single.values.single, 5000);
+    expect((await db.rawQuery('PRAGMA foreign_keys')).single.values.single, 1);
+    expect((await db.rawQuery('PRAGMA recursive_triggers')).single.values.single, 1);
+    expect(
+      ((await db.rawQuery('PRAGMA journal_mode')).single.values.single as String)
+          .toLowerCase(),
+      'wal',
+    );
+    expect((await db.rawQuery('PRAGMA synchronous')).single.values.single, 1);
+    expect((await db.rawQuery('PRAGMA temp_store')).single.values.single, 2);
+  });
+
   test('pagina la biblioteca y conserva el orden solicitado para una cola', () async {
     final database = LocalMusicDatabase.instance;
     await database.saveLibrary(const [

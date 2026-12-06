@@ -1,6 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musica/src/models/track.dart';
 import 'package:musica/src/music_app.dart';
+import 'package:musica/src/screens/library_screen.dart';
 
 void main() {
   MusicTrack track(int index) => MusicTrack(
@@ -10,29 +12,61 @@ void main() {
         album: 'Album',
       );
 
-  test('playback queue accepts exactly 1000 tracks', () {
-    final tracks = List.generate(1000, track);
-    final result = limitPlaybackQueue(tracks, 999);
 
-    expect(result.items, hasLength(1000));
-    expect(result.index, 999);
-    expect(result.items.last.uri, 'content://music/999.flac');
+  testWidgets('reproducir desde una página de biblioteca usa todas las canciones', (tester) async {
+    final tracks = List.generate(450, track);
+    List<MusicTrack>? receivedQueue;
+    int? receivedIndex;
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LibraryScreen(
+          tracks: tracks,
+          favorites: const <String>{},
+          initialFilter: 'Todo',
+          playlists: const <String, List<String>>{},
+          onPlay: (_) {},
+          onPlayQueue: (queue, index) {
+            receivedQueue = queue;
+            receivedIndex = index;
+          },
+          onChooseFolder: () {},
+          onFavorite: (_) {},
+          onCreatePlaylist: (_) {},
+          onAddToPlaylist: (_, __) {},
+          onPlayPlaylist: (_) {},
+          onLoadArtwork: (_) async => null,
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    await tester.tap(find.text('Track 0').first);
+    await tester.pump();
+
+    expect(receivedQueue, isNotNull);
+    expect(receivedQueue, hasLength(450));
+    expect(receivedIndex, 0);
+    expect(receivedQueue!.last.uri, 'content://music/449.flac');
   });
 
-  test('playback queue caps larger libraries at 1000 and keeps selection', () {
+  test('playback queue preserves every track beyond 1000', () {
+    final tracks = List.generate(2500, track);
+    final result = limitPlaybackQueue(tracks, 2100);
+
+    expect(result.items, hasLength(2500));
+    expect(result.index, 2100);
+    expect(result.items.first.uri, 'content://music/0.flac');
+    expect(result.items[2100].uri, 'content://music/2100.flac');
+    expect(result.items.last.uri, 'content://music/2499.flac');
+  });
+
+  test('playback queue clamps an invalid selected index without truncating', () {
     final tracks = List.generate(1300, track);
+    final result = limitPlaybackQueue(tracks, 5000);
 
-    final firstWindow = limitPlaybackQueue(tracks, 42);
-    expect(firstWindow.items, hasLength(1000));
-    expect(firstWindow.index, 42);
-    expect(firstWindow.items.first.uri, 'content://music/0.flac');
-
-    final laterSelection = limitPlaybackQueue(tracks, 1200);
-    expect(laterSelection.items, hasLength(1000));
-    expect(laterSelection.index, 900);
-    expect(laterSelection.items.first.uri, 'content://music/300.flac');
-    expect(laterSelection.items[900].uri, 'content://music/1200.flac');
-    expect(laterSelection.items.last.uri, 'content://music/1299.flac');
+    expect(result.items, hasLength(1300));
+    expect(result.index, 1299);
   });
 
   test('duplicate queue entries are removed while preserving the selected track', () {

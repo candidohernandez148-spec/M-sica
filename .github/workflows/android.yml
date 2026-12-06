@@ -114,14 +114,42 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: bash ../.github/scripts/run_flutter_test_suite.sh "Caché de carátulas de Búsqueda" test/search_artwork_test.dart
-      - name: Test Flutter - Home album and artist navigation
+      - name: Test Flutter - complete library
         if: always()
         timeout-minutes: 3
-        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación a álbumes y artistas" test/home_collections_test.dart
-      - name: Test Flutter - artist and genre collection details
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Biblioteca completa" test/library_all_tracks_test.dart
+      - name: Test Flutter - playlists
         if: always()
         timeout-minutes: 3
-        run: bash ../.github/scripts/run_flutter_test_suite.sh "Discografía y géneros locales" test/collection_detail_test.dart
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Listas de reproducción" test/playlist_screen_test.dart
+      - name: Test Flutter - favorites
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Favoritos" test/library_favorites_test.dart
+      - name: Test Flutter - recent tracks
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Reproducciones recientes" test/library_recents_test.dart
+      - name: Test Flutter - album navigation
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación de álbumes" test/home_albums_test.dart
+      - name: Test Flutter - artist navigation
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Navegación de artistas" test/home_artists_test.dart
+      - name: Test Flutter - home shortcuts
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Accesos directos de Inicio" test/home_collections_test.dart
+      - name: Test Flutter - artist collection detail
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Discografía del artista" test/artist_collection_detail_test.dart
+      - name: Test Flutter - genre collection detail
+        if: always()
+        timeout-minutes: 3
+        run: bash ../.github/scripts/run_flutter_test_suite.sh "Colecciones por género" test/genre_collection_detail_test.dart
       - name: Test Flutter - player queue controls
         if: always()
         timeout-minutes: 3

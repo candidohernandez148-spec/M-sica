@@ -39,6 +39,37 @@ void main() {
     position.dispose();
   });
 
+  testWidgets('el fondo aplica desenfoque a la carátula desde que está disponible', (tester) async {
+    const track = MusicTrack(
+      uri: 'content://track/blur',
+      title: 'Fondo',
+      artist: 'Artista',
+      artworkPath: '/tmp/musica-cover-test.jpg',
+      durationMs: 120000,
+    );
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 0,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('la cola muestra las pistas y permite seleccionar otra', (tester) async {
     const first = MusicTrack(uri: 'content://track/1', title: 'Primera', artist: 'Artista');
     const second = MusicTrack(uri: 'content://track/2', title: 'Segunda', artist: 'Artista');
@@ -61,7 +92,9 @@ void main() {
       onRepeat: (_) {},
       onPlayQueueItem: (index) => selectedIndex = index,
     )));
-    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/2'));
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+    final secondRow = find.byKey(const ValueKey('full-queue-row-1-content://track/2'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.tap(secondRow);
@@ -91,9 +124,12 @@ void main() {
       onPlayQueueItem: (_) {},
     )));
 
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+
     expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
-    expect(find.byKey(const ValueKey('queue-track-0-content://track/repeated')), findsOneWidget);
-    expect(find.byKey(const ValueKey('queue-track-2-content://track/repeated')), findsOneWidget);
+    expect(find.byKey(const ValueKey('full-queue-row-0-content://track/repeated')), findsOneWidget);
+    expect(find.byKey(const ValueKey('full-queue-row-2-content://track/repeated')), findsOneWidget);
   });
 
   testWidgets('la cola permite mover y quitar canciones sin tocar la pista activa', (tester) async {
@@ -124,7 +160,9 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/b'));
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+    final secondRow = find.byKey(const ValueKey('full-queue-row-1-content://track/b'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: secondRow, matching: find.byTooltip('Opciones de cola')));
@@ -196,7 +234,9 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/remove-swipe'));
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+    final secondRow = find.byKey(const ValueKey('full-queue-row-1-content://track/remove-swipe'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.fling(secondRow, const Offset(-240, 0), 1200);
@@ -240,6 +280,8 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
 
     expect(requested, contains(first.uri));
     expect(requested, contains(second.uri));
@@ -279,13 +321,59 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.text('A continuación'), findsOneWidget);
+    expect(find.byTooltip('A continuación'), findsOneWidget);
     expect(tester.takeException(), isNull);
     // The same title also appears in the queue; target the now-playing title.
     await tester.ensureVisible(
       find.text('Una canción con un título suficientemente largo').first,
     );
     await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el reproductor aprovecha la pantalla completa del Galaxy A34 5G', (tester) async {
+    // 1080 x 2340 physical pixels at approximately 2.75 device pixel ratio.
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const track = MusicTrack(
+      uri: 'content://track/galaxy-a34',
+      title: 'Prueba de pantalla completa',
+      artist: 'Artista local',
+      album: 'Álbum local',
+      durationMs: 240000,
+    );
+    await tester.pumpWidget(MaterialApp(home: NowPlayingScreen(
+      track: track,
+      queue: const [track],
+      positionMs: 45000,
+      isPaused: false,
+      onToggle: () {},
+      onPrevious: () {},
+      onNext: () {},
+      onSeek: (_) {},
+      onLyrics: () {},
+      onFavorite: () {},
+      isFavorite: false,
+      shuffleEnabled: false,
+      repeatMode: 0,
+      onShuffle: () {},
+      onRepeat: (_) {},
+      onPlayQueueItem: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('A continuación'), findsOneWidget);
+    expect(find.byTooltip('Letras incrustadas'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+
+    final artwork = tester.getSize(find.byKey(const ValueKey('player-artwork-frame')));
+    final logicalWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(artwork.width, closeTo(logicalWidth * .68, 1));
+    expect(artwork.height, artwork.width);
     expect(tester.takeException(), isNull);
   });
 
@@ -372,7 +460,7 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
-    expect(artworkRequests, 3, reason: 'La pantalla completa tiene solicitudes para el fondo, la portada principal y la fila de cola; NativeBridge comparte las cargas simultáneas por URI.');
+    expect(artworkRequests, 2, reason: 'En la página del reproductor se solicitan el fondo y la portada principal; la cola carga sus miniaturas al abrirse.');
     expect(tester.takeException(), isNull);
   });
 
@@ -410,7 +498,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(requests, 3); // backdrop, portada principal y fila de cola usan el mismo URI; NativeBridge deduplica la lectura nativa concurrente.
+    expect(requests, 2); // backdrop y portada principal; la cola se monta en su propia página.
     expect(find.byKey(const ValueKey('player-background-artwork')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

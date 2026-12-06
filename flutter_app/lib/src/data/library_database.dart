@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'dart:convert';
 import '../models/track.dart';
+import 'sqlite_helpers.dart';
 
 /// SQLite persistence owned by Flutter. Android SAF URIs remain the stable
 /// identifiers; audio files themselves are never copied into the database.
@@ -11,13 +12,14 @@ class LibraryDatabase {
   static final LibraryDatabase instance = LibraryDatabase._();
   Database? _database;
   Future<Database>? _openingDatabase;
+  final _databaseInitializer = SingleFlightInitializer<Database>();
 
   Future<Database> get database {
     final current = _database;
     if (current != null) return Future<Database>.value(current);
     final pending = _openingDatabase;
     if (pending != null) return pending;
-    final opening = _openDatabase();
+    final opening = _databaseInitializer.getOrCreate(_openDatabase);
     _openingDatabase = opening;
     return opening;
   }
@@ -27,11 +29,18 @@ class LibraryDatabase {
       final root = await getDatabasesPath();
       final db = await openDatabase(
       p.join(root, 'library.db'),
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
-        await db.rawQuery('PRAGMA journal_mode = WAL');
+        // Match Mornye's SQLite connection policy: wait briefly for a writer
+        // instead of failing immediately during concurrent startup/updates.
+        await db.rawQuery('PRAGMA busy_timeout = 5000');
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA recursive_triggers = ON');
+        await db.rawQuery('PRAGMA journal_mode = WAL');
+        // Keep write latency predictable and temporary sort/index work off
+        // the filesystem for the local music catalog.
+        await db.execute('PRAGMA synchronous = NORMAL');
+        await db.execute('PRAGMA temp_store = MEMORY');
       },
       onCreate: (db, version) async {
         await _createNormalizedTables(db);
@@ -116,6 +125,15 @@ class LibraryDatabase {
         if (oldVersion < 5) {
           await db.execute('DROP INDEX IF EXISTS idx_tracks_library');
           await _createLibraryIndexes(db);
+        }
+        if (oldVersion < 6) {
+          // Rebuild the external-content FTS4 triggers so indexed text is removed
+          // before its content row changes, then reinsert the new text afterward.
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_ad');
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_au');
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_bd');
+          await db.execute('DROP TRIGGER IF EXISTS tracks_fts_bu');
+          await _createTracksFts(db, rebuild: true);
         }
         if (oldVersion < 4) {
           await db.execute("ALTER TABLE tracks ADD COLUMN size INTEGER NOT NULL DEFAULT 0");
@@ -325,6 +343,8 @@ class LibraryDatabase {
 
     final current = _database;
     _database = null;
+    _openingDatabase = null;
+    _databaseInitializer.reset();
     if (current != null && current.isOpen) await current.close();
   }
 
@@ -563,8 +583,15 @@ class LibraryDatabase {
 
   Future<List<MusicTrack>> loadLibrary() async {
     final db = await database;
-    final rows = await db.query('tracks', orderBy: 'title COLLATE NOCASE');
-    return rows.map((row) => MusicTrack.fromMap(row)).toList();
+    // Match getTracksPage ordering exactly so the in-memory first page and
+    // subsequent SQL OFFSET pages form one stable sequence without gaps or
+    // duplicate tracks.
+    final rows = await db.rawQuery('''
+      SELECT * FROM tracks
+      ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE,
+        disc_no, track_no, title COLLATE NOCASE, uri
+    ''');
+    return rows.map((row) => MusicTrack.fromMap(row)).toList(growable: false);
   }
 
 
@@ -918,15 +945,17 @@ Future<void> _createTracksFts(DatabaseExecutor db, {required bool rebuild}) asyn
     END
   ''');
   await db.execute('''
-    CREATE TRIGGER IF NOT EXISTS tracks_fts_ad AFTER DELETE ON tracks BEGIN
-      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
-      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_bd BEFORE DELETE ON tracks BEGIN
+      DELETE FROM tracks_fts WHERE docid = old.rowid;
+    END
+  ''');
+  await db.execute('''
+    CREATE TRIGGER IF NOT EXISTS tracks_fts_bu BEFORE UPDATE OF title, artist, album ON tracks BEGIN
+      DELETE FROM tracks_fts WHERE docid = old.rowid;
     END
   ''');
   await db.execute('''
     CREATE TRIGGER IF NOT EXISTS tracks_fts_au AFTER UPDATE OF title, artist, album ON tracks BEGIN
-      INSERT INTO tracks_fts(tracks_fts, docid, title, artist, album)
-      VALUES ('delete', old.rowid, old.title, old.artist, old.album);
       INSERT INTO tracks_fts(rowid, title, artist, album)
       VALUES (new.rowid, new.title, new.artist, new.album);
     END

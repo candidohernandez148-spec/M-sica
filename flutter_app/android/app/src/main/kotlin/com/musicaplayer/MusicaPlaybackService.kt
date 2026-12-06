@@ -1,10 +1,14 @@
 package com.musicaplayer
 
+import android.Manifest
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
@@ -20,8 +24,10 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
-import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSessionService
 import org.json.JSONArray
 import org.json.JSONObject
@@ -98,6 +104,7 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     private var player: ExoPlayer? = null
+    private var playbackHandler: MusicPlayerHandler? = null
     private var session: MediaSession? = null
     private var activePlaybackRequestId: String? = null
     private var requestStarted = false
@@ -145,6 +152,14 @@ class MusicaPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        val notificationProvider = DefaultMediaNotificationProvider(this).apply {
+            setSmallIcon(R.drawable.ic_musica)
+        }
+        setMediaNotificationProvider(notificationProvider)
+        recordPlaybackEvent(
+            "service_created",
+            "notificationsEnabled=${NotificationManagerCompat.from(this).areNotificationsEnabled()}"
+        )
         val renderersFactory = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         cleanFallbackCache()
@@ -163,6 +178,16 @@ class MusicaPlaybackService : MediaSessionService() {
             override fun onEvents(player: Player, events: Player.Events) {
                 persistPlaybackPosition()
                 emitPlaybackEvent("snapshot")
+                val mediaUiChanged = events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) ||
+                    events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                    events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
+                    events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                    events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)
+                if (mediaUiChanged && session != null) {
+                    // Reconcile the system media notification after every transport or metadata
+                    // transition. Media3 still owns and publishes the single notification.
+                    triggerNotificationUpdate()
+                }
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -204,6 +229,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 }
                 persistPlaybackPosition()
                 emitPlaybackEvent(if (isPlaying) "playing" else "paused")
+                triggerNotificationUpdate()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -214,9 +240,11 @@ class MusicaPlaybackService : MediaSessionService() {
                 scheduleCurrentArtwork()
                 persistPlaybackPosition()
                 emitPlaybackEvent("trackChanged")
+                triggerNotificationUpdate()
             }
         })
         player = p
+        playbackHandler = MusicPlayerHandler(Media3PlaybackDeck(p))
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         val sessionActivity = launchIntent?.let {
             PendingIntent.getActivity(
@@ -224,29 +252,22 @@ class MusicaPlaybackService : MediaSessionService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
-        // Explicitly advertise the three transport controls to Android System UI.
-        // Android 13+ builds the lock-screen/media card from the MediaSession,
-        // so relying only on inferred Player actions can leave controls absent
-        // on some controller implementations.
-        val mediaButtons = listOf(
-            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                .setSlots(CommandButton.SLOT_BACK)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_PLAY)
-                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
-                .setSlots(CommandButton.SLOT_CENTRAL)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                .setSlots(CommandButton.SLOT_FORWARD)
-                .build()
-        )
+        // Let Media3 expose the standard transport controls from the Player
+        // command set. Avoid manually translating media-button preferences
+        // into legacy custom actions while the session is being initialized.
         val builder = MediaSession.Builder(this, p)
-            .setMediaButtonPreferences(mediaButtons)
         if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
-        session = builder.build()
-        restorePlaybackState(p)
+        // Register the session with MediaSessionService immediately. Waiting
+        // for a controller to bind before the first addSession() leaves the
+        // service's notification manager with no sessions to publish, which
+        // matches devices where playback starts but onUpdateNotification is
+        // never reached. onGetSession() may return this same session later;
+        // addSession() is idempotent for an already registered session.
+        val builtSession = builder.build()
+        session = builtSession
+        addSession(builtSession)
+        recordPlaybackEvent("media_session_registered", "id=" + builtSession.id)
+        restorePlaybackState()
         handler.postDelayed(persistRunnable, PERSIST_INTERVAL_MS)
     }
 
@@ -274,7 +295,44 @@ class MusicaPlaybackService : MediaSessionService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        recordPlaybackEvent(
+            "media_session_controller_connected",
+            "package=${controllerInfo.packageName}; sessionAvailable=${session != null}"
+        )
+        return session
+    }
+
+    // Keep Media3 standard notification handling and record updates for device diagnosis.
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean
+    ) {
+        val activePlayer = session.player
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        val metadata = activePlayer.mediaMetadata
+        recordPlaybackEvent(
+            "media_notification_update_requested",
+            "foregroundRequired=$startInForegroundRequired; playing=${activePlayer.isPlaying}; " +
+                "playWhenReady=${activePlayer.playWhenReady}; state=${activePlayer.playbackState}; " +
+                "hasMediaItem=${activePlayer.currentMediaItem != null}; " +
+                "title=${metadata.title}; artist=${metadata.artist}; " +
+                "notificationPermission=$permissionGranted; " +
+                "notificationsEnabled=${NotificationManagerCompat.from(this).areNotificationsEnabled()}"
+        )
+        super.onUpdateNotification(session, startInForegroundRequired)
+        handler.postDelayed({
+            val activeCount = runCatching {
+                getSystemService(NotificationManager::class.java).activeNotifications.size
+            }.getOrDefault(-1)
+            recordPlaybackEvent(
+                "media_notification_posted_check",
+                "activeNotifications=$activeCount; notificationId=${DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID}"
+            )
+        }, 300L)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
@@ -289,9 +347,18 @@ class MusicaPlaybackService : MediaSessionService() {
                     val (items, startIndex) = buildWindow(
                         queue, intent.getIntExtra("index", 0)
                     )
-                    player?.setMediaItems(items, startIndex, C.TIME_UNSET)
-                    player?.prepare()
-                    player?.play()
+                    recordPlaybackEvent(
+                        "play_request_received",
+                        "queueSize=${queue.uris.size}; windowSize=${items.size}; index=$startIndex"
+                    )
+                    playbackHandler?.play(items, startIndex, C.TIME_UNSET)
+                    // Ensure the registered session is published as soon as a
+                    // user starts playback, including while the first FLAC is
+                    // still preparing from the SD card.
+                    triggerNotificationUpdate()
+                    recordPlaybackEvent("media_items_set", "windowSize=" + items.size)
+                    recordPlaybackEvent("prepare_requested")
+                    recordPlaybackEvent("play_requested")
                     scheduleCurrentArtwork()
                     persistPlaybackState()
                 }
@@ -299,8 +366,8 @@ class MusicaPlaybackService : MediaSessionService() {
             ADD_TO_QUEUE -> {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val uri = intent.getStringExtra("uri")
-                if (!uri.isNullOrBlank() && active.mediaItemCount < MAX_QUEUE_TRACKS) {
-                    active.addMediaItem(buildMediaItem(
+                if (!uri.isNullOrBlank()) {
+                    playbackHandler?.addToQueue(buildMediaItem(
                         uri,
                         intent.getStringExtra("title") ?: "Música",
                         intent.getStringExtra("artist") ?: "Artista desconocido",
@@ -313,31 +380,32 @@ class MusicaPlaybackService : MediaSessionService() {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val queue = readQueue(intent)
                 if (queue.uris.isEmpty()) {
-                    active.pause()
-                    active.clearMediaItems()
+                    playbackHandler?.clearQueue()
                     persistPlaybackState()
                 } else {
                     val (items, startIndex) = buildWindow(
                         queue, intent.getIntExtra("index", 0)
                     )
-                    active.shuffleModeEnabled = intent.getBooleanExtra("shuffleEnabled", false)
-                    active.repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
-                        .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
-                    active.setMediaItems(items, startIndex,
-                        intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
-                    active.prepare()
-                    if (intent.getBooleanExtra("playWhenReady", false)) active.play() else active.pause()
+                    playbackHandler?.updateQueue(
+                        items = items,
+                        index = startIndex,
+                        positionMs = intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L),
+                        playWhenReady = intent.getBooleanExtra("playWhenReady", false),
+                        shuffleEnabled = intent.getBooleanExtra("shuffleEnabled", false),
+                        repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
+                            .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+                    )
                     scheduleCurrentArtwork()
                 }
                 persistPlaybackState()
             }
-            PAUSE -> player?.pause()
-            RESUME -> player?.play()
-            NEXT -> player?.seekToNextMediaItem()
-            PREVIOUS -> player?.seekToPreviousMediaItem()
-            SEEK -> player?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
-            SHUFFLE -> player?.shuffleModeEnabled = intent.getBooleanExtra("enabled", false)
-            REPEAT -> player?.repeatMode = intent.getIntExtra("mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            PAUSE -> playbackHandler?.pause()
+            RESUME -> playbackHandler?.resume()
+            NEXT -> playbackHandler?.skipToNext()
+            PREVIOUS -> playbackHandler?.skipToPrevious()
+            SEEK -> playbackHandler?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
+            SHUFFLE -> playbackHandler?.setShuffle(intent.getBooleanExtra("enabled", false))
+            REPEAT -> playbackHandler?.setRepeatMode(intent.getIntExtra("mode", Player.REPEAT_MODE_OFF))
         }
         } catch (error: Exception) {
             // Do not leave the Flutter request in "buffering" when command
@@ -372,17 +440,14 @@ class MusicaPlaybackService : MediaSessionService() {
         return QueuePayload(uris, titles, artists, albums)
     }
 
-    /** Mantiene una ventana centrada en la pista solicitada para colas largas. */
+    /** Conserva la cola completa; no recorta la biblioteca a una ventana fija. */
     private fun buildWindow(
         queue: QueuePayload,
         requestedIndex: Int
     ): Pair<List<MediaItem>, Int> {
         val total = queue.uris.size
         val index = requestedIndex.coerceIn(0, total - 1)
-        val start = if (total <= MAX_QUEUE_TRACKS) 0
-            else (index - MAX_QUEUE_TRACKS / 2).coerceIn(0, total - MAX_QUEUE_TRACKS)
-        val end = minOf(total, start + MAX_QUEUE_TRACKS)
-        val items = (start until end).map { i ->
+        val items = queue.uris.indices.map { i ->
             buildMediaItem(
                 queue.uris[i],
                 queue.titles.getOrNull(i) ?: "Música",
@@ -390,15 +455,17 @@ class MusicaPlaybackService : MediaSessionService() {
                 queue.albums.getOrNull(i) ?: "Álbum desconocido"
             )
         }
-        return items to (index - start)
+        return items to index
     }
 
     private fun skipToNextAfterError() {
-        val active = player ?: return
-        if (!requestStarted || !active.hasNextMediaItem()) return
-        active.seekToNextMediaItem()
-        active.prepare()
-        active.play()
+        // A decoder can fail before the first STATE_READY/isPlaying callback.
+        // The bounded request gate, not requestStarted, prevents retry loops.
+        if (activePlaybackRequestId == null) return
+        val advanced = playbackHandler?.skipAfterPlaybackError() == true
+        if (!advanced) {
+            recordPlaybackEvent("playback_error_recovery_stopped", "reason=retry_limit_or_end_of_queue")
+        }
     }
 
     private fun cleanFallbackCache() {
@@ -413,6 +480,20 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun recordPlaybackEvent(component: String, details: String? = null) {
+        try {
+            val prefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
+            val events = JSONArray(prefs.getString("native_events", "[]"))
+            events.put(JSONObject().apply {
+                put("time", System.currentTimeMillis())
+                put("component", component)
+                if (!details.isNullOrBlank()) put("details", details.take(2_000))
+            })
+            while (events.length() > 100) events.remove(0)
+            prefs.edit().putString("native_events", events.toString()).commit()
+        } catch (_: Exception) { }
+    }
+
     private fun recordPlaybackDiagnostic(component: String, error: Throwable) {
         try {
             val prefs = getSharedPreferences("musica_diagnostics", MODE_PRIVATE)
@@ -421,7 +502,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 put("time", System.currentTimeMillis())
                 put("component", component)
                 put("error", error.toString())
-                put("stack", error.stackTraceToString())
+                put("stack", error.stackTraceToString().take(16_000))
             })
             while (events.length() > 100) events.remove(0)
             // Keep native playback failures available to the next diagnostic
@@ -444,6 +525,7 @@ class MusicaPlaybackService : MediaSessionService() {
         if (error.errorCode in 4000..4999 || error.errorCode in 6000..6999) return false
         val targetPlayer = activePlayer ?: return false
         val requestId = activePlaybackRequestId ?: return false
+        val generation = playbackHandler?.generation ?: return false
         val item = targetPlayer.currentMediaItem ?: return false
         val sourceUri = item.localConfiguration?.uri?.toString() ?: return false
         if (!sourceUri.startsWith("content://") || !fallbackAttempts.add(sourceUri)) return false
@@ -479,18 +561,20 @@ class MusicaPlaybackService : MediaSessionService() {
                 handler.post {
                     val current = player ?: return@post
                     if (activePlaybackRequestId != requestId ||
+                        playbackHandler?.isCurrent(generation, index, sourceUri) != true ||
                         current.currentMediaItemIndex != index ||
                         current.currentMediaItem?.localConfiguration?.uri?.toString() != sourceUri
                     ) return@post
                     val fallbackUri = android.net.Uri.fromFile(cachedFile).toString()
                     fallbackOriginalUris[fallbackUri] = sourceUri
-                    current.replaceMediaItem(index, buildMediaItem(fallbackUri, title, artist, album))
-                    current.prepare()
-                    current.play()
+                    playbackHandler?.replaceCurrentSource(
+                        index, buildMediaItem(fallbackUri, title, artist, album)
+                    )
                 }
             } catch (fallbackError: Exception) {
                 handler.post {
-                    if (activePlaybackRequestId == requestId) {
+                    if (activePlaybackRequestId == requestId &&
+                        playbackHandler?.generation == generation) {
                         writePlaybackStatus(
                             "error",
                             "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
@@ -499,6 +583,10 @@ class MusicaPlaybackService : MediaSessionService() {
                         )
                     }
                     recordPlaybackDiagnostic("safPlaybackFallback", fallbackError)
+                    if (activePlaybackRequestId == requestId &&
+                        playbackHandler?.generation == generation) {
+                        skipToNextAfterError()
+                    }
                 }
             }
         }
@@ -511,6 +599,7 @@ class MusicaPlaybackService : MediaSessionService() {
             .setDisplayTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
+            .setIsPlayable(true)
             .build()
         return MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
     }
@@ -529,7 +618,9 @@ class MusicaPlaybackService : MediaSessionService() {
                 val metadata = current.mediaMetadata.buildUpon()
                     .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .build()
-                activePlayer.replaceMediaItem(index, current.buildUpon().setMediaMetadata(metadata).build())
+                playbackHandler?.replaceCurrentMetadata(
+                    index, current.buildUpon().setMediaMetadata(metadata).build()
+                )
             }
         }
     }
@@ -565,25 +656,25 @@ class MusicaPlaybackService : MediaSessionService() {
         }
     }
 
-    private fun restorePlaybackState(target: ExoPlayer) {
+    private fun restorePlaybackState() {
         val raw = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getString(SESSION_KEY, null)
             ?: return
         try {
             val saved = JSONObject(raw)
             val sessionPrefs = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
-            target.shuffleModeEnabled = sessionPrefs.getBoolean(
+            playbackHandler?.setShuffle(sessionPrefs.getBoolean(
                 SHUFFLE_KEY, saved.optBoolean("shuffleEnabled", false)
-            )
-            target.repeatMode = sessionPrefs.getInt(
+            ))
+            playbackHandler?.setRepeatMode(sessionPrefs.getInt(
                 REPEAT_KEY, saved.optInt("repeatMode", Player.REPEAT_MODE_OFF)
-            ).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+            ))
             val queue = saved.optJSONArray("queue") ?: return
             if (queue.length() == 0) return
             val savedIndex = sessionPrefs.getInt(
                 INDEX_KEY, saved.optInt("index", 0)
             ).coerceIn(0, queue.length() - 1)
-            val startIndex = if (savedIndex >= MAX_QUEUE_TRACKS) savedIndex else 0
-            val endIndex = minOf(queue.length(), startIndex + MAX_QUEUE_TRACKS)
+            val startIndex = 0
+            val endIndex = queue.length()
             val items = (startIndex until endIndex).mapNotNull { index ->
                 val row = queue.optJSONObject(index) ?: return@mapNotNull null
                 val uri = row.optString("uri")
@@ -603,12 +694,16 @@ class MusicaPlaybackService : MediaSessionService() {
             val resume = sessionPrefs.getBoolean(
                 PLAY_WHEN_READY_KEY, saved.optBoolean("playWhenReady", false)
             )
-            target.setMediaItems(items, index, position)
-            target.prepare()
-            if (resume) {
-                target.play()
-                scheduleCurrentArtwork()
-            }
+            // A service process can be restarted by Android after an abrupt
+            // termination. Never reopen/decode the last SAF document automatically:
+            // a problematic source could otherwise crash every service restart.
+            // Keep the queue and position, but require an explicit user Play action.
+            playbackHandler?.stageRestoredQueue(items, index, position)
+            sessionPrefs.edit().putBoolean(PLAY_WHEN_READY_KEY, false).commit()
+            recordPlaybackEvent(
+                "restore_queue_staged",
+                "items=${items.size}; index=$index; previousPlayWhenReady=$resume"
+            )
         } catch (_: Exception) {
             // A malformed or outdated snapshot must never prevent the player from starting.
         }
@@ -624,7 +719,7 @@ class MusicaPlaybackService : MediaSessionService() {
         val p = player ?: return
         try {
             val queue = JSONArray()
-            for (index in 0 until minOf(p.mediaItemCount, MAX_QUEUE_TRACKS)) {
+            for (index in 0 until p.mediaItemCount) {
                 val item = p.getMediaItemAt(index)
                 queue.put(JSONObject().apply {
                     val storedUri = item.localConfiguration?.uri?.toString() ?: ""
@@ -662,6 +757,12 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        val activePlayer = player
+        recordPlaybackEvent(
+            "service_destroyed",
+            "playing=${activePlayer?.isPlaying}; playWhenReady=${activePlayer?.playWhenReady}; " +
+                "state=${activePlayer?.playbackState}; mediaItems=${activePlayer?.mediaItemCount}"
+        )
         handler.removeCallbacks(persistRunnable)
         handler.removeCallbacks(progressRunnable)
         handler.removeCallbacks(queuePersistRunnable)
@@ -671,7 +772,8 @@ class MusicaPlaybackService : MediaSessionService() {
         playbackFallbackExecutor.shutdown()
         session?.release()
         session = null
-        player?.release()
+        playbackHandler?.release()
+        playbackHandler = null
         player = null
         super.onDestroy()
     }
@@ -710,7 +812,6 @@ class MusicaPlaybackService : MediaSessionService() {
 
         private const val PERSIST_INTERVAL_MS = 2_000L
         private const val QUEUE_PERSIST_DEBOUNCE_MS = 450L
-        private const val MAX_QUEUE_TRACKS = 1000
         private const val MAX_SOURCE_ARTWORK_BYTES = 8 * 1024 * 1024
         private const val MAX_ARTWORK_EDGE = 320
         private const val MAX_NOTIFICATION_ARTWORK_BYTES = 256 * 1024

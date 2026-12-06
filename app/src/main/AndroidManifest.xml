@@ -13,8 +13,8 @@
         android:name=".MusicaApplication"
         android:allowBackup="true"
         android:label="Música"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@drawable/musica_launcher_icon"
+        android:roundIcon="@drawable/musica_launcher_icon"
         android:supportsRtl="true"
         android:theme="@style/Theme.Musica">
         <provider

@@ -40,6 +40,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   int _pageGeneration = 0;
   bool _loadingPage = false;
   bool _hasMorePages = true;
+  final Set<String> _expandedPlaylistNames = <String>{};
 
   bool get _usesPagedQuery => const ['Todo', 'FLAC', 'MP3'].contains(filter);
 
@@ -52,11 +53,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _seedInitialPageOrLoad() {
+    // Seed from the same complete, database-ordered snapshot used by the shell.
+    // Apply the format filter before calculating the page offset; otherwise
+    // a mixed-format first page can skip FLAC/MP3 rows in the next SQL page.
     if (widget.tracks.isEmpty) {
-      // During the first SAF scan the database is being reconciled. Keep the
-      // empty/loading state visible instead of racing that transaction with
-      // an independent page query; didUpdateWidget seeds the page as soon as
-      // the completed scan publishes its catalog.
       if (widget.scanningLibrary) {
         pagedTracks = <MusicTrack>[];
         _pageOffset = 0;
@@ -66,12 +66,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
       _loadLibraryPage(reset: true);
       return;
     }
-    final firstPage = widget.tracks.take(200).toList(growable: false);
+    final source = filter == 'FLAC'
+        ? widget.tracks.where((track) => track.format.toLowerCase() == 'flac')
+        : filter == 'MP3'
+            ? widget.tracks.where((track) => track.format.toLowerCase() == 'mp3')
+            : widget.tracks;
+    final firstPage = source.take(200).toList(growable: false);
     pagedTracks = firstPage;
     _pageOffset = firstPage.length;
-    // The shell's SQLite snapshot is already the complete local catalog.
-    // Only request more rows if it exceeds the first visible page.
-    _hasMorePages = widget.tracks.length > firstPage.length;
+    _hasMorePages = source.length > firstPage.length;
   }
 
   @override void dispose() {
@@ -176,18 +179,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final favoriteTracks = widget.tracks.where((t) => widget.favorites.contains(t.uri)).toList();
     final tracksByUri = <String, MusicTrack>{for (final track in widget.tracks) track.uri: track};
     final recentTracks = widget.recentUris.map((uri) => tracksByUri[uri]).whereType<MusicTrack>().toList();
+    // Keep the complete catalog separate from the first page rendered by
+    // the list. "Play all" and format counts must never use pagedTracks.
+    final allFilteredTracks = filter == 'FLAC'
+        ? widget.tracks.where((track) => track.format.toLowerCase() == 'flac').toList(growable: false)
+        : filter == 'MP3'
+            ? widget.tracks.where((track) => track.format.toLowerCase() == 'mp3').toList(growable: false)
+            : widget.tracks;
     final visible = _usesPagedQuery ? pagedTracks
         : filter == 'Favoritos' ? favoriteTracks
         : filter == 'Recientes' ? recentTracks
         : widget.tracks;
+    final playbackSelection = _usesPagedQuery ? allFilteredTracks : visible;
     final libraryEmpty = widget.tracks.isEmpty && pagedTracks.isEmpty && !_loadingPage;
     return Column(children: [
       Padding(padding: EdgeInsets.fromLTRB(compactWidth ? 16 : 18, 16, 12, 8), child: Row(children: [
         const Expanded(child: Text('Tu biblioteca', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
         if (filter == 'Todo' || filter == 'Favoritos' || filter == 'Recientes' || filter == 'FLAC' || filter == 'MP3')
           IconButton(
-            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : filter == 'Recientes' ? 'Reproducir recientes' : filter == 'FLAC' ? 'Reproducir FLAC' : filter == 'MP3' ? 'Reproducir MP3' : 'Reproducir canciones visibles',
-            onPressed: visible.isEmpty ? null : () => widget.onPlayPlaylist(visible),
+            tooltip: filter == 'Favoritos' ? 'Reproducir favoritos' : filter == 'Recientes' ? 'Reproducir recientes' : filter == 'FLAC' ? 'Reproducir todos los FLAC' : filter == 'MP3' ? 'Reproducir todos los MP3' : 'Reproducir toda la biblioteca',
+            onPressed: playbackSelection.isEmpty ? null : () => widget.onPlayPlaylist(playbackSelection),
             icon: const Icon(Icons.play_arrow_rounded),
           ),
         if (filter == 'Listas') IconButton(tooltip: 'Crear lista', onPressed: _createPlaylist, icon: const Icon(Icons.add)),
@@ -200,7 +211,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         child: Text(filter == 'Favoritos' ? '${visible.length} favoritos' : filter == 'Recientes' ? '${visible.length} recientes' : filter == 'Listas'
           ? '${widget.playlists.length} listas locales' : filter == 'FLAC' || filter == 'MP3'
-            ? '${visible.length} canciones · ${filter}' : '${widget.tracks.length} canciones · Local',
+            ? '${allFilteredTracks.length} canciones · ${filter}' : '${widget.tracks.length} canciones · Local',
           style: Theme.of(context).textTheme.labelLarge))),
       Expanded(child: libraryEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Icon(widget.scanningLibrary ? Icons.sync_rounded : Icons.folder_open, size: 44), const SizedBox(height: 12),
@@ -239,7 +250,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     )),
                   );
                 }
-                return _trackTile(visible[i], queue: visible, index: i);
+                final selectedTrack = visible[i];
+                final queueIndex = playbackSelection.indexWhere(
+                  (track) => track.uri == selectedTrack.uri,
+                );
+                // The list is paginated for rendering only. Playback must use
+                // the complete selected library/filter, never the current
+                // 200-row viewport page.
+                return _trackTile(
+                  selectedTrack,
+                  queue: queueIndex >= 0 ? playbackSelection : null,
+                  index: queueIndex >= 0 ? queueIndex : 0,
+                );
               },
             )),
     ]);
@@ -310,42 +332,82 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final tracksByUri = <String, MusicTrack>{
       for (final track in widget.tracks) track.uri: track,
     };
-    return ListView(children: widget.playlists.entries.map((entry) {
-      // Playlist order is user-defined and must not be replaced by the
-      // alphabetical order of the library snapshot.
-      final tracks = entry.value
-          .map((uri) => tracksByUri[uri])
-          .whereType<MusicTrack>()
-          .toList(growable: false);
-      return ExpansionTile(
-        leading: tracks.isEmpty
-            ? const SizedBox(width: 52, height: 52, child: ColoredBox(color: Color(0xFF292B34), child: Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8))))
-            : _CollectionArtwork(uri: tracks.first.uri, isArtist: false, size: 52, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.queue_music_rounded),
-        title: Text(entry.key), subtitle: Text('${tracks.length} canciones'),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
-            onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks)),
-          PopupMenuButton<String>(
-            tooltip: 'Opciones de lista',
-            onSelected: (action) {
-              if (action == 'rename') _renamePlaylist(entry.key);
-              if (action == 'delete') _deletePlaylist(entry.key);
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Cambiar nombre'))),
-              PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline), title: Text('Eliminar lista'))),
+    return ListView(
+      children: widget.playlists.entries.map((entry) {
+        // Playlist order is user-defined and must not be replaced by the
+        // alphabetical order of the library snapshot.
+        final tracks = entry.value
+            .map((uri) => tracksByUri[uri])
+            .whereType<MusicTrack>()
+            .toList(growable: false);
+        final expanded = _expandedPlaylistNames.contains(entry.key);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: tracks.isEmpty
+                  ? const SizedBox(width: 52, height: 52, child: ColoredBox(color: Color(0xFF292B34), child: Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8))))
+                  : _CollectionArtwork(uri: tracks.first.uri, isArtist: false, size: 52, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.queue_music_rounded),
+              title: Text(entry.key),
+              subtitle: Text('${tracks.length} canciones'),
+              onTap: () {
+                setState(() {
+                  if (expanded) {
+                    _expandedPlaylistNames.remove(entry.key);
+                  } else {
+                    _expandedPlaylistNames.add(entry.key);
+                  }
+                });
+              },
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'Reproducir lista',
+                  icon: const Icon(Icons.play_arrow),
+                  onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Opciones de lista',
+                  onSelected: (action) {
+                    if (action == 'rename') _renamePlaylist(entry.key);
+                    if (action == 'delete') _deletePlaylist(entry.key);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Cambiar nombre'))),
+                    PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline), title: Text('Eliminar lista'))),
+                  ],
+                ),
+                IconButton(
+                  tooltip: expanded ? 'Contraer lista' : 'Expandir lista',
+                  icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                  onPressed: () {
+                    setState(() {
+                      if (expanded) {
+                        _expandedPlaylistNames.remove(entry.key);
+                      } else {
+                        _expandedPlaylistNames.add(entry.key);
+                      }
+                    });
+                  },
+                ),
+              ]),
+            ),
+            if (expanded) ...[
+              ...tracks.asMap().entries.map((item) => _trackTile(
+                item.value, playlistName: entry.key, queue: tracks, index: item.key,
+              )),
+              if (widget.tracks.isNotEmpty) Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextButton.icon(
+                  onPressed: () => _chooseTrackForPlaylist(entry.key),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Añadir canciones'),
+                ),
+              ),
             ],
-          ),
-        ]),
-        children: [
-          ...tracks.asMap().entries.map((item) => _trackTile(
-            item.value, playlistName: entry.key, queue: tracks, index: item.key,
-          )),
-          if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
-            onPressed: () => _chooseTrackForPlaylist(entry.key), icon: const Icon(Icons.add), label: const Text('Añadir canciones'))),
-        ],
-      );
-    }).toList());
+          ],
+        );
+      }).toList(),
+    );
   }
 
   Future<void> _renamePlaylist(String oldName) async {
@@ -387,61 +449,194 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (selected != null) widget.onAddToPlaylist(playlist, selected);
   }
 
+  Future<void> _showPlaylistTrackMenu(
+    BuildContext buttonContext, {
+    required String playlistName,
+    required MusicTrack track,
+    required int trackPosition,
+    required List<String> playlistUris,
+  }) async {
+    final buttonBox = buttonContext.findRenderObject()! as RenderBox;
+    final overlayBox = Overlay.of(buttonContext).context.findRenderObject()! as RenderBox;
+    final topLeft = buttonBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final bottomRight = buttonBox.localToGlobal(
+      buttonBox.size.bottomRight(Offset.zero),
+      ancestor: overlayBox,
+    );
+    final selected = await showMenu<String>(
+      context: buttonContext,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(topLeft, bottomRight),
+        Offset.zero & overlayBox.size,
+      ),
+      items: [
+        if (widget.onAddToQueue != null)
+          const PopupMenuItem(
+            value: 'queue',
+            child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola')),
+          ),
+        if (trackPosition > 0)
+          const PopupMenuItem(
+            value: 'up',
+            child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba')),
+          ),
+        if (trackPosition >= 0 && trackPosition < playlistUris.length - 1)
+          const PopupMenuItem(
+            value: 'down',
+            child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo')),
+          ),
+        const PopupMenuItem(
+          value: 'remove',
+          child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista')),
+        ),
+        ...widget.playlists.keys
+            .where((name) => name != playlistName)
+            .map((name) => PopupMenuItem(
+                  value: 'add:$name',
+                  child: Text('Añadir a $name'),
+                )),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    if (selected == 'queue') widget.onAddToQueue?.call(track);
+    if (selected == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
+    if (selected == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
+    if (selected == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
+    if (selected.startsWith('add:')) {
+      widget.onAddToPlaylist(selected.substring(4), track);
+    }
+  }
+
   Widget _trackTile(MusicTrack track, {String? playlistName, List<MusicTrack>? queue, int index = 0}) {
-    final tile = ListTile(
-    leading: _CollectionArtwork(uri: track.uri, isArtist: false, size: 50, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.music_note),
-    title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text([track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre]
-      .join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
-        onPressed: () => widget.onFavorite(track),
-        icon: Icon(widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
-          color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null)),
-      if (playlistName != null)
-        PopupMenuButton<String>(
-          tooltip: 'Opciones de canción en lista',
-          onSelected: (action) {
-            if (action == 'queue') widget.onAddToQueue?.call(track);
-            if (action == 'remove') widget.onRemoveFromPlaylist?.call(playlistName, track);
-            if (action == 'up') widget.onMoveInPlaylist?.call(playlistName, track, -1);
-            if (action == 'down') widget.onMoveInPlaylist?.call(playlistName, track, 1);
-            if (action.startsWith('add:')) widget.onAddToPlaylist(action.substring(4), track);
-          },
-          itemBuilder: (_) {
-            final uris = widget.playlists[playlistName] ?? const <String>[];
-            final position = uris.indexOf(track.uri);
-            return [
-              if (widget.onAddToQueue != null) const PopupMenuItem(value: 'queue', child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola'))),
-              if (position > 0) const PopupMenuItem(value: 'up', child: ListTile(dense: true, leading: Icon(Icons.arrow_upward), title: Text('Mover arriba'))),
-              if (position >= 0 && position < uris.length - 1) const PopupMenuItem(value: 'down', child: ListTile(dense: true, leading: Icon(Icons.arrow_downward), title: Text('Mover abajo'))),
-              const PopupMenuItem(value: 'remove', child: ListTile(dense: true, leading: Icon(Icons.playlist_remove), title: Text('Quitar de esta lista'))),
-            ...widget.playlists.keys.where((name) => name != playlistName).map((name) =>
-              PopupMenuItem(value: 'add:$name', child: Text('Añadir a $name'))),
-            ];
-          },
-          icon: const Icon(Icons.more_vert),
-        )
-      else if (widget.playlists.isNotEmpty || widget.onAddToQueue != null) PopupMenuButton<String>(
-        tooltip: 'Más opciones de canción',
-        onSelected: (name) {
-          if (name == '__queue__') widget.onAddToQueue?.call(track);
-          else widget.onAddToPlaylist(name, track);
-        },
-        itemBuilder: (_) => [
-          if (widget.onAddToQueue != null) const PopupMenuItem(value: '__queue__', child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola'))),
-          ...widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text('Añadir a $name'))),
-        ],
-        icon: const Icon(Icons.more_vert)),
-    ]),
-    onTap: () {
+    void playTrack() {
       if (queue != null && widget.onPlayQueue != null) {
         widget.onPlayQueue!(queue, index);
       } else {
         widget.onPlay(track);
       }
-    },
-    );
+    }
+
+    // Playlist rows use a custom Row instead of ListTile. ListTile's trailing
+    // layout can place nested tap targets on the edge of its hit-test region;
+    // keeping the menu as a normal Row child makes its full 48dp target real.
+    final Widget tile;
+    if (playlistName != null) {
+      final playlistUris = widget.playlists[playlistName] ?? const <String>[];
+      final trackPosition = playlistUris.indexOf(track.uri);
+      tile = Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              _CollectionArtwork(
+                uri: track.uri,
+                isArtist: false,
+                size: 50,
+                onLoadArtwork: widget.onLoadArtwork,
+                fallbackIcon: Icons.music_note,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: InkWell(
+                  onTap: playTrack,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 4),
+                        Text(
+                          [track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Builder(
+                builder: (buttonContext) => Tooltip(
+                  message: 'Opciones de canción en la lista',
+                  child: GestureDetector(
+                    key: ValueKey('playlist-track-menu-${track.uri}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _showPlaylistTrackMenu(
+                      buttonContext,
+                      playlistName: playlistName,
+                      track: track,
+                      trackPosition: trackPosition,
+                      playlistUris: playlistUris,
+                    ),
+                    child: const SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(child: Icon(Icons.more_vert)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      tile = ListTile(
+        leading: _CollectionArtwork(
+          uri: track.uri,
+          isArtist: false,
+          size: 50,
+          onLoadArtwork: widget.onLoadArtwork,
+          fallbackIcon: Icons.music_note,
+        ),
+        title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          [track.artist, track.album, if (track.year.isNotEmpty) track.year, if (track.genre.isNotEmpty) track.genre].join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: widget.favorites.contains(track.uri) ? 'Quitar de favoritos' : 'Añadir a favoritos',
+              onPressed: () => widget.onFavorite(track),
+              icon: Icon(
+                widget.favorites.contains(track.uri) ? Icons.favorite : Icons.favorite_border,
+                color: widget.favorites.contains(track.uri) ? const Color(0xFFE58DA8) : null,
+              ),
+            ),
+            if (widget.playlists.isNotEmpty || widget.onAddToQueue != null)
+              PopupMenuButton<String>(
+                tooltip: 'Más opciones de canción',
+                onSelected: (name) {
+                  if (name == '__queue__') {
+                    widget.onAddToQueue?.call(track);
+                  } else {
+                    widget.onAddToPlaylist(name, track);
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (widget.onAddToQueue != null)
+                    const PopupMenuItem(
+                      value: '__queue__',
+                      child: ListTile(dense: true, leading: Icon(Icons.queue_music), title: Text('Añadir a la cola')),
+                    ),
+                  ...widget.playlists.keys.map((name) => PopupMenuItem(value: name, child: Text('Añadir a $name'))),
+                ],
+                icon: const Icon(Icons.more_vert),
+              ),
+          ],
+        ),
+        onTap: playTrack,
+      );
+    }
+
     if (widget.onAddToQueue == null) return tile;
     return Dismissible(
       key: ValueKey('library-add-${playlistName ?? "library"}-${track.uri}'),
