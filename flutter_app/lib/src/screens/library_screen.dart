@@ -40,6 +40,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   int _pageGeneration = 0;
   bool _loadingPage = false;
   bool _hasMorePages = true;
+  final Set<String> _expandedPlaylistNames = <String>{};
 
   bool get _usesPagedQuery => const ['Todo', 'FLAC', 'MP3'].contains(filter);
 
@@ -310,42 +311,82 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final tracksByUri = <String, MusicTrack>{
       for (final track in widget.tracks) track.uri: track,
     };
-    return ListView(children: widget.playlists.entries.map((entry) {
-      // Playlist order is user-defined and must not be replaced by the
-      // alphabetical order of the library snapshot.
-      final tracks = entry.value
-          .map((uri) => tracksByUri[uri])
-          .whereType<MusicTrack>()
-          .toList(growable: false);
-      return ExpansionTile(
-        leading: tracks.isEmpty
-            ? const SizedBox(width: 52, height: 52, child: ColoredBox(color: Color(0xFF292B34), child: Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8))))
-            : _CollectionArtwork(uri: tracks.first.uri, isArtist: false, size: 52, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.queue_music_rounded),
-        title: Text(entry.key), subtitle: Text('${tracks.length} canciones'),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Reproducir lista', icon: const Icon(Icons.play_arrow),
-            onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks)),
-          PopupMenuButton<String>(
-            tooltip: 'Opciones de lista',
-            onSelected: (action) {
-              if (action == 'rename') _renamePlaylist(entry.key);
-              if (action == 'delete') _deletePlaylist(entry.key);
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Cambiar nombre'))),
-              PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline), title: Text('Eliminar lista'))),
+    return ListView(
+      children: widget.playlists.entries.map((entry) {
+        // Playlist order is user-defined and must not be replaced by the
+        // alphabetical order of the library snapshot.
+        final tracks = entry.value
+            .map((uri) => tracksByUri[uri])
+            .whereType<MusicTrack>()
+            .toList(growable: false);
+        final expanded = _expandedPlaylistNames.contains(entry.key);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: tracks.isEmpty
+                  ? const SizedBox(width: 52, height: 52, child: ColoredBox(color: Color(0xFF292B34), child: Icon(Icons.queue_music_rounded, color: Color(0xFFB6A0E8))))
+                  : _CollectionArtwork(uri: tracks.first.uri, isArtist: false, size: 52, onLoadArtwork: widget.onLoadArtwork, fallbackIcon: Icons.queue_music_rounded),
+              title: Text(entry.key),
+              subtitle: Text('${tracks.length} canciones'),
+              onTap: () {
+                setState(() {
+                  if (expanded) {
+                    _expandedPlaylistNames.remove(entry.key);
+                  } else {
+                    _expandedPlaylistNames.add(entry.key);
+                  }
+                });
+              },
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'Reproducir lista',
+                  icon: const Icon(Icons.play_arrow),
+                  onPressed: tracks.isEmpty ? null : () => widget.onPlayPlaylist(tracks),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Opciones de lista',
+                  onSelected: (action) {
+                    if (action == 'rename') _renamePlaylist(entry.key);
+                    if (action == 'delete') _deletePlaylist(entry.key);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Cambiar nombre'))),
+                    PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline), title: Text('Eliminar lista'))),
+                  ],
+                ),
+                IconButton(
+                  tooltip: expanded ? 'Contraer lista' : 'Expandir lista',
+                  icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                  onPressed: () {
+                    setState(() {
+                      if (expanded) {
+                        _expandedPlaylistNames.remove(entry.key);
+                      } else {
+                        _expandedPlaylistNames.add(entry.key);
+                      }
+                    });
+                  },
+                ),
+              ]),
+            ),
+            if (expanded) ...[
+              ...tracks.asMap().entries.map((item) => _trackTile(
+                item.value, playlistName: entry.key, queue: tracks, index: item.key,
+              )),
+              if (widget.tracks.isNotEmpty) Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextButton.icon(
+                  onPressed: () => _chooseTrackForPlaylist(entry.key),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Añadir canciones'),
+                ),
+              ),
             ],
-          ),
-        ]),
-        children: [
-          ...tracks.asMap().entries.map((item) => _trackTile(
-            item.value, playlistName: entry.key, queue: tracks, index: item.key,
-          )),
-          if (widget.tracks.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextButton.icon(
-            onPressed: () => _chooseTrackForPlaylist(entry.key), icon: const Icon(Icons.add), label: const Text('Añadir canciones'))),
-        ],
-      );
-    }).toList());
+          ],
+        );
+      }).toList(),
+    );
   }
 
   Future<void> _renamePlaylist(String oldName) async {
