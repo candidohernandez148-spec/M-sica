@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'models/track.dart';
 import 'data/library_database.dart';
@@ -1332,7 +1333,7 @@ class _EmbeddedLyricsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final timestamp = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
     final rows = <({int? timeMs, String text})>[];
-    for (final rawLine in lyrics.split(RegExp(r'\r?\n')) {
+    for (final rawLine in lyrics.split(RegExp(r'\r?\n'))) {
       final matches = timestamp.allMatches(rawLine).toList();
       if (matches.isEmpty) {
         if (rawLine.trim().isNotEmpty) rows.add((timeMs: null, text: rawLine.trim()));
