@@ -1330,9 +1330,9 @@ class _EmbeddedLyricsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timestamp = RegExp(r'\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]');
+    final timestamp = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
     final rows = <({int? timeMs, String text})>[];
-    for (final rawLine in lyrics.split(RegExp(r'\\r?\\n'))) {
+    for (final rawLine in lyrics.split(RegExp(r'\r?\n')) {
       final matches = timestamp.allMatches(rawLine).toList();
       if (matches.isEmpty) {
         if (rawLine.trim().isNotEmpty) rows.add((timeMs: null, text: rawLine.trim()));
