@@ -14,6 +14,9 @@ import androidx.media3.exoplayer.ExoPlayer
 internal interface PlaybackDeck {
     val player: ExoPlayer
     fun replaceQueue(items: List<MediaItem>, index: Int, positionMs: Long)
+    fun addToQueue(item: MediaItem)
+    fun setShuffle(enabled: Boolean)
+    fun setRepeatMode(mode: Int)
     fun prepare()
     fun play()
     fun pause()
@@ -31,6 +34,11 @@ internal class Media3PlaybackDeck(
         player.setMediaItems(items, index, positionMs)
     }
 
+    override fun addToQueue(item: MediaItem) = player.addMediaItem(item)
+    override fun setShuffle(enabled: Boolean) { player.shuffleModeEnabled = enabled }
+    override fun setRepeatMode(mode: Int) {
+        player.repeatMode = mode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+    }
     override fun prepare() = player.prepare()
     override fun play() = player.play()
     override fun pause() = player.pause()
@@ -73,6 +81,24 @@ internal class MusicPlayerHandler(
     }
 
     @MainThread
+    fun addToQueue(item: MediaItem) {
+        assertMainThread()
+        if (player.mediaItemCount < MAX_QUEUE_TRACKS) deck.addToQueue(item)
+    }
+
+    @MainThread
+    fun setShuffle(enabled: Boolean) {
+        assertMainThread()
+        deck.setShuffle(enabled)
+    }
+
+    @MainThread
+    fun setRepeatMode(mode: Int) {
+        assertMainThread()
+        deck.setRepeatMode(mode)
+    }
+
+    @MainThread
     fun clearQueue() {
         assertMainThread()
         beginRequest()
@@ -91,8 +117,8 @@ internal class MusicPlayerHandler(
     ) {
         assertMainThread()
         beginRequest()
-        player.shuffleModeEnabled = shuffleEnabled
-        player.repeatMode = repeatMode.coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+        deck.setShuffle(shuffleEnabled)
+        deck.setRepeatMode(repeatMode)
         deck.replaceQueue(items, index, positionMs)
         deck.prepare()
         if (playWhenReady) deck.play() else deck.pause()
