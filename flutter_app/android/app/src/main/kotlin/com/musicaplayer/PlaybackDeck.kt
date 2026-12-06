@@ -107,6 +107,9 @@ internal class MusicPlayerHandler(
     fun setShuffle(enabled: Boolean) {
         assertMainThread()
         deck.setShuffle(enabled)
+        // Media3 shuffle order is a permutation: each queue item is visited
+        // once per cycle. Never auto-repeat a track or restart the queue.
+        if (enabled) deck.setRepeatMode(Player.REPEAT_MODE_OFF)
     }
 
     @MainThread
@@ -135,7 +138,9 @@ internal class MusicPlayerHandler(
         assertMainThread()
         beginRequest()
         deck.setShuffle(shuffleEnabled)
-        deck.setRepeatMode(repeatMode)
+        deck.setRepeatMode(
+            if (shuffleEnabled) Player.REPEAT_MODE_OFF else repeatMode
+        )
         deck.replaceQueue(items, index, positionMs)
         deck.prepare()
         if (playWhenReady) deck.play() else deck.pause()
