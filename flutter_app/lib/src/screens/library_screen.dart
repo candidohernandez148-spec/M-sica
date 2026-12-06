@@ -53,26 +53,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _seedInitialPageOrLoad() {
-    if (widget.tracks.isEmpty) {
-      // During the first SAF scan the database is being reconciled. Keep the
-      // empty/loading state visible instead of racing that transaction with
-      // an independent page query; didUpdateWidget seeds the page as soon as
-      // the completed scan publishes its catalog.
-      if (widget.scanningLibrary) {
-        pagedTracks = <MusicTrack>[];
-        _pageOffset = 0;
-        _hasMorePages = false;
-        return;
-      }
-      _loadLibraryPage(reset: true);
+    // Do not seed a filtered page from widget.tracks: that snapshot is sorted
+    // independently and contains every format. Starting a FLAC/MP3 SQL query
+    // at offset 200 after seeding 200 mixed-format rows silently skips tracks.
+    // During the first SAF scan, wait until the completed snapshot is published.
+    if (widget.tracks.isEmpty && widget.scanningLibrary) {
+      pagedTracks = <MusicTrack>[];
+      _pageOffset = 0;
+      _hasMorePages = false;
       return;
     }
-    final firstPage = widget.tracks.take(200).toList(growable: false);
-    pagedTracks = firstPage;
-    _pageOffset = firstPage.length;
-    // The shell's SQLite snapshot is already the complete local catalog.
-    // Only request more rows if it exceeds the first visible page.
-    _hasMorePages = widget.tracks.length > firstPage.length;
+    _loadLibraryPage(reset: true);
   }
 
   @override void dispose() {
