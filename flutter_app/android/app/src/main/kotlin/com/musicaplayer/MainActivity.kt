@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.security.MessageDigest
 import androidx.documentfile.provider.DocumentFile
+import androidx.core.content.ContextCompat
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import io.flutter.embedding.android.FlutterActivity
@@ -306,11 +307,11 @@ class MainActivity : FlutterActivity() {
                         }
                         try {
                             beginPlaybackRequest(requestId)
-                            // The Activity is foreground when this user-initiated command
-                            // arrives. Start normally so a slow decoder/SAF source cannot
-                            // miss Android's startForegroundService() deadline while buffering.
-                            // MediaSessionService promotes itself when playback actually starts.
-                            startService(intent)
+                            // Match Mornye's media-service lifecycle: launch the playback
+                            // service as a foreground service for this explicit user action.
+                            // MediaSessionService publishes its Media3 notification as the
+                            // player enters buffering/playing; SAF access remains local.
+                            ContextCompat.startForegroundService(this, intent)
                             awaitPlaybackStart(requestId, result, 0)
                         } catch (error: Exception) {
                             result.error("playback_start_failed", error.message ?: error.toString(), null)
@@ -331,10 +332,10 @@ class MainActivity : FlutterActivity() {
                         }
                         try {
                             beginPlaybackRequest(requestId)
-                            // Avoid the foreground-start deadline while Media3 is still
-                            // preparing a potentially slow SD-card document. The MediaSessionService
-                            // manages its foreground notification once playback becomes active.
-                            startService(i)
+                            // Start the media session through Android's foreground-service
+                            // path, as Mornye does for an explicit Play action. Media3 owns the
+                            // playback notification and promotes the service during preparation.
+                            ContextCompat.startForegroundService(this, i)
                             awaitPlaybackStart(requestId, result, 0)
                         } catch (error: Exception) {
                             result.error("playback_start_failed", error.message ?: error.toString(), null)
