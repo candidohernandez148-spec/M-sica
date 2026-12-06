@@ -321,8 +321,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 val active = player ?: return super.onStartCommand(intent, flags, startId)
                 val queue = readQueue(intent)
                 if (queue.uris.isEmpty()) {
-                    active.pause()
-                    active.clearMediaItems()
+                    playbackHandler?.clearQueue()
                     persistPlaybackState()
                 } else {
                     val (items, startIndex) = buildWindow(
@@ -516,7 +515,8 @@ class MusicaPlaybackService : MediaSessionService() {
                 }
             } catch (fallbackError: Exception) {
                 handler.post {
-                    if (activePlaybackRequestId == requestId) {
+                    if (activePlaybackRequestId == requestId &&
+                        playbackHandler?.generation == generation) {
                         writePlaybackStatus(
                             "error",
                             "No se pudo reproducir desde la tarjeta SD ni desde la copia local: " +
@@ -525,6 +525,10 @@ class MusicaPlaybackService : MediaSessionService() {
                         )
                     }
                     recordPlaybackDiagnostic("safPlaybackFallback", fallbackError)
+                    if (activePlaybackRequestId == requestId &&
+                        playbackHandler?.generation == generation) {
+                        skipToNextAfterError()
+                    }
                 }
             }
         }
@@ -633,7 +637,7 @@ class MusicaPlaybackService : MediaSessionService() {
             // termination. Never reopen/decode the last SAF document automatically:
             // a problematic source could otherwise crash every service restart.
             // Keep the queue and position, but require an explicit user Play action.
-            target.setMediaItems(items, index, position)
+            playbackHandler?.stageRestoredQueue(items, index, position)
             sessionPrefs.edit().putBoolean(PLAY_WHEN_READY_KEY, false).commit()
             recordPlaybackEvent(
                 "restore_queue_staged",
