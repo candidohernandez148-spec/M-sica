@@ -309,7 +309,6 @@ class NowPlayingScreen extends StatelessWidget {
 
                       ],
                     ),
-                    SizedBox(height: verticalGap),
                     Center(
                       child: Hero(
                         tag: ValueKey<String>('player-artwork:${track.uri}'),
@@ -335,7 +334,6 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(height: verticalGap),
                     Row(
                       children: [
                         Expanded(
@@ -383,7 +381,9 @@ class NowPlayingScreen extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          TextButton.icon(
+                          Tooltip(
+                            message: 'Letras incrustadas',
+                            child: TextButton.icon(
                             onPressed: onLyrics,
                             style: TextButton.styleFrom(
                               foregroundColor: Colors.white70,
@@ -392,7 +392,10 @@ class NowPlayingScreen extends StatelessWidget {
                             icon: const Icon(Icons.lyrics_outlined, size: 18),
                             label: const Text('Letras', style: TextStyle(fontSize: 12)),
                           ),
-                          TextButton.icon(
+                          ),
+                          Tooltip(
+                            message: 'A continuación',
+                            child: TextButton.icon(
                             onPressed: () {
                               Navigator.of(context).push(MaterialPageRoute<void>(
                                 builder: (_) => _NowPlayingQueuePage(
@@ -412,6 +415,7 @@ class NowPlayingScreen extends StatelessWidget {
                             ),
                             icon: const Icon(Icons.queue_music_rounded, size: 18),
                             label: const Text('A continuación', style: TextStyle(fontSize: 12)),
+                          ),
                           ),
                         ],
                       ),
