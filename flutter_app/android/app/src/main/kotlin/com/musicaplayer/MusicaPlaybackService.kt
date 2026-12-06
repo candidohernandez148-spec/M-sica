@@ -98,6 +98,7 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     private var player: ExoPlayer? = null
+    private var playbackHandler: MusicPlayerHandler? = null
     private var session: MediaSession? = null
     private var activePlaybackRequestId: String? = null
     private var requestStarted = false
@@ -218,6 +219,7 @@ class MusicaPlaybackService : MediaSessionService() {
             }
         })
         player = p
+        playbackHandler = MusicPlayerHandler(Media3PlaybackDeck(p))
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         val sessionActivity = launchIntent?.let {
             PendingIntent.getActivity(
@@ -294,11 +296,9 @@ class MusicaPlaybackService : MediaSessionService() {
                         "play_request_received",
                         "queueSize=${queue.uris.size}; windowSize=${items.size}; index=$startIndex"
                     )
-                    player?.setMediaItems(items, startIndex, C.TIME_UNSET)
+                    playbackHandler?.play(items, startIndex, C.TIME_UNSET)
                     recordPlaybackEvent("media_items_set", "windowSize=${items.size}")
-                    player?.prepare()
                     recordPlaybackEvent("prepare_requested")
-                    player?.play()
                     recordPlaybackEvent("play_requested")
                     scheduleCurrentArtwork()
                     persistPlaybackState()
@@ -328,29 +328,24 @@ class MusicaPlaybackService : MediaSessionService() {
                     val (items, startIndex) = buildWindow(
                         queue, intent.getIntExtra("index", 0)
                     )
-                    active.shuffleModeEnabled = intent.getBooleanExtra("shuffleEnabled", false)
-                    active.repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
-                        .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
-                    active.setMediaItems(items, startIndex,
-                        intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
-                    active.prepare()
-                    if (intent.getBooleanExtra("playWhenReady", false)) active.play() else active.pause()
+                    playbackHandler?.updateQueue(
+                        items = items,
+                        index = startIndex,
+                        positionMs = intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L),
+                        playWhenReady = intent.getBooleanExtra("playWhenReady", false),
+                        shuffleEnabled = intent.getBooleanExtra("shuffleEnabled", false),
+                        repeatMode = intent.getIntExtra("repeatMode", Player.REPEAT_MODE_OFF)
+                            .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+                    )
                     scheduleCurrentArtwork()
                 }
                 persistPlaybackState()
             }
-            PAUSE -> player?.pause()
-            RESUME -> player?.let { active ->
-                // Restored queues are staged without preparing; prepare only after
-                // the user explicitly requests playback.
-                if (active.playbackState == Player.STATE_IDLE && active.mediaItemCount > 0) {
-                    active.prepare()
-                }
-                active.play()
-            }
-            NEXT -> player?.seekToNextMediaItem()
-            PREVIOUS -> player?.seekToPreviousMediaItem()
-            SEEK -> player?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
+            PAUSE -> playbackHandler?.pause()
+            RESUME -> playbackHandler?.resume()
+            NEXT -> playbackHandler?.skipToNext()
+            PREVIOUS -> playbackHandler?.skipToPrevious()
+            SEEK -> playbackHandler?.seekTo(intent.getLongExtra("positionMs", 0L).coerceAtLeast(0L))
             SHUFFLE -> player?.shuffleModeEnabled = intent.getBooleanExtra("enabled", false)
             REPEAT -> player?.repeatMode = intent.getIntExtra("mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
         }
@@ -409,11 +404,11 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     private fun skipToNextAfterError() {
-        val active = player ?: return
-        if (!requestStarted || !active.hasNextMediaItem()) return
-        active.seekToNextMediaItem()
-        active.prepare()
-        active.play()
+        if (!requestStarted) return
+        val advanced = playbackHandler?.skipAfterPlaybackError() == true
+        if (!advanced) {
+            recordPlaybackEvent("playback_error_recovery_stopped", "reason=retry_limit_or_end_of_queue")
+        }
     }
 
     private fun cleanFallbackCache() {
@@ -473,6 +468,7 @@ class MusicaPlaybackService : MediaSessionService() {
         if (error.errorCode in 4000..4999 || error.errorCode in 6000..6999) return false
         val targetPlayer = activePlayer ?: return false
         val requestId = activePlaybackRequestId ?: return false
+        val generation = playbackHandler?.generation ?: return false
         val item = targetPlayer.currentMediaItem ?: return false
         val sourceUri = item.localConfiguration?.uri?.toString() ?: return false
         if (!sourceUri.startsWith("content://") || !fallbackAttempts.add(sourceUri)) return false
@@ -508,6 +504,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 handler.post {
                     val current = player ?: return@post
                     if (activePlaybackRequestId != requestId ||
+                        playbackHandler?.isCurrent(generation, index, sourceUri) != true ||
                         current.currentMediaItemIndex != index ||
                         current.currentMediaItem?.localConfiguration?.uri?.toString() != sourceUri
                     ) return@post
@@ -705,7 +702,8 @@ class MusicaPlaybackService : MediaSessionService() {
         playbackFallbackExecutor.shutdown()
         session?.release()
         session = null
-        player?.release()
+        playbackHandler?.release()
+        playbackHandler = null
         player = null
         super.onDestroy()
     }
