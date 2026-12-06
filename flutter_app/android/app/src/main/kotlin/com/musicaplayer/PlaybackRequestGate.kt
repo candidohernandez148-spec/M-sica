@@ -16,6 +16,11 @@ internal class PlaybackRequestGate {
         return generation
     }
 
+    fun invalidate(): Long {
+        generation += 1L
+        return generation
+    }
+
     fun isCurrent(token: Long): Boolean = token == generation
 
     fun recordFailure(queueSize: Int, hardLimit: Int): Boolean {
