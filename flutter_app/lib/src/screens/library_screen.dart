@@ -53,17 +53,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _seedInitialPageOrLoad() {
-    // Do not seed a filtered page from widget.tracks: that snapshot is sorted
-    // independently and contains every format. Starting a FLAC/MP3 SQL query
-    // at offset 200 after seeding 200 mixed-format rows silently skips tracks.
-    // During the first SAF scan, wait until the completed snapshot is published.
-    if (widget.tracks.isEmpty && widget.scanningLibrary) {
-      pagedTracks = <MusicTrack>[];
-      _pageOffset = 0;
-      _hasMorePages = false;
+    // Seed from the same complete, database-ordered snapshot used by the shell.
+    // Apply the format filter before calculating the page offset; otherwise
+    // a mixed-format first page can skip FLAC/MP3 rows in the next SQL page.
+    if (widget.tracks.isEmpty) {
+      if (widget.scanningLibrary) {
+        pagedTracks = <MusicTrack>[];
+        _pageOffset = 0;
+        _hasMorePages = false;
+        return;
+      }
+      _loadLibraryPage(reset: true);
       return;
     }
-    _loadLibraryPage(reset: true);
+    final source = filter == 'FLAC'
+        ? widget.tracks.where((track) => track.format.toLowerCase() == 'flac')
+        : filter == 'MP3'
+            ? widget.tracks.where((track) => track.format.toLowerCase() == 'mp3')
+            : widget.tracks;
+    final firstPage = source.take(200).toList(growable: false);
+    pagedTracks = firstPage;
+    _pageOffset = firstPage.length;
+    _hasMorePages = source.length > firstPage.length;
   }
 
   @override void dispose() {
