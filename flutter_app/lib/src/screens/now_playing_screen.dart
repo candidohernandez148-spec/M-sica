@@ -262,14 +262,21 @@ class NowPlayingScreen extends StatelessWidget {
             SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final compact = constraints.maxWidth < 380 || constraints.maxHeight < 700;
-              final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 22.0;
+              // The A34 5G offers a tall 19.5:9-class FHD+ display. Size
+              // the artwork from the actual safe viewport so the complete
+              // player (track info, seek bar and transport controls) fits
+              // without forcing the user to scroll on a normal portrait view.
+              final availableHeight = constraints.maxHeight;
+              final compact = constraints.maxWidth < 380 || availableHeight < 720;
+              final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 20.0;
+              final verticalGap = compact ? 12.0 : 17.0;
               final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
-                  .clamp(0.0, (constraints.maxHeight * (compact ? .34 : .39))
-                      .clamp(0.0, 360.0).toDouble())
+                  .clamp(0.0, (availableHeight * (compact ? .29 : .33))
+                      .clamp(0.0, 300.0).toDouble())
                   .toDouble();
               return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 24),
+                physics: const ClampingScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -316,7 +323,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    SizedBox(height: compact ? 18 : 26),
+                    SizedBox(height: verticalGap),
                     Center(
                       child: Hero(
                         tag: ValueKey<String>('player-artwork:${track.uri}'),
@@ -341,7 +348,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(height: compact ? 20 : 26),
+                    SizedBox(height: verticalGap),
                     Row(
                       children: [
                         Expanded(
@@ -384,7 +391,7 @@ class NowPlayingScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 15),
+                    SizedBox(height: compact ? 8 : 11),
                     if (positionListenable == null)
                       _positionControls(positionMs, track.durationMs)
                     else
@@ -392,7 +399,7 @@ class NowPlayingScreen extends StatelessWidget {
                         valueListenable: positionListenable!,
                         builder: (context, livePosition, child) => _positionControls(livePosition, track.durationMs),
                       ),
-                    const SizedBox(height: 15),
+                    SizedBox(height: compact ? 7 : 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
