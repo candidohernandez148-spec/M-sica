@@ -92,7 +92,9 @@ void main() {
       onRepeat: (_) {},
       onPlayQueueItem: (index) => selectedIndex = index,
     )));
-    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/2'));
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+    final secondRow = find.byKey(const ValueKey('full-queue-row-1-content://track/2'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.tap(secondRow);
@@ -155,7 +157,9 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/b'));
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+    final secondRow = find.byKey(const ValueKey('full-queue-row-1-content://track/b'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: secondRow, matching: find.byTooltip('Opciones de cola')));
@@ -227,7 +231,9 @@ void main() {
       onRemoveQueueItem: (index) => removed = index,
     )));
 
-    final secondRow = find.byKey(const ValueKey('queue-track-1-content://track/remove-swipe'));
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pumpAndSettle();
+    final secondRow = find.byKey(const ValueKey('full-queue-row-1-content://track/remove-swipe'));
     await tester.ensureVisible(secondRow);
     await tester.pumpAndSettle();
     await tester.fling(secondRow, const Offset(-240, 0), 1200);
@@ -310,7 +316,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.text('A continuación'), findsOneWidget);
+    expect(find.byTooltip('A continuación'), findsOneWidget);
     expect(tester.takeException(), isNull);
     // The same title also appears in the queue; target the now-playing title.
     await tester.ensureVisible(
