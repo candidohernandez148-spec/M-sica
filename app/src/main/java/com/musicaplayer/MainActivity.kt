@@ -281,6 +281,7 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
     var showPlayer by remember { mutableStateOf(false) }
     var activeTrackUri by remember { mutableStateOf(player.currentMediaItem?.localConfiguration?.uri?.toString()) }
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var isPreparing by remember { mutableStateOf(false) }
     var currentTitle by remember { mutableStateOf(player.mediaMetadata.title?.toString() ?: "Nada reproduciéndose") }
@@ -494,7 +495,11 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             return true
         }
         if (showPlayer) {
-            if (showQueue) showQueue = false else showPlayer = false
+            when {
+                showQueue -> showQueue = false
+                showLyrics -> showLyrics = false
+                else -> showPlayer = false
+            }
             return true
         }
         if (navigationHistory.isNotEmpty()) {
@@ -780,9 +785,11 @@ private fun MusicaMusicAppContent(player: MediaController, uiPreferences: Musica
             onFavorite = { currentTrack?.let { toggleFavorite(it) } },
             onArtistClick = { openArtist(currentTrack?.albumArtist?.takeIf { it.isNotBlank() } ?: currentTrack?.artist?.takeIf { it.isNotBlank() } ?: currentArtist) },
             showQueue = showQueue,
+            showLyrics = showLyrics,
             queueVersion = queueVersion,
-            onQueue = { showQueue = !showQueue },
-            onBack = { showQueue = false; showPlayer = false },
+            onQueue = { showLyrics = false; showQueue = !showQueue },
+            onLyrics = { showLyrics = it },
+            onBack = { showQueue = false; showLyrics = false; showPlayer = false },
             audioSettings = { onDismiss -> MusicaAudioSettingsDialog(onDismiss) }
         )
     }
