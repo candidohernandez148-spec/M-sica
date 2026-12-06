@@ -270,10 +270,13 @@ class NowPlayingScreen extends StatelessWidget {
               final compact = constraints.maxWidth < 380 || availableHeight < 720;
               final horizontalPadding = constraints.maxWidth < 360 ? 16.0 : 20.0;
               final verticalGap = compact ? 12.0 : 17.0;
-              final artworkSize = (constraints.maxWidth - horizontalPadding * 2)
-                  .clamp(0.0, (availableHeight * (compact ? .29 : .33))
-                      .clamp(0.0, 300.0).toDouble())
-                  .toDouble();
+              // Keep the cover close to the reference proportions: about 68%
+              // of the usable screen width, while respecting short viewports.
+              final artworkSize = [
+                constraints.maxWidth * .68,
+                availableHeight * (compact ? .31 : .34),
+                300.0,
+              ].reduce((a, b) => a < b ? a : b).clamp(0.0, 300.0).toDouble();
               return SingleChildScrollView(
                 physics: const ClampingScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 8),
@@ -328,6 +331,7 @@ class NowPlayingScreen extends StatelessWidget {
                       child: Hero(
                         tag: ValueKey<String>('player-artwork:${track.uri}'),
                         child: Container(
+                          key: const ValueKey('player-artwork-frame'),
                           width: artworkSize,
                         height: artworkSize,
                         decoration: BoxDecoration(
