@@ -39,13 +39,14 @@ void main() {
       onMoveInPlaylist: (_, track, direction) { movedUri = track.uri; offset = direction; },
     ))));
     await tester.tap(find.text('Mi lista'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Primera'), findsOneWidget);
     final firstTrackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/first'));
     await tester.ensureVisible(firstTrackMenu);
-    // Tap the keyed IconButton hit target, not its tooltip's layout surrogate.
     await tester.tap(firstTrackMenu);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mover abajo'));
+    await tester.pumpAndSettle();
     expect(movedUri, 'content://track/first');
     expect(offset, 1);
   });
@@ -61,13 +62,13 @@ void main() {
       onRemoveFromPlaylist: (_, item) => removedUri = item.uri,
     ))));
     await tester.tap(find.text('Mi lista'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     final trackMenu = find.byKey(const ValueKey('playlist-track-menu-content://track/remove'));
     await tester.ensureVisible(trackMenu);
-    // Tap the keyed IconButton hit target, not its tooltip's layout surrogate.
     await tester.tap(trackMenu);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar de esta lista'));
+    await tester.pumpAndSettle();
     expect(removedUri, 'content://track/remove');
     expect(find.text('Conservar canción'), findsOneWidget);
   });
