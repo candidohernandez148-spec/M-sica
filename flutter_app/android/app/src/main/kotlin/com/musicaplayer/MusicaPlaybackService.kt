@@ -205,6 +205,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 }
                 persistPlaybackPosition()
                 emitPlaybackEvent(if (isPlaying) "playing" else "paused")
+                triggerNotificationUpdate()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -215,6 +216,7 @@ class MusicaPlaybackService : MediaSessionService() {
                 scheduleCurrentArtwork()
                 persistPlaybackPosition()
                 emitPlaybackEvent("trackChanged")
+                triggerNotificationUpdate()
             }
         })
         player = p
@@ -261,6 +263,20 @@ class MusicaPlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    // Keep Media3 standard notification handling and record updates for device diagnosis.
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean
+    ) {
+        recordPlaybackEvent(
+            "media_notification_update",
+            "foregroundRequired=" + startInForegroundRequired +
+                "; playing=" + session.player.isPlaying +
+                "; hasMediaItem=" + (session.player.currentMediaItem != null)
+        )
+        super.onUpdateNotification(session, startInForegroundRequired)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
@@ -523,6 +539,7 @@ class MusicaPlaybackService : MediaSessionService() {
             .setDisplayTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
+            .setIsPlayable(true)
             .build()
         return MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
     }
