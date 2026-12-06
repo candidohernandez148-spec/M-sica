@@ -240,27 +240,25 @@ class NowPlayingScreen extends StatelessWidget {
                 onLoadArtwork: onLoadArtwork,
               ),
             ),
-            if (track.artworkPath != null && track.artworkPath!.isNotEmpty)
-              Positioned.fill(
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xD9090A0D),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: .48),
-                          const Color(0xB8090A0D),
-                          const Color(0xF2090A0D),
-                        ],
-                        stops: const [0, .48, 1],
-                      ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xD9090A0D),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: .48),
+                        const Color(0xB8090A0D),
+                        const Color(0xF2090A0D),
+                      ],
+                      stops: const [0, .48, 1],
                     ),
                   ),
                 ),
               ),
+            ),
             SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -577,12 +575,15 @@ class _NowPlayingBackgroundArtworkState
   Widget build(BuildContext context) {
     Widget image(String? path) {
       if (path == null || path.isEmpty) return const SizedBox.shrink();
-      return Image.file(
-        File(path),
-        key: const ValueKey('player-background-artwork'),
-        fit: BoxFit.cover,
-        cacheWidth: 360,
-        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      return ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        child: Image.file(
+          File(path),
+          key: const ValueKey('player-background-artwork'),
+          fit: BoxFit.cover,
+          cacheWidth: 360,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
       );
     }
 
