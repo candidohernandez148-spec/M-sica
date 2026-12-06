@@ -115,7 +115,11 @@ internal class MusicPlayerHandler(
     @MainThread
     fun setRepeatMode(mode: Int) {
         assertMainThread()
-        deck.setRepeatMode(mode)
+        // Repeat is intentionally disabled during shuffle so a song cannot
+        // repeat before the rest of the queue has been played.
+        deck.setRepeatMode(
+            if (player.shuffleModeEnabled) Player.REPEAT_MODE_OFF else mode
+        )
     }
 
     @MainThread
