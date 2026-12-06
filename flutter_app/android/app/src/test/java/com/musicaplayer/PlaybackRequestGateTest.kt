@@ -29,6 +29,17 @@ class PlaybackRequestGateTest {
     }
 
     @Test
+    fun invalidatingStaleWorkDoesNotResetFailureBudget() {
+        val gate = PlaybackRequestGate()
+        gate.begin()
+        gate.recordFailure(queueSize = 10, hardLimit = 25)
+
+        gate.invalidate()
+
+        assertEquals(1, gate.failureCount)
+    }
+
+    @Test
     fun newQueueResetsFailureCounter() {
         val gate = PlaybackRequestGate()
         gate.begin()
